@@ -1,0 +1,61 @@
+# DigitalOcean App Platform spec (template).
+# Create the app with:  doctl apps create --spec .do/app.yaml
+# Update it with:       doctl apps update <app-id> --spec .do/app.yaml
+#
+# Replace the placeholders below. Secrets marked type: SECRET are encrypted by
+# App Platform; set their values in the control panel rather than committing them.
+
+name: daywalker-api-service
+region: nyc
+
+services:
+  - name: web
+    dockerfile_path: Dockerfile
+    github:
+      repo: <github-user>/daywalker-api-service
+      branch: main
+      deploy_on_push: true
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /api/health
+      initial_delay_seconds: 20
+      period_seconds: 15
+    envs:
+      # Bindable variable from the attached managed database. Uses the direct
+      # (non-pooled) connection, which Prisma migrations require.
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        value: ${db.DATABASE_URL}
+      - key: REDIS_URL
+        scope: RUN_TIME
+        type: SECRET
+        value: <rediss://default:password@your-valkey-host:25061>
+      - key: JWT_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: <openssl rand -base64 48>
+      - key: ENCRYPTION_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: <openssl rand -base64 48>
+      - key: WEBHOOK_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: <openssl rand -hex 32>
+      # App Platform's edge sets this header; clients cannot spoof it
+      - key: CLIENT_IP_HEADER
+        scope: RUN_TIME
+        value: do-connecting-ip
+      - key: NEXT_PUBLIC_APP_URL
+        scope: RUN_AND_BUILD_TIME
+        value: https://<your-domain>
+
+databases:
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: <your-managed-postgres-cluster>
+    db_name: <database-name>
+    db_user: <database-user>

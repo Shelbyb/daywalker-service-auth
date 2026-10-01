@@ -1,0 +1,21 @@
+/**
+ * Next.js server startup hook. Schedules data-retention cleanup in the Node.js
+ * runtime of production servers. Deletes are idempotent, so running on several
+ * instances at once is harmless.
+ */
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
+  if (process.env.DISABLE_SCHEDULED_MAINTENANCE === "true") return;
+
+  const { pruneOldData } = await import("./lib/maintenance");
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+
+  const run = () =>
+    pruneOldData()
+      .then((result) => console.log("[Maintenance] Retention cleanup complete", result))
+      .catch((err) => console.error("[Maintenance] Retention cleanup failed:", (err as Error).message));
+
+  // First run shortly after boot, then every six hours
+  setTimeout(run, 60_000).unref();
+  setInterval(run, SIX_HOURS).unref();
+}

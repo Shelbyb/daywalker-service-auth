@@ -1,0 +1,164 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { jwtVerify } from "jose";
+
+import { getJwtSecret } from "@/lib/env";
+
+const COOKIE_NAME = "auth_session_token";
+
+/**
+ * Content-Security-Policy with a per-request nonce. Next.js reads the nonce from
+ * the forwarded request's CSP header and applies it to its own inline scripts,
+ * so no 'unsafe-inline' is needed for scripts.
+ */
+function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV !== "production";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    // Inline styles are required by Next.js and Swagger UI
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    ...(isDev ? [] : ["upgrade-insecure-requests"]),
+  ].join("; ");
+}
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  const nonce = btoa(crypto.randomUUID());
+  const csp = buildCsp(nonce);
+  // Forwarded request headers: never let callers inject identity headers
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("x-user-id");
+  requestHeaders.delete("x-user-email");
+  requestHeaders.delete("x-user-role");
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("content-security-policy", csp);
+
+  const next = () => {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set("Content-Security-Policy", csp);
+    return response;
+  };
+
+  // Static assets and internal next paths are bypassed
+  if (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/favicon.ico") ||
+    pathname.includes(".")
+  ) {
+    return NextResponse.next();
+  }
+
+  // Public paths
+  const publicPaths = [
+    "/login",
+    "/forgot-password",
+    "/reset-password",
+    "/api/health",
+    "/api/v1/auth/password/forgot",
+    "/api/v1/auth/password/reset",
+    "/docs",
+    "/api/docs",
+    "/api/v1/auth/login",
+    "/api/v1/tokens/validate",
+    "/api/v1/webhooks",
+  ];
+
+  const isPublic = publicPaths.some(
+    (p) => pathname === p || pathname.startsWith(p + "/")
+  );
+
+  if (isPublic) {
+    return next();
+  }
+
+  // Check if request is carrying client credentials (let API routes handle direct validation)
+  const hasClientCredentials =
+    request.headers.get("x-client-id") ||
+    (request.headers.get("authorization")?.toLowerCase().startsWith("basic ")) ||
+    (request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") &&
+      (request.headers.get("authorization")?.includes("client_") ||
+        request.headers.get("authorization")?.includes("sec_")));
+
+  if (pathname.startsWith("/api/") && hasClientCredentials) {
+    return next();
+  }
+
+  // Check auth token in cookie or Bearer header
+  let token: string | null = null;
+  const cookie = request.cookies.get(COOKIE_NAME);
+  if (cookie?.value) {
+    token = cookie.value;
+  } else {
+    const authHeader = request.headers.get("authorization");
+    if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+      token = authHeader.substring(7).trim();
+    }
+  }
+
+  // If attempting to access root or dashboard routes without token, redirect to /login
+  if (!token) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Unauthorized", message: "Authentication required" },
+        { status: 401 }
+      );
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  try {
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(getJwtSecret()));
+    const role = payload.role as string;
+    if (payload.typ && payload.typ !== "session") {
+      throw new Error("Not a session token");
+    }
+
+    // Check admin-only UI routes
+    if (pathname.startsWith("/admin") && role !== "ADMIN") {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { error: "Forbidden", message: "Administrator access required" },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+
+    // Pass user headers downstream (signature-verified claims only; routes
+    // still re-validate the session against the database)
+    requestHeaders.set("x-user-id", (payload.id as string) || "");
+    requestHeaders.set("x-user-email", (payload.email as string) || "");
+    requestHeaders.set("x-user-role", role || "");
+
+    return next();
+  } catch {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Unauthorized", message: "Invalid or expired session token" },
+        { status: 401 }
+      );
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Match all request paths except for:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico (favicon file)
+     */
+    "/((?!_next/static|_next/image|favicon.ico).*)",
+  ],
+};
