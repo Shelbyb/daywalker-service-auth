@@ -1,5 +1,18 @@
 # Service Authorization & Token Validation Platform
 
+[![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-6.19-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-FF4438?logo=redis&logoColor=white)](https://redis.io/)
+[![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./Dockerfile)
+[![DigitalOcean](https://img.shields.io/badge/Deploy-DigitalOcean-0080FF?logo=digitalocean&logoColor=white)](./.do/app.yaml)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](#-api-endpoints-overview)
+
 A multi-tenant API token issuance, entitlement management, validation, and analytics platform built with **Next.js App Router**, **Tailwind CSS**, **Prisma ORM**, **PostgreSQL**, and **Redis**.
 
 Designed specifically for securing monetized utilities, premium npm packages, and external microservices with sub-25ms validation and per-service sliding-window rate limiting.
@@ -20,6 +33,27 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Account Security:** Two-factor authentication (TOTP + recovery codes), password reset by email, email invites, revocable sessions ("sign out everywhere"), login rate limiting, and a full audit log.
 - **Provider-agnostic Email:** SMTP settings (host, port, TLS, credentials, sender) stored encrypted in the database and managed by admins — switch providers without code changes.
 - **Data Retention:** Usage and audit logs are pruned automatically on admin-configurable schedules.
+
+---
+
+## 🧱 Tech Stack
+
+| Layer | Technology | Purpose |
+|---|---|---|
+| Runtime | [Node.js](https://nodejs.org/) 24 LTS | Pinned via `.nvmrc`, `.node-version`, `engines`, and the Docker image |
+| Framework | [Next.js](https://nextjs.org/) 15 (App Router) | UI pages, API route handlers, middleware, standalone server output |
+| UI | [React](https://react.dev/) 19, [Tailwind CSS](https://tailwindcss.com/) 4, [Lucide](https://lucide.dev/) icons | Dashboard and admin console |
+| State | [Zustand](https://zustand-demo.pmnd.rs/) | Client-side dashboard and settings state |
+| Language | [TypeScript](https://www.typescriptlang.org/) 5.9 (strict) | End-to-end type safety |
+| Database | [PostgreSQL](https://www.postgresql.org/) 16+ | Users, tiers, services, tokens, usage and audit logs |
+| ORM & Migrations | [Prisma](https://www.prisma.io/) 6 | Typed queries and versioned migrations (`prisma migrate`) |
+| Cache & Rate Limiting | [Redis](https://redis.io/) 7 via [ioredis](https://github.com/redis/ioredis) | Sliding-window rate limits (in-memory fallback if Redis is down) |
+| Authentication | [jose](https://github.com/panva/jose) (JWT), [bcryptjs](https://github.com/dcodeIO/bcrypt.js), built-in RFC 6238 TOTP, [qrcode](https://github.com/soldair/node-qrcode) | Sessions, password hashing, two-factor enrollment |
+| Payments | [Stripe](https://stripe.com/) (`stripe` 23) | Checkout sessions, subscriptions, signed webhooks |
+| Email | [Nodemailer](https://nodemailer.com/) 10 over SMTP | Invites and password resets via any SMTP provider (e.g. Resend) |
+| API Docs | [Swagger UI](https://swagger.io/tools/swagger-ui/) (`swagger-ui-react`) | Interactive OpenAPI 3.0 docs at `/docs` |
+| Testing | Node.js test runner + [tsx](https://tsx.is/) | Unit, integration, and end-to-end tests against a dedicated test database |
+| Deployment | Docker (multi-stage, non-root), DigitalOcean App Platform & Managed PostgreSQL | Production hosting, health checks, migrations on boot |
 
 ---
 
