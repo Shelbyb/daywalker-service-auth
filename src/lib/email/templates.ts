@@ -1,4 +1,5 @@
 import type { EmailMessage } from "./mailer";
+import { getAppUrl } from "../env";
 
 function escapeHtml(value: string): string {
   return value
@@ -15,7 +16,10 @@ function layout(title: string, bodyHtml: string): string {
   <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
     <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:32px">
       <tr><td>
-        <div style="font-size:18px;font-weight:700;color:#fff;margin-bottom:16px">Service<span style="color:#818cf8">Auth</span></div>
+        <div style="margin-bottom:16px">
+          <img src="${escapeHtml(getAppUrl())}/brand/logo-128.png" width="48" height="48" alt="Daywalker" style="vertical-align:middle;border:0">
+          <span style="font-size:18px;font-weight:700;color:#fff;vertical-align:middle;margin-left:8px">Service<span style="color:#818cf8">Auth</span></span>
+        </div>
         <h1 style="font-size:20px;color:#fff;margin:0 0 16px">${escapeHtml(title)}</h1>
         ${bodyHtml}
       </td></tr>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getIsRedisConnected } from "@/lib/redis";
+import { getIsValkeyConnected } from "@/lib/valkey";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export async function GET() {
   }
 
   return NextResponse.json(
-    { status: database ? "ok" : "degraded", database, redis: getIsRedisConnected() },
+    { status: database ? "ok" : "degraded", database, valkey: getIsValkeyConnected() },
     { status: database ? 200 : 503, headers: { "Cache-Control": "no-store" } }
   );
 }

@@ -165,7 +165,7 @@ export const userOpenApiSpec = {
         tags: ["Token Validation"],
         summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
         description:
-          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Redis sliding-window rate limiting. Caller origin is inspected directly from request headers (Origin / Referer).",
+          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. Caller origin is inspected directly from request headers (Origin / Referer).",
         requestBody: {
           required: true,
           content: {

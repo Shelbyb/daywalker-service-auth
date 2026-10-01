@@ -1,4 +1,8 @@
-# Service Authorization & Token Validation Platform
+<p align="center">
+  <img src="public/brand/logo-512.png" alt="Daywalker" width="160">
+</p>
+
+<h1 align="center">Service Authorization &amp; Token Validation Platform</h1>
 
 [![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
@@ -7,13 +11,13 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Prisma](https://img.shields.io/badge/Prisma-6.19-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-7-FF4438?logo=redis&logoColor=white)](https://redis.io/)
+[![Valkey](https://img.shields.io/badge/Valkey-9-6983FF?logo=valkey&logoColor=white)](https://valkey.io/)
 [![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./Dockerfile)
 [![DigitalOcean](https://img.shields.io/badge/Deploy-DigitalOcean-0080FF?logo=digitalocean&logoColor=white)](./.do/app.yaml)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](#-api-endpoints-overview)
 
-A multi-tenant API token issuance, entitlement management, validation, and analytics platform built with **Next.js App Router**, **Tailwind CSS**, **Prisma ORM**, **PostgreSQL**, and **Redis**.
+A multi-tenant API token issuance, entitlement management, validation, and analytics platform built with **Next.js App Router**, **Tailwind CSS**, **Prisma ORM**, **PostgreSQL**, and **Valkey**.
 
 Designed specifically for securing monetized utilities, premium npm packages, and external microservices with sub-25ms validation and per-service sliding-window rate limiting.
 
@@ -24,8 +28,8 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Role-Based Access Control (RBAC):** `ADMIN` (system configuration, rate limits, user entitlements, analytics) and `USER` (token management for entitled services).
 - **Service Registry & Entitlements:** Register services with customized per-minute and per-hour sliding window rate limits. Users cannot issue tokens for services they are not explicitly entitled to.
 - **Cryptographic Token Issuance:** Generates `srv_live_<entropy>` tokens, stored as SHA-256 digests in PostgreSQL, with single-reveal secret modal display.
-- **High-Performance Validation API:** `POST /api/v1/tokens/validate` with atomic Redis sliding-window counters, returning validation status, owner info, and rate-limit metadata.
-- **Outage Resilience:** Seamless in-memory fallback for token caching and sliding windows if Redis or PostgreSQL connections undergo maintenance or restart.
+- **High-Performance Validation API:** `POST /api/v1/tokens/validate` with atomic Valkey sliding-window counters, returning validation status, owner info, and rate-limit metadata.
+- **Outage Resilience:** Seamless in-memory fallback for token caching and sliding windows if Valkey or PostgreSQL connections undergo maintenance or restart.
 - **Admin Analytics Dashboard:** Aggregate validation throughput across 24h, 7d, 30d, and all-time windows with visual trend charts, most popular service detection, error/rate-limit hit rates, and token usage frequency leaderboards.
 - **Public OpenAPI 3.0 / Swagger UI:** Interactive documentation at `/docs` and `/api/docs`.
 - **Stripe Billing:** Self-service tier upgrades through Stripe Checkout (subscriptions or one-time), with access granted only after a signature-verified Stripe webhook confirms payment, and downgrades when subscriptions end.
@@ -47,7 +51,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 | Language | [TypeScript](https://www.typescriptlang.org/) 5.9 (strict) | End-to-end type safety |
 | Database | [PostgreSQL](https://www.postgresql.org/) 16+ | Users, tiers, services, tokens, usage and audit logs |
 | ORM & Migrations | [Prisma](https://www.prisma.io/) 6 | Typed queries and versioned migrations (`prisma migrate`) |
-| Cache & Rate Limiting | [Redis](https://redis.io/) 7 via [ioredis](https://github.com/redis/ioredis) | Sliding-window rate limits (in-memory fallback if Redis is down) |
+| Cache & Rate Limiting | [Valkey](https://valkey.io/) 9 via [iovalkey](https://github.com/valkey-io/iovalkey) | Sliding-window rate limits (in-memory fallback if Valkey is down) |
 | Authentication | [jose](https://github.com/panva/jose) (JWT), [bcryptjs](https://github.com/dcodeIO/bcrypt.js), built-in RFC 6238 TOTP, [qrcode](https://github.com/soldair/node-qrcode) | Sessions, password hashing, two-factor enrollment |
 | Payments | [Stripe](https://stripe.com/) (`stripe` 23) | Checkout sessions, subscriptions, signed webhooks |
 | Email | [Nodemailer](https://nodemailer.com/) 10 over SMTP | Invites and password resets via any SMTP provider (e.g. Resend) |
@@ -61,7 +65,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 
 ### Requirements
 - **Node.js 24 (LTS)** — pinned in `.nvmrc`, `.node-version`, `package.json` `engines`, and the `Dockerfile`. `.npmrc` sets `engine-strict`, so `npm install` fails on other versions. Run `nvm use` (or `fnm use`) in the project directory.
-- Docker (for local PostgreSQL & Redis, and for the production image)
+- Docker (for local PostgreSQL & Valkey, and for the production image)
 
 ### 1. Install Dependencies
 ```bash
@@ -75,7 +79,7 @@ cp .env.example .env
 # then set JWT_SECRET and WEBHOOK_SECRET (openssl rand -base64 48)
 ```
 
-### 3. Spin Up PostgreSQL & Redis
+### 3. Spin Up PostgreSQL & Valkey
 ```bash
 docker compose up -d
 ```
@@ -143,7 +147,7 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 
 ### 1. Create the managed services
 - **Managed PostgreSQL** with major version **16 or newer** (local Docker uses 16). Create an empty database and user.
-- **Managed Valkey/Redis** (optional; the app falls back to in-process rate limiting without it).
+- **Managed Valkey** (recommended; version 9, same region as the app). Without it the app falls back to per-instance, in-process rate limiting, which is not shared across instances.
 - Add your machine's IP to each cluster's **Trusted Sources** for the migration step.
 
 ### 2. Move your data
@@ -170,7 +174,7 @@ The `Dockerfile` produces a minimal standalone Next.js server (non-root, health-
 | `JWT_SECRET` | ✅ | ≥ 32 random chars. The app refuses to issue/verify sessions without it |
 | `ENCRYPTION_SECRET` | Recommended | Encrypts stored Stripe keys; falls back to `JWT_SECRET`. Never rotate without re-saving settings |
 | `WEBHOOK_SECRET` | ✅ for billing | Callers must send it as `x-webhook-secret`; the webhook is disabled when unset |
-| `REDIS_URL` | Optional | `rediss://` for DigitalOcean managed Valkey |
+| `VALKEY_URL` | Recommended | `rediss://` TLS URL of DigitalOcean Managed Valkey (bound automatically in `.do/app.yaml`). `REDIS_URL` is accepted as a fallback |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links and Stripe redirects |
 | `CLIENT_IP_HEADER` | Recommended | Trusted client-IP header from your edge (`do-connecting-ip` on App Platform) |
 | `TRUST_PROXY_HOPS` | Optional | Proxies appending to `X-Forwarded-For` when no header is set (default `1`) |

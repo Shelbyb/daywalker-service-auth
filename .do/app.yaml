@@ -1,6 +1,6 @@
 # DigitalOcean App Platform spec (template).
 # Create the app with:  doctl apps create --spec .do/app.yaml
-# Update it with:       doctl apps update <app-id> --spec .do/app.yaml
+# Update it with:       doctl apps update 2eeecad0-09d2-4cbc-a59d-746dfb3b0207 --spec .do/app.yaml
 #
 # Replace the placeholders below. Secrets marked type: SECRET are encrypted by
 # App Platform; set their values in the control panel rather than committing them.
@@ -28,10 +28,10 @@ services:
       - key: DATABASE_URL
         scope: RUN_TIME
         value: ${db.DATABASE_URL}
-      - key: REDIS_URL
+      # Bindable variable from the attached Managed Valkey cluster (rediss:// TLS URL)
+      - key: VALKEY_URL
         scope: RUN_TIME
-        type: SECRET
-        value: <rediss://default:password@your-valkey-host:25061>
+        value: ${cache.DATABASE_URL}
       - key: JWT_SECRET
         scope: RUN_TIME
         type: SECRET
@@ -55,3 +55,10 @@ databases:
     cluster_name: daywalker-prod-db-cluster
     db_name: daywalker-auth-service-auth
     db_user: daywalker-auth-usr
+
+  # Managed Valkey for rate limiting. Create it first (Databases → Create → Valkey),
+  # in the same region as the app, then reference it here by cluster name.
+  - name: cache
+    engine: VALKEY
+    production: true
+    cluster_name: daywalker-valkey-cache-nyc3

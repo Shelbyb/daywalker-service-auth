@@ -1,4 +1,4 @@
-import { redis, getIsRedisConnected } from "./redis";
+import { valkey, getIsValkeyConnected } from "./valkey";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -41,11 +41,11 @@ export async function checkRateLimit(
   const clearBefore = now - windowMs;
   const resetTimestamp = Math.ceil((now + windowMs) / 1000);
 
-  // If Redis is connected, use Redis Sorted Set sliding window
-  if (getIsRedisConnected()) {
+  // If Valkey is connected, use a sorted-set sliding window
+  if (getIsValkeyConnected()) {
     try {
       const key = `ratelimit:${identifier}`;
-      const multi = redis.multi();
+      const multi = valkey.multi();
 
       // Remove entries older than the window
       multi.zremrangebyscore(key, "-inf", clearBefore);
@@ -71,7 +71,7 @@ export async function checkRateLimit(
         };
       }
     } catch (err) {
-      console.warn("[RateLimit] Redis error, falling back to in-memory:", (err as Error).message);
+      console.warn("[RateLimit] Valkey error, falling back to in-memory:", (err as Error).message);
     }
   }
 

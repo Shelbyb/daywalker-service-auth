@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 // Dynamically import SwaggerUI to prevent SSR issues in Next.js App Router
@@ -100,7 +101,7 @@ export default function ApiDocsPage() {
             </Link>
             <span className="text-slate-700">|</span>
             <div className="flex items-center space-x-2">
-              <KeyRound className="h-5 w-5 text-indigo-400" />
+              <BrandLogo size={28} />
               <span className="font-bold tracking-tight text-white text-base">
                 Service Auth OpenAPI Specification
               </span>

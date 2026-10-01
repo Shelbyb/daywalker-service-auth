@@ -877,7 +877,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
             <CardTitle>Developer Integration Guide</CardTitle>
           </div>
           <CardDescription>
-            Validate tokens in milliseconds with Redis-backed rate limiting in your downstream services.
+            Validate tokens in milliseconds with Valkey-backed rate limiting in your downstream services.
           </CardDescription>
         </CardHeader>
 
