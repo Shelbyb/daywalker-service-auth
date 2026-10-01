@@ -12,7 +12,7 @@ services:
   - name: web
     dockerfile_path: Dockerfile
     github:
-      repo: <github-user>/daywalker-api-service
+      repo: shelbyb/daywalker-service-auth
       branch: main
       deploy_on_push: true
     http_port: 3000
@@ -44,18 +44,14 @@ services:
         scope: RUN_TIME
         type: SECRET
         value: <openssl rand -hex 32>
-      # App Platform's edge sets this header; clients cannot spoof it
-      - key: CLIENT_IP_HEADER
-        scope: RUN_TIME
-        value: do-connecting-ip
       - key: NEXT_PUBLIC_APP_URL
         scope: RUN_AND_BUILD_TIME
-        value: https://<your-domain>
+        value: https://auth.daywalker.dev
 
 databases:
   - name: db
     engine: PG
     production: true
-    cluster_name: <your-managed-postgres-cluster>
-    db_name: <database-name>
-    db_user: <database-user>
+    cluster_name: daywalker-prod-db-cluster
+    db_name: daywalker-auth-service-auth
+    db_user: daywalker-auth-usr
