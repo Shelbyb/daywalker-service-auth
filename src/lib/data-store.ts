@@ -2583,7 +2583,8 @@ export const dataStore = {
 
       const total = bucketLogs.length;
       const success = bucketLogs.filter((l) => l.statusCode >= 200 && l.statusCode < 300).length;
-      const error = bucketLogs.filter((l) => l.statusCode >= 400).length;
+      const rateLimited = bucketLogs.filter((l) => l.statusCode === 429).length;
+      const error = bucketLogs.filter((l) => l.statusCode >= 400 && l.statusCode !== 429).length;
 
       const dateObj = new Date(bucketEnd);
       const label =
@@ -2596,6 +2597,7 @@ export const dataStore = {
         timestamp: bucketEnd,
         total,
         success,
+        rateLimited,
         error,
       });
     }

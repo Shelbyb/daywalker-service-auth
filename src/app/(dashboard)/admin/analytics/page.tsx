@@ -167,8 +167,13 @@ export default function AdminAnalyticsPage() {
                 {(metrics.totalRequests ?? 0).toLocaleString()}
               </span>
               <span className="text-xs text-emerald-400">
-                {`${metrics.successfulRequests ?? 0} success`}
+                {`${metrics.successfulRequests ?? 0} ok`}
               </span>
+              {(metrics.errorRequests ?? 0) > 0 && (
+                <span className="text-xs text-rose-400">
+                  {`${metrics.errorRequests} err`}
+                </span>
+              )}
             </div>
           </Card>
 
@@ -286,9 +291,18 @@ export default function AdminAnalyticsPage() {
                       </td>
                       <td className="py-2.5 px-4">
                         <div className="flex items-center space-x-2">
-                          <span className="text-emerald-400">{o.count - o.errorCount} ok</span>
-                          {o.errorCount > 0 && (
-                            <span className="text-rose-400">{o.errorCount} err</span>
+                          <span className="text-emerald-400 font-medium">
+                            {((o.count ?? 0) - (o.rateLimitedCount ?? 0) - (o.errorCount ?? 0)).toLocaleString()} ok
+                          </span>
+                          {(o.rateLimitedCount ?? 0) > 0 && (
+                            <span className="text-amber-400 font-medium">
+                              {o.rateLimitedCount.toLocaleString()} throttled
+                            </span>
+                          )}
+                          {(o.errorCount ?? 0) > 0 && (
+                            <span className="text-rose-400 font-medium">
+                              {o.errorCount.toLocaleString()} err
+                            </span>
                           )}
                         </div>
                       </td>
@@ -368,6 +382,7 @@ export default function AdminAnalyticsPage() {
                   <th className="py-2.5 px-3">Service</th>
                   <th className="py-2.5 px-3">Total Calls</th>
                   <th className="py-2.5 px-3">Throttled (429)</th>
+                  <th className="py-2.5 px-3">Errors</th>
                   <th className="py-2.5 px-3 text-right">Tokens</th>
                 </tr>
               </thead>
@@ -385,6 +400,9 @@ export default function AdminAnalyticsPage() {
                       <td className="py-2.5 px-3">
                         <Skeleton className="h-4 w-8 rounded" />
                       </td>
+                      <td className="py-2.5 px-3">
+                        <Skeleton className="h-4 w-8 rounded" />
+                      </td>
                       <td className="py-2.5 px-3 text-right">
                         <Skeleton className="h-4 w-6 rounded ml-auto" />
                       </td>
@@ -392,7 +410,7 @@ export default function AdminAnalyticsPage() {
                   ))
                 ) : paginatedServices.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-slate-400">
+                    <td colSpan={5} className="py-6 text-center text-slate-400">
                       No services match your search query.
                     </td>
                   </tr>
@@ -408,7 +426,14 @@ export default function AdminAnalyticsPage() {
                       </td>
                       <td className="py-2.5 px-3">
                         {(s.rateLimitedCalls ?? 0) > 0 ? (
-                          <span className="text-rose-400 font-semibold">{s.rateLimitedCalls}</span>
+                          <span className="text-amber-400 font-semibold">{s.rateLimitedCalls}</span>
+                        ) : (
+                          <span className="text-slate-500">0</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        {(s.errorCalls ?? 0) > 0 ? (
+                          <span className="text-rose-400 font-semibold">{s.errorCalls}</span>
                         ) : (
                           <span className="text-slate-500">0</span>
                         )}
@@ -512,8 +537,24 @@ export default function AdminAnalyticsPage() {
                       <td className="py-2.5 px-3 text-slate-400 truncate max-w-[120px]">
                         {t.userEmail || "—"}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-amber-400">
-                        {(t.totalCalls ?? t.callCount ?? 0).toLocaleString()}
+                      <td className="py-2.5 px-3 text-right">
+                        <span className="font-bold text-amber-400">
+                          {(t.totalCalls ?? t.callCount ?? 0).toLocaleString()}
+                        </span>
+                        {((t.rateLimitedCalls ?? 0) > 0 || (t.errorCalls ?? 0) > 0) && (
+                          <div className="flex items-center justify-end space-x-1.5 text-[9px] mt-0.5">
+                            {(t.rateLimitedCalls ?? 0) > 0 && (
+                              <span className="text-amber-400">
+                                {t.rateLimitedCalls} throttled
+                              </span>
+                            )}
+                            {(t.errorCalls ?? 0) > 0 && (
+                              <span className="text-rose-400">
+                                {t.errorCalls} err
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))

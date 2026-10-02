@@ -558,9 +558,16 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   <p className="text-2xl font-bold text-white mt-1">
                     {(summary.totalCalls ?? 0).toLocaleString()}
                   </p>
-                  <div className="mt-1 flex items-center space-x-1 text-[11px] text-emerald-400">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>{successRate}% Success Rate</span>
+                  <div className="mt-1 flex items-center space-x-1.5 text-[11px]">
+                    <span className="flex items-center text-emerald-400">
+                      <CheckCircle2 className="h-3 w-3 mr-1" />
+                      {successRate}% Success Rate
+                    </span>
+                    {(summary.errorCalls ?? 0) > 0 && (
+                      <span className="text-rose-400 font-medium">
+                        • {summary.errorCalls} err
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -722,7 +729,19 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                       </div>
                       <div className="text-right">
                         <span className="font-semibold text-white">{o.totalCalls} calls</span>
-                        <span className="block text-[10px] text-slate-400">{o.percentage}%</span>
+                        <div className="flex items-center justify-end space-x-1.5 text-[10px]">
+                          {(o.rateLimitedCalls ?? 0) > 0 && (
+                            <span className="text-amber-400 font-medium">
+                              {o.rateLimitedCalls} throttled
+                            </span>
+                          )}
+                          {(o.errorCalls ?? 0) > 0 && (
+                            <span className="text-rose-400 font-medium">
+                              {o.errorCalls} err
+                            </span>
+                          )}
+                          <span className="text-slate-400">{o.percentage}%</span>
+                        </div>
                       </div>
                     </div>
                   ))}

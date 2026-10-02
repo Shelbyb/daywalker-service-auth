@@ -35,26 +35,49 @@ export async function GET(request: Request) {
 
     const totalRequests = filteredLogs.length + filteredCredLogs.length;
     const successfulRequests =
-      filteredLogs.filter((l) => l.statusCode === 200).length +
+      filteredLogs.filter((l) => l.statusCode >= 200 && l.statusCode < 300).length +
       filteredCredLogs.filter((l) => l.statusCode >= 200 && l.statusCode < 300).length;
     const rateLimitedRequests =
       filteredLogs.filter((l) => l.statusCode === 429).length +
       filteredCredLogs.filter((l) => l.statusCode === 429).length;
+    const errorRequests =
+      filteredLogs.filter((l) => l.statusCode >= 400 && l.statusCode !== 429).length +
+      filteredCredLogs.filter((l) => l.statusCode >= 400 && l.statusCode !== 429).length;
 
     // Caller Origins Breakdown
-    const originMap = new Map<string, { origin: string; count: number; errorCount: number }>();
+    const originMap = new Map<
+      string,
+      {
+        origin: string;
+        count: number;
+        rateLimitedCount: number;
+        errorCount: number;
+      }
+    >();
     for (const l of filteredLogs) {
       const o = l.origin || l.referer || l.ipAddress || "Direct / Server";
-      const entry = originMap.get(o) || { origin: o, count: 0, errorCount: 0 };
+      const entry = originMap.get(o) || {
+        origin: o,
+        count: 0,
+        rateLimitedCount: 0,
+        errorCount: 0,
+      };
       entry.count += 1;
-      if (l.statusCode >= 400) entry.errorCount += 1;
+      if (l.statusCode === 429) entry.rateLimitedCount += 1;
+      else if (l.statusCode >= 400) entry.errorCount += 1;
       originMap.set(o, entry);
     }
     for (const l of filteredCredLogs) {
       const o = l.origin || l.referer || l.ipAddress || "Direct / Server";
-      const entry = originMap.get(o) || { origin: o, count: 0, errorCount: 0 };
+      const entry = originMap.get(o) || {
+        origin: o,
+        count: 0,
+        rateLimitedCount: 0,
+        errorCount: 0,
+      };
       entry.count += 1;
-      if (l.statusCode >= 400) entry.errorCount += 1;
+      if (l.statusCode === 429) entry.rateLimitedCount += 1;
+      else if (l.statusCode >= 400) entry.errorCount += 1;
       originMap.set(o, entry);
     }
     const topOrigins = Array.from(originMap.values())
@@ -70,6 +93,7 @@ export async function GET(request: Request) {
         slug: string;
         totalCalls: number;
         rateLimitedCalls: number;
+        errorCalls: number;
         activeTokens: number;
       }
     >();
@@ -81,6 +105,7 @@ export async function GET(request: Request) {
         slug: s.slug,
         totalCalls: 0,
         rateLimitedCalls: 0,
+        errorCalls: 0,
         activeTokens: tokens.filter((t) => t.serviceId === s.id && t.status === "ACTIVE").length,
       });
     }
@@ -90,6 +115,7 @@ export async function GET(request: Request) {
       if (s) {
         s.totalCalls += 1;
         if (l.statusCode === 429) s.rateLimitedCalls += 1;
+        else if (l.statusCode >= 400) s.errorCalls += 1;
       }
     }
 
@@ -110,6 +136,8 @@ export async function GET(request: Request) {
         serviceName: string;
         userEmail: string;
         totalCalls: number;
+        rateLimitedCalls: number;
+        errorCalls: number;
         callCount: number;
         lastActive: string | null;
       }
@@ -125,6 +153,8 @@ export async function GET(request: Request) {
         serviceName: sName,
         userEmail: t.user?.email || "developer@company.com",
         totalCalls: 0,
+        rateLimitedCalls: 0,
+        errorCalls: 0,
         callCount: 0,
         lastActive: t.lastUsedAt ? t.lastUsedAt.toISOString() : null,
       });
@@ -135,6 +165,8 @@ export async function GET(request: Request) {
       if (t) {
         t.totalCalls += 1;
         t.callCount += 1;
+        if (l.statusCode === 429) t.rateLimitedCalls += 1;
+        else if (l.statusCode >= 400) t.errorCalls += 1;
         if (!t.lastActive || new Date(l.timestamp) > new Date(t.lastActive)) {
           t.lastActive = new Date(l.timestamp).toISOString();
         }
@@ -159,8 +191,9 @@ export async function GET(request: Request) {
       });
 
       const total = bucketLogs.length;
-      const success = bucketLogs.filter((l) => l.statusCode === 200).length;
+      const success = bucketLogs.filter((l) => l.statusCode >= 200 && l.statusCode < 300).length;
       const rateLimited = bucketLogs.filter((l) => l.statusCode === 429).length;
+      const error = bucketLogs.filter((l) => l.statusCode >= 400 && l.statusCode !== 429).length;
 
       const dateObj = new Date(bucketEnd);
       const label =
@@ -174,6 +207,7 @@ export async function GET(request: Request) {
         total,
         success,
         rateLimited,
+        error,
       });
     }
 
@@ -184,6 +218,7 @@ export async function GET(request: Request) {
         totalRequests,
         successfulRequests,
         rateLimitedRequests,
+        errorRequests,
         successRate:
           totalRequests > 0
             ? Math.round((successfulRequests / totalRequests) * 100 * 10) / 10
