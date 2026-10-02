@@ -376,7 +376,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6 relative z-10">
           <div className="max-w-2xl">
             <div className="inline-flex items-center space-x-2 rounded-full bg-indigo-900/80 px-3 py-1 text-xs font-semibold text-indigo-300 border border-indigo-700/60 mb-3">
-              <Shield className="h-3.5 w-3.5" />
+              <FontAwesomeIcon icon={faShield} className="h-3.5 w-3.5" />
               <span>Multi-Tenant Service Authorization Engine</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
@@ -388,12 +388,12 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Button onClick={() => setIsCreateOpen(true)} className="flex items-center space-x-2">
-                <Plus className="h-4 w-4" />
+                <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
                 <span>Create API Token</span>
               </Button>
               <Link href="/docs">
                 <Button variant="outline" className="flex items-center space-x-2">
-                  <BookOpen className="h-4 w-4" />
+                  <FontAwesomeIcon icon={faBookOpen} className="h-4 w-4" />
                   <span>Explore API Docs</span>
                 </Button>
               </Link>
@@ -422,7 +422,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                       Your Billing Tier
                     </span>
                     <span className="inline-flex items-center space-x-1 rounded-full bg-indigo-950 border border-indigo-800 px-2 py-0.5 text-[10px] font-bold text-indigo-300">
-                      <Sparkles className="h-3 w-3 mr-0.5" />
+                      <FontAwesomeIcon icon={faWandMagicSparkles} className="h-3 w-3 mr-0.5" />
                       {user?.tier?.name || "Free Tier"}
                     </span>
                   </div>
@@ -463,7 +463,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   onClick={() => setIsUpgradeModalOpen(true)}
                   className="mt-4 w-full text-xs text-indigo-300 border-indigo-900/60 hover:bg-indigo-950/40 flex items-center justify-center space-x-1"
                 >
-                  <CreditCard className="h-3.5 w-3.5" />
+                  <FontAwesomeIcon icon={faCreditCard} className="h-3.5 w-3.5" />
                   <span>Change Plan / Tiers</span>
                 </Button>
               </>
@@ -477,11 +477,11 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
-              <Activity className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faWaveSquare} className="h-5 w-5 text-indigo-400" />
               <h2 className="text-lg font-bold text-white">Usage & Telemetry Dashboard</h2>
               {isTransitioning && (
                 <span className="inline-flex items-center space-x-1 text-[10px] text-indigo-400 bg-indigo-950/80 px-2 py-0.5 rounded-full border border-indigo-800 animate-pulse">
-                  <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                  <FontAwesomeIcon icon={faRotate} className="h-2.5 w-2.5 animate-spin" />
                   <span>Updating...</span>
                 </span>
               )}
@@ -494,7 +494,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
           <div className="flex flex-wrap items-center gap-2">
             {/* Service Filter */}
             <div className="flex items-center space-x-1.5 bg-slate-900 border border-slate-700/80 rounded-lg px-2.5 py-1">
-              <Filter className="h-3.5 w-3.5 text-slate-400" />
+              <FontAwesomeIcon icon={faFilter} className="h-3.5 w-3.5 text-slate-400" />
               <select
                 value={selectedServiceId || "all"}
                 onChange={(e) => setSelectedServiceId(e.target.value === "all" ? "" : e.target.value)}
@@ -535,7 +535,8 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
               className="h-8 px-2 text-slate-400 hover:text-white"
               title="Refresh Analytics"
             >
-              <RefreshCw
+              <FontAwesomeIcon
+                icon={faRotate}
                 className={`h-3.5 w-3.5 ${isTransitioning ? "animate-spin text-indigo-400" : ""}`}
               />
             </Button>
@@ -561,7 +562,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   </p>
                   <div className="mt-1 flex items-center space-x-1.5 text-[11px]">
                     <span className="flex items-center text-emerald-400">
-                      <CheckCircle2 className="h-3 w-3 mr-1" />
+                      <FontAwesomeIcon icon={faCircleCheck} className="h-3 w-3 mr-1" />
                       {successRate}% Success Rate
                     </span>
                     {(summary.errorCalls ?? 0) > 0 && (
@@ -572,7 +573,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   </div>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                  <Activity className="h-5 w-5" />
+                  <FontAwesomeIcon icon={faWaveSquare} className="h-5 w-5" />
                 </div>
               </div>
             </Card>
@@ -607,7 +608,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   </div>
                 </div>
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                  <Gauge className="h-5 w-5" />
+                  <FontAwesomeIcon icon={faGauge} className="h-5 w-5" />
                 </div>
               </div>
             </Card>
@@ -636,7 +637,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   </div>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                  <AlertTriangle className="h-5 w-5" />
+                  <FontAwesomeIcon icon={faTriangleExclamation} className="h-5 w-5" />
                 </div>
               </div>
             </Card>
@@ -654,7 +655,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                   </div>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  <KeyRound className="h-5 w-5" />
+                  <FontAwesomeIcon icon={faKey} className="h-5 w-5" />
                 </div>
               </div>
             </Card>
@@ -671,7 +672,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
           <Card className="p-5 border-slate-800 bg-slate-900/60 lg:col-span-2">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
               <div className="flex items-center space-x-2">
-                <TrendingUp className="h-4 w-4 text-indigo-400" />
+                <FontAwesomeIcon icon={faArrowTrendUp} className="h-4 w-4 text-indigo-400" />
                 <h3 className="font-bold text-sm text-white">Validation Request Traffic</h3>
               </div>
               <span className="text-[10px] text-slate-400 font-mono">
@@ -694,7 +695,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
                 <div className="flex items-center space-x-2">
-                  <Globe className="h-4 w-4 text-cyan-400" />
+                  <FontAwesomeIcon icon={faGlobe} className="h-4 w-4 text-cyan-400" />
                   <h3 className="font-bold text-sm text-white">Top Caller Origins</h3>
                 </div>
                 <span className="text-[10px] text-slate-400 font-mono">
@@ -775,7 +776,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
               className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center whitespace-nowrap"
             >
               <span>View All Tokens</span>
-              <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              <FontAwesomeIcon icon={faArrowRight} className="ml-1 h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
@@ -784,7 +785,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
           <SkeletonServiceGrid count={3} />
         ) : services.length === 0 ? (
           <Card className="text-center py-8">
-            <Layers className="mx-auto h-10 w-10 text-slate-600 mb-2" />
+            <FontAwesomeIcon icon={faLayerGroup} className="mx-auto h-10 w-10 text-slate-600 mb-2" />
             <CardTitle className="text-base">No Services Entitled Yet</CardTitle>
             <CardDescription className="text-xs mt-1">
               Contact your administrator or upgrade your tier plan to unlock service tokens.
@@ -795,7 +796,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
               onClick={() => setIsUpgradeModalOpen(true)}
               className="mt-4 text-xs text-indigo-300"
             >
-              <Sparkles className="mr-1 h-3.5 w-3.5" />
+              <FontAwesomeIcon icon={faWandMagicSparkles} className="mr-1 h-3.5 w-3.5" />
               Explore Service Plans
             </Button>
           </Card>
@@ -826,7 +827,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                           </code>
                         </div>
                         <span className="flex items-center space-x-1 text-[11px] font-semibold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-800">
-                          <CheckCircle2 className="h-3 w-3" />
+                          <FontAwesomeIcon icon={faCircleCheck} className="h-3 w-3" />
                           <span>Entitled</span>
                         </span>
                       </div>
@@ -862,7 +863,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                         onClick={() => handleOpenCreateForService(service.id)}
                         className="w-full text-xs"
                       >
-                        <Plus className="mr-1 h-3.5 w-3.5" />
+                        <FontAwesomeIcon icon={faPlus} className="mr-1 h-3.5 w-3.5" />
                         Generate Token
                       </Button>
                     </div>
@@ -893,7 +894,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
       <Card className="border-slate-800 bg-slate-900/90">
         <CardHeader className="border-b border-slate-800 pb-4">
           <div className="flex items-center space-x-2">
-            <Code2 className="h-5 w-5 text-indigo-400" />
+            <FontAwesomeIcon icon={faCode} className="h-5 w-5 text-indigo-400" />
             <CardTitle>Developer Integration Guide</CardTitle>
           </div>
           <CardDescription>
@@ -956,12 +957,12 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
               >
                 {copiedCode ? (
                   <>
-                    <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" />
+                    <FontAwesomeIcon icon={faCheck} className="mr-1.5 h-3.5 w-3.5 text-emerald-400" />
                     <span className="text-emerald-400">Copied!</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="mr-1.5 h-3.5 w-3.5" />
+                    <FontAwesomeIcon icon={faCopy} className="mr-1.5 h-3.5 w-3.5" />
                     <span>Copy Code</span>
                   </>
                 )}
@@ -1019,14 +1020,14 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
           <div className="space-y-4">
             {upgradeSuccessMsg && (
               <div className="flex items-center space-x-2 rounded-lg bg-emerald-950/80 border border-emerald-800 p-3 text-xs text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" />
+                <FontAwesomeIcon icon={faCircleCheck} className="h-4 w-4" />
                 <span>{upgradeSuccessMsg}</span>
               </div>
             )}
 
             {upgradeErrorMsg && (
               <div className="flex items-center space-x-2 rounded-lg bg-rose-950/80 border border-rose-800 p-3 text-xs text-rose-300">
-                <AlertTriangle className="h-4 w-4" />
+                <FontAwesomeIcon icon={faTriangleExclamation} className="h-4 w-4" />
                 <span>{upgradeErrorMsg}</span>
               </div>
             )}
@@ -1087,7 +1088,7 @@ curl -X POST http://localhost:3000/api/v1/tokens/validate \\
                             onClick={() => handleCheckoutTier(tier)}
                             className="text-xs"
                           >
-                            <CreditCard className="mr-1 h-3 w-3" />
+                            <FontAwesomeIcon icon={faCreditCard} className="mr-1 h-3 w-3" />
                             {tier.price === 0 ? "Switch" : "Subscribe"}
                           </Button>
                         )}

@@ -4,19 +4,16 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import "swagger-ui-react/swagger-ui.css";
 import Link from "next/link";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  ArrowLeft,
-  KeyRound,
-  ShieldCheck,
-  ShieldAlert,
-  Lock,
-  Copy,
-  Check,
-  Code,
-  Terminal,
-  Layers,
-  Sparkles,
-} from "lucide-react";
+  faArrowLeft,
+  faKey,
+  faShield,
+  faLock,
+  faCheck,
+  faTerminal,
+  faWandMagicSparkles,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -101,7 +98,7 @@ export default function ApiDocsPage() {
               href="/"
               className="flex items-center text-xs font-semibold text-slate-400 hover:text-white transition-colors"
             >
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+              <FontAwesomeIcon icon={faArrowLeft} className="mr-1.5 h-3.5 w-3.5" />
               Back to Dashboard
             </Link>
             <span className="text-slate-700">|</span>
@@ -125,19 +122,19 @@ export default function ApiDocsPage() {
               >
                 {user.role === "ADMIN" ? (
                   <>
-                    <Lock className="h-3.5 w-3.5 text-purple-400" />
+                    <FontAwesomeIcon icon={faLock} className="h-3.5 w-3.5 text-purple-400" />
                     <span>Admin Session</span>
                   </>
                 ) : (
                   <>
-                    <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
+                    <FontAwesomeIcon icon={faKey} className="h-3.5 w-3.5 text-indigo-400" />
                     <span>Developer Session</span>
                   </>
                 )}
               </span>
             ) : (
               <span className="inline-flex items-center space-x-1 text-xs text-slate-400">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                <FontAwesomeIcon icon={faShield} className="h-4 w-4 text-emerald-400" />
                 <span>Public Documentation</span>
               </span>
             )}
@@ -178,7 +175,7 @@ export default function ApiDocsPage() {
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <div className="flex items-center space-x-2 text-indigo-400 text-xs font-bold uppercase tracking-wider mb-1">
-                <Sparkles className="h-3.5 w-3.5" />
+                <FontAwesomeIcon icon={faWandMagicSparkles} className="h-3.5 w-3.5" />
                 <span>Interactive Swagger UI Instructions</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
@@ -203,12 +200,12 @@ export default function ApiDocsPage() {
             >
               {copiedSnippet === "validate" ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <FontAwesomeIcon icon={faCheck} className="h-3.5 w-3.5 text-emerald-400" />
                   <span>cURL Copied</span>
                 </>
               ) : (
                 <>
-                  <Terminal className="h-3.5 w-3.5" />
+                  <FontAwesomeIcon icon={faTerminal} className="h-3.5 w-3.5" />
                   <span>Copy cURL Validation Example</span>
                 </>
               )}
