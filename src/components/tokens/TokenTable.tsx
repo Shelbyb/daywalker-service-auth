@@ -1,6 +1,6 @@
 "use client";
 
-import { Key, Trash2, CheckCircle, XCircle, Clock, Copy, Check, Globe, Filter } from "lucide-react";
+import { Key, Trash2, CheckCircle, XCircle, Clock, Copy, Check, Globe, Filter, Edit2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../ui/Button";
 import { Pagination, SearchInput } from "../ui/Pagination";
@@ -30,10 +30,11 @@ export interface TokenItem {
 interface TokenTableProps {
   tokens: TokenItem[];
   onRevoke: (id: string, name: string) => void;
+  onEdit?: (token: TokenItem) => void;
   isAdmin?: boolean;
 }
 
-export function TokenTable({ tokens, onRevoke, isAdmin = false }: TokenTableProps) {
+export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenTableProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -249,15 +250,28 @@ export function TokenTable({ tokens, onRevoke, isAdmin = false }: TokenTableProp
                   </td>
                   <td className="py-3.5 px-4 text-right">
                     {token.status === "ACTIVE" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onRevoke(token.id, token.name)}
-                        className="text-slate-400 hover:text-rose-400 text-xs px-2 py-1"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 mr-1" />
-                        Revoke
-                      </Button>
+                      <div className="flex items-center justify-end space-x-1">
+                        {onEdit && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onEdit(token)}
+                            className="text-slate-400 hover:text-indigo-400 text-xs px-2 py-1"
+                          >
+                            <Edit2 className="h-3.5 w-3.5 mr-1" />
+                            Edit
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onRevoke(token.id, token.name)}
+                          className="text-slate-400 hover:text-rose-400 text-xs px-2 py-1"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 mr-1" />
+                          Revoke
+                        </Button>
+                      </div>
                     )}
                   </td>
                 </tr>

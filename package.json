@@ -17,8 +17,11 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:transfer": "bash scripts/db/transfer-database.sh",
     "admin:create": "tsx scripts/create-admin.ts",
+    "db:reencrypt": "tsx scripts/re-encrypt.ts",
     "test": "NODE_ENV=test DATABASE_URL=\"${TEST_DATABASE_URL:-postgresql://postgres:postgrespassword@localhost:5432/auth_token_test?schema=public}\" sh -c 'prisma migrate deploy > /dev/null && tsx --test src/**/*.test.ts'",
-    "maintenance:prune": "tsx scripts/prune.ts"
+    "maintenance:prune": "tsx scripts/prune.ts",
+    "do:pull-spec": "bash scripts/pull-do-spec.sh",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@prisma/client": "^6.4.1",

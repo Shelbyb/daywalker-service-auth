@@ -1994,6 +1994,54 @@ export const dataStore = {
     return true;
   },
 
+  async updateToken(
+    id: string,
+    data: {
+      name?: string;
+      allowedOrigins?: string[];
+      status?: TokenStatus;
+      expiresAt?: Date | null;
+    },
+    userId?: string
+  ): Promise<ApiTokenData | null> {
+    const origins = Array.isArray(data.allowedOrigins) ? data.allowedOrigins : undefined;
+    try {
+      const existing = await prisma.apiToken.findFirst({
+        where: { id, ...(userId ? { userId } : {}), deletedAt: null },
+      });
+      if (!existing) return null;
+
+      return (await prisma.apiToken.update({
+        where: { id },
+        data: {
+          ...(data.name !== undefined ? { name: data.name } : {}),
+          ...(origins !== undefined ? { allowedOrigins: origins } : {}),
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
+        },
+        include: {
+          service: { include: { tiers: true } },
+          user: { include: { tier: true } },
+        },
+      })) as ApiTokenData | null;
+    } catch {
+      // Fallback
+    }
+
+    await initMemoryDefaults();
+    const token = memoryTokens.get(id);
+    if (!token || token.deletedAt) return null;
+    if (userId && token.userId !== userId) return null;
+
+    if (data.name !== undefined) token.name = data.name;
+    if (origins !== undefined) token.allowedOrigins = origins;
+    if (data.status !== undefined) token.status = data.status;
+    if (data.expiresAt !== undefined) token.expiresAt = data.expiresAt;
+    token.updatedAt = new Date();
+    memoryTokens.set(id, token);
+    return token;
+  },
+
   async getTokenById(id: string): Promise<ApiTokenData | null> {
     try {
       return (await prisma.apiToken.findFirst({

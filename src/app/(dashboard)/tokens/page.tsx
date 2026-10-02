@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { TokenTable, TokenItem } from "@/components/tokens/TokenTable";
 import { CreateTokenModal } from "@/components/tokens/CreateTokenModal";
+import { EditTokenModal } from "@/components/tokens/EditTokenModal";
 import { TokenRevealDialog } from "@/components/tokens/TokenRevealDialog";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 
@@ -18,6 +19,7 @@ export default function TokensPage() {
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingToken, setEditingToken] = useState<TokenItem | null>(null);
   const [revealData, setRevealData] = useState<{
     tokenName: string;
     rawSecret: string;
@@ -134,7 +136,12 @@ export default function TokensPage() {
             <SkeletonTable rows={5} cols={5} />
           </div>
         ) : (
-          <TokenTable tokens={tokens} onRevoke={handleRevokeToken} isAdmin={isAdmin} />
+          <TokenTable
+            tokens={tokens}
+            onRevoke={handleRevokeToken}
+            onEdit={(token) => setEditingToken(token)}
+            isAdmin={isAdmin}
+          />
         )}
       </Card>
 
@@ -151,6 +158,17 @@ export default function TokensPage() {
           };
         })}
         onTokenCreated={handleTokenCreated}
+      />
+
+      {/* EDIT TOKEN MODAL */}
+      <EditTokenModal
+        isOpen={!!editingToken}
+        onClose={() => setEditingToken(null)}
+        token={editingToken}
+        onTokenUpdated={() => {
+          setEditingToken(null);
+          loadData();
+        }}
       />
 
       {/* SINGLE-REVEAL DIALOG */}

@@ -273,6 +273,49 @@ export const userOpenApiSpec = {
       },
     },
     "/api/v1/tokens/{id}": {
+      get: {
+        tags: ["Token Management"],
+        summary: "Get API token details",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "API token details" },
+          "404": { description: "Token not found" },
+        },
+      },
+      patch: {
+        tags: ["Token Management"],
+        summary: "Update API token name and whitelisted domains/IPs",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string", example: "Production Worker Updated" },
+                  allowedOrigins: {
+                    type: "array",
+                    items: { type: "string" },
+                    example: ["https://myapp.com", "192.168.1.1", "*.mysite.com"],
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "API token updated successfully" },
+          "400": { description: "Invalid payload or inactive token" },
+          "404": { description: "Token not found" },
+        },
+      },
       delete: {
         tags: ["Token Management"],
         summary: "Revoke an API token",
@@ -856,6 +899,34 @@ export const adminOpenApiSpec = {
       },
     },
     "/api/v1/tokens/{id}": {
+      get: {
+        tags: ["Tokens"],
+        summary: "Get API token details",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "API token details" }, "404": { description: "Token not found" } },
+      },
+      patch: {
+        tags: ["Tokens"],
+        summary: "Update an API token (name, whitelisted origins/IPs)",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  allowedOrigins: { type: "array", items: { type: "string" } },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Token updated" }, "404": { description: "Token not found" } },
+      },
       delete: {
         tags: ["Tokens"],
         summary: "Revoke an API token",

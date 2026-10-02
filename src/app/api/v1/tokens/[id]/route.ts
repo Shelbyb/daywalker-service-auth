@@ -1,9 +1,126 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
+import { recordAudit } from "@/lib/audit";
 
 interface Params {
   params: Promise<{ id: string }>;
+}
+
+export async function GET(request: Request, { params }: Params) {
+  const auth = await requireAuth(request, "tokens:read");
+  if (auth.response) {
+    return auth.response;
+  }
+
+  const { id } = await params;
+  const token = await dataStore.getTokenById(id);
+
+  if (!token) {
+    return NextResponse.json(
+      { error: "Not Found", message: "Token not found" },
+      { status: 404 }
+    );
+  }
+
+  if (auth.user.role !== "ADMIN" && token.userId !== auth.user.id) {
+    return NextResponse.json(
+      { error: "Forbidden", message: "Unauthorized to view this token" },
+      { status: 403 }
+    );
+  }
+
+  return NextResponse.json({
+    success: true,
+    token,
+  });
+}
+
+export async function PATCH(request: Request, { params }: Params) {
+  const auth = await requireAuth(request, "tokens:write");
+  if (auth.response) {
+    return auth.response;
+  }
+
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const { name, allowedOrigins } = body;
+
+    const existing = await dataStore.getTokenById(id);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Not Found", message: "Token not found" },
+        { status: 404 }
+      );
+    }
+
+    // Admin can update any token; Regular user can only update their own
+    if (auth.user.role !== "ADMIN" && existing.userId !== auth.user.id) {
+      return NextResponse.json(
+        { error: "Forbidden", message: "Unauthorized to update this token" },
+        { status: 403 }
+      );
+    }
+
+    if (existing.status !== "ACTIVE") {
+      return NextResponse.json(
+        { error: "Bad Request", message: `Cannot update a ${existing.status.toLowerCase()} token` },
+        { status: 400 }
+      );
+    }
+
+    let processedOrigins: string[] | undefined = undefined;
+    if (allowedOrigins !== undefined) {
+      if (Array.isArray(allowedOrigins)) {
+        processedOrigins = allowedOrigins.map((o) => String(o).trim()).filter(Boolean);
+      } else if (typeof allowedOrigins === "string") {
+        processedOrigins = allowedOrigins.split(/[\n,]+/).map((o) => o.trim()).filter(Boolean);
+      }
+    }
+
+    const updated = await dataStore.updateToken(
+      id,
+      {
+        name: name !== undefined ? String(name).trim() : undefined,
+        allowedOrigins: processedOrigins,
+      },
+      auth.user.role === "ADMIN" ? undefined : auth.user.id
+    );
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Not Found", message: "Token not found or unauthorized to update" },
+        { status: 404 }
+      );
+    }
+
+    await recordAudit({
+      action: "token.update",
+      targetType: "token",
+      targetId: id,
+      metadata: {
+        name: updated.name,
+        serviceId: updated.serviceId,
+        changedFields: Object.keys(body ?? {}).filter((k) => body[k] !== undefined),
+        ...(processedOrigins !== undefined ? { allowedOrigins: processedOrigins } : {}),
+      },
+      auth: auth.auth,
+      request,
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "API token updated successfully",
+      token: updated,
+    });
+  } catch (err) {
+    console.error("[Update Token Error]", err);
+    return NextResponse.json(
+      { error: "Internal Server Error", message: "Failed to update API token" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(request: Request, { params }: Params) {
@@ -24,6 +141,14 @@ export async function DELETE(request: Request, { params }: Params) {
       { status: 404 }
     );
   }
+
+  await recordAudit({
+    action: "token.revoke",
+    targetType: "token",
+    targetId: id,
+    auth: auth.auth,
+    request,
+  });
 
   return NextResponse.json({
     success: true,

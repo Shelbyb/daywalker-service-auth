@@ -1,64 +1,59 @@
-# DigitalOcean App Platform spec (template).
-# Create the app with:  doctl apps create --spec .do/app.yaml
-# Update it with:       doctl apps update 2eeecad0-09d2-4cbc-a59d-746dfb3b0207 --spec .do/app.yaml
-#
-# Replace the placeholders below. Secrets marked type: SECRET are encrypted by
-# App Platform; set their values in the control panel rather than committing them.
-
+databases:
+- cluster_name: daywalker-prod-db-cluster
+  db_name: daywalker-auth-service-auth
+  db_user: daywalker-auth-usr
+  engine: PG
+  name: db
+  production: true
+- cluster_name: daywalker-valkey-cache-nyc3
+  engine: VALKEY
+  name: cache
+  production: true
+domains:
+- domain: auth.daywalker.dev
+  type: PRIMARY
+ingress:
+  rules:
+  - component:
+      name: web
+    match:
+      path:
+        prefix: /
 name: daywalker-api-service
 region: nyc
-
 services:
-  - name: web
-    dockerfile_path: Dockerfile
-    github:
-      repo: shelbyb/daywalker-service-auth
-      branch: main
-      deploy_on_push: true
-    http_port: 3000
-    instance_count: 1
-    instance_size_slug: apps-s-1vcpu-1gb
-    health_check:
-      http_path: /api/health
-      initial_delay_seconds: 20
-      period_seconds: 15
-    envs:
-      # Bindable variable from the attached managed database. Uses the direct
-      # (non-pooled) connection, which Prisma migrations require.
-      - key: DATABASE_URL
-        scope: RUN_TIME
-        value: ${db.DATABASE_URL}
-      # Bindable variable from the attached Managed Valkey cluster (rediss:// TLS URL)
-      - key: VALKEY_URL
-        scope: RUN_TIME
-        value: ${cache.DATABASE_URL}
-      - key: JWT_SECRET
-        scope: RUN_TIME
-        type: SECRET
-        value: <openssl rand -base64 48>
-      - key: ENCRYPTION_SECRET
-        scope: RUN_TIME
-        type: SECRET
-        value: <openssl rand -base64 48>
-      - key: WEBHOOK_SECRET
-        scope: RUN_TIME
-        type: SECRET
-        value: <openssl rand -hex 32>
-      - key: NEXT_PUBLIC_APP_URL
-        scope: RUN_AND_BUILD_TIME
-        value: https://auth.daywalker.dev
-
-databases:
-  - name: db
-    engine: PG
-    production: true
-    cluster_name: daywalker-prod-db-cluster
-    db_name: daywalker-auth-service-auth
-    db_user: daywalker-auth-usr
-
-  # Managed Valkey for rate limiting. Create it first (Databases → Create → Valkey),
-  # in the same region as the app, then reference it here by cluster name.
-  - name: cache
-    engine: VALKEY
-    production: true
-    cluster_name: daywalker-valkey-cache-nyc3
+- dockerfile_path: Dockerfile
+  envs:
+  - key: DATABASE_URL
+    scope: RUN_TIME
+    value: ${db.DATABASE_URL}
+  - key: VALKEY_URL
+    scope: RUN_TIME
+    value: ${cache.DATABASE_URL}
+  - key: JWT_SECRET
+    scope: RUN_TIME
+    type: SECRET
+    value: EV[1:/tmsMtVfGHADnrUEJ6++IZhnxF/FboA8:GZN3Ri1H8qax/DPpNHTzzy+Ura6bsK1/BTzBt8SCQzZJMRZkt6MO2qc9IaEW+9k7wXrgqbhXsPpSjLb92YqF3GmElRx28ZdaXPyxax53On4=]
+  - key: WEBHOOK_SECRET
+    scope: RUN_TIME
+    type: SECRET
+    value: EV[1:N35MEWDT10qTAS/kI96gFy+qrQOu+p5E:Q2CvS/y/JdDQhKfgkgw8PhLqVT3CyKWI7w0j8Lyb1rOtBYu56qI=]
+  - key: NEXT_PUBLIC_APP_URL
+    scope: RUN_AND_BUILD_TIME
+    value: https://auth.daywalker.dev
+  - key: ENCRYPTION_SECRET
+    scope: RUN_TIME
+    type: SECRET
+    value: EV[1:npIlfiABqFS1hVY+axSJ/E+EwOTCkEzn:kionjiTcYsxT8O1JpXSJQ3acg5sz50Z10qKIV2ygGw476QXtA1MgcAqZspTzIguQ33/U8OAwIwZE2nKUzZXDTX4uiNdxJRVujGGtdA9nrgA=]
+  github:
+    branch: main
+    deploy_on_push: true
+    repo: shelbyb/daywalker-service-auth
+  health_check:
+    http_path: /api/health
+    initial_delay_seconds: 20
+    period_seconds: 15
+  http_port: 3000
+  instance_count: 1
+  instance_size_slug: apps-s-1vcpu-1gb
+  name: web

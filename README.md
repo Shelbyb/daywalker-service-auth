@@ -137,6 +137,7 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 | `npm run db:migrate -- --name <change>` | Create & apply a new migration in development after editing `schema.prisma` |
 | `npm run db:deploy` | Apply pending migrations (production / CI). Runs automatically when the Docker container starts |
 | `npm run db:status` | Show applied / pending migrations |
+| `npm run db:reencrypt -- --old-secret <OLD> --new-secret <NEW>` | Re-encrypt database secrets (MFA, SMTP, Stripe) after rotating `ENCRYPTION_SECRET` |
 | `npm run maintenance:prune` | Run data-retention cleanup once (also runs automatically every 6 hours in production) |
 
 > Existing databases created earlier with `prisma db push` need a one-time baseline: `npx prisma migrate resolve --applied 0_init`.
@@ -165,6 +166,7 @@ TARGET_DATABASE_URL="postgresql://doadmin:PASSWORD@db-xxxx.db.ondigitalocean.com
 The `Dockerfile` produces a minimal standalone Next.js server (non-root, health-checked at `/api/health`, runs `prisma migrate deploy` on start — set `RUN_MIGRATIONS=false` to disable).
 
 - **App Platform:** fill in `.do/app.yaml`, then `doctl apps create --spec .do/app.yaml`.
+- **Syncing App Spec:** Run `npm run do:pull-spec` to fetch the live DigitalOcean app spec into `.do/app.yaml`. A git pre-commit hook is configured to automatically pull and stage the latest `.do/app.yaml` on every commit.
 - **Droplet / any Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy.
 
 ### Production environment variables
@@ -233,6 +235,7 @@ docker exec auth-token-postgres psql -U postgres -c "CREATE DATABASE auth_token_
 | `DELETE` | `/api/v1/entitlements` | Revoke service access | Admin |
 | `GET` | `/api/v1/tokens` | List API tokens | Authenticated |
 | `POST` | `/api/v1/tokens` | Issue new token (single-reveal secret) | Authenticated |
+| `PATCH` | `/api/v1/tokens/:id` | Update token name and whitelisted origins/IPs | Authenticated |
 | `DELETE` | `/api/v1/tokens/:id` | Revoke API token | Authenticated |
 | `GET` | `/api/v1/admin/analytics/overview` | Aggregated usage & metrics | Admin |
 | `POST` | `/api/v1/webhooks/stripe` | Stripe billing events | `Stripe-Signature` |

@@ -1,0 +1,155 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Modal } from "../ui/Modal";
+import { Button } from "../ui/Button";
+import { Globe, KeyRound } from "lucide-react";
+import { TokenItem } from "./TokenTable";
+
+interface EditTokenModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  token: TokenItem | null;
+  onTokenUpdated: (token: any) => void;
+}
+
+export function EditTokenModal({
+  isOpen,
+  onClose,
+  token,
+  onTokenUpdated,
+}: EditTokenModalProps) {
+  const [name, setName] = useState("");
+  const [allowedOrigins, setAllowedOrigins] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    if (token) {
+      setName(token.name || "");
+      setAllowedOrigins((token.allowedOrigins || []).join(", "));
+      setErrorMsg("");
+    }
+  }, [token, isOpen]);
+
+  if (!token) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setErrorMsg("Token name is required");
+      return;
+    }
+
+    setErrorMsg("");
+    setIsSubmitting(true);
+
+    try {
+      const originsList = allowedOrigins
+        .split(/[\n,]+/)
+        .map((o) => o.trim())
+        .filter(Boolean);
+
+      const res = await fetch(`/api/v1/tokens/${token.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          allowedOrigins: originsList,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to update token");
+      }
+
+      onTokenUpdated(data.token);
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err.message || "An unexpected error occurred");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Edit API Token"
+      description="Update token name and whitelisted domains or IP addresses."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {errorMsg && (
+          <div className="rounded-lg bg-rose-950/80 border border-rose-800 p-3 text-xs text-rose-300">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Read-only token info */}
+        <div className="rounded-lg bg-slate-900/60 border border-slate-800 p-3 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-400">Target Service:</span>
+            <span className="font-medium text-slate-200">
+              {token.service?.name || "Service"}{" "}
+              <code className="text-indigo-400 font-mono text-[11px]">
+                ({token.service?.slug})
+              </code>
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-400">Key Prefix:</span>
+            <code className="text-[11px] text-slate-300 font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
+              {token.keyPrefix}
+            </code>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-300 mb-1">
+            Token Name
+          </label>
+          <input
+            type="text"
+            required
+            placeholder="e.g. Production Microservice / CI/CD Pipeline"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+
+        {/* Whitelisted Domains / IP Addresses */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
+              <Globe className="h-3.5 w-3.5 text-indigo-400" />
+              <span>Whitelisted Domains & IP Addresses</span>
+            </label>
+            <span className="text-[10px] text-slate-500">Leave blank for all origins</span>
+          </div>
+          <textarea
+            rows={3}
+            placeholder="e.g. https://myapp.com, 192.168.1.1, *.mysite.com, http://localhost:3000"
+            value={allowedOrigins}
+            onChange={(e) => setAllowedOrigins(e.target.value)}
+            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none font-mono"
+          />
+          <p className="mt-1 text-[11px] text-slate-400">
+            Comma- or newline-separated domains, wildcard subdomains (<code className="text-indigo-300 font-mono">*.example.com</code>), full URLs, or IP addresses. Leave empty to allow any caller origin.
+          </p>
+        </div>
+
+        <div className="mt-6 flex justify-end space-x-3 pt-2">
+          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button type="submit" isLoading={isSubmitting}>
+            Save Changes
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
