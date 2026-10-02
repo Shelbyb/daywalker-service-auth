@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  CreditCard,
-  Key,
-  Lock,
-  Globe,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  Zap,
-  RefreshCw,
-  Copy,
-  Check,
-  ShieldAlert,
-} from "lucide-react";
+  faCreditCard,
+  faKey,
+  faLock,
+  faGlobe,
+  faCircleCheck,
+  faCircleExclamation,
+  faEye,
+  faEyeSlash,
+  faBolt,
+  faRotate,
+  faCopy,
+  faCheck,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { useSettingsStore } from "@/lib/stores/useSettingsStore";
@@ -182,7 +182,7 @@ export default function AdminSettingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center space-x-2">
-            <CreditCard className="h-6 w-6 text-indigo-400" />
+            <FontAwesomeIcon icon={faCreditCard} className="h-6 w-6 text-indigo-400" />
             <span>Platform Settings</span>
           </h1>
           <p className="text-sm text-slate-400">
@@ -196,7 +196,7 @@ export default function AdminSettingsPage() {
           disabled={isLoading || isSaving}
           className="text-xs"
         >
-          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isLoading ? "animate-spin text-indigo-400" : ""}`} />
+          <FontAwesomeIcon icon={faRotate} className={`mr-1.5 h-3.5 w-3.5 ${isLoading ? "animate-spin text-indigo-400" : ""}`} />
           Reload Settings
         </Button>
       </div>
@@ -204,14 +204,14 @@ export default function AdminSettingsPage() {
       {/* Success / Error Banners */}
       {saveSuccess && (
         <div className="flex items-center space-x-2 rounded-lg bg-emerald-950/80 border border-emerald-800 p-4 text-xs text-emerald-300 animate-in fade-in">
-          <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+          <FontAwesomeIcon icon={faCircleCheck} className="h-5 w-5 text-emerald-400 shrink-0" />
           <span>Stripe payment gateway configurations saved and securely encrypted.</span>
         </div>
       )}
 
       {errorMessage && (
         <div className="flex items-center space-x-2 rounded-lg bg-rose-950/80 border border-rose-800 p-4 text-xs text-rose-300">
-          <AlertCircle className="h-5 w-5 text-rose-400 shrink-0" />
+          <FontAwesomeIcon icon={faCircleExclamation} className="h-5 w-5 text-rose-400 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -241,7 +241,7 @@ export default function AdminSettingsPage() {
                   Stripe Publishable Key (pk_...)
                 </label>
                 <div className="relative">
-                  <Key className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                  <FontAwesomeIcon icon={faKey} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
                   <input
                     type="text"
                     placeholder="pk_test_51MockStripePublishableKey..."
@@ -265,7 +265,7 @@ export default function AdminSettingsPage() {
                   )}
                 </div>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                  <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
                   <input
                     type={showSecretKey ? "text" : "password"}
                     placeholder={hasSecretKey ? "Enter new key to replace existing..." : "sk_test_..."}
@@ -278,7 +278,7 @@ export default function AdminSettingsPage() {
                     onClick={() => setShowSecretKey(!showSecretKey)}
                     className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300"
                   >
-                    {showSecretKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showSecretKey ? <FontAwesomeIcon icon={faEyeSlash} className="h-4 w-4" /> : <FontAwesomeIcon icon={faEye} className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
@@ -296,7 +296,7 @@ export default function AdminSettingsPage() {
                   )}
                 </div>
                 <div className="relative">
-                  <Globe className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                  <FontAwesomeIcon icon={faGlobe} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
                   <input
                     type={showWebhookSecret ? "text" : "password"}
                     placeholder={hasWebhookSecret ? "Enter new webhook secret to replace..." : "whsec_..."}
@@ -309,7 +309,7 @@ export default function AdminSettingsPage() {
                     onClick={() => setShowWebhookSecret(!showWebhookSecret)}
                     className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300"
                   >
-                    {showWebhookSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showWebhookSecret ? <FontAwesomeIcon icon={faEyeSlash} className="h-4 w-4" /> : <FontAwesomeIcon icon={faEye} className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
@@ -342,7 +342,7 @@ export default function AdminSettingsPage() {
                   disabled={isTesting || (!hasSecretKey && !secretKey)}
                   className="text-xs text-indigo-300 border-indigo-900/60 hover:bg-indigo-950/40"
                 >
-                  <Zap className={`mr-1.5 h-3.5 w-3.5 ${isTesting ? "animate-spin text-indigo-400" : ""}`} />
+                  <FontAwesomeIcon icon={faBolt} className={`mr-1.5 h-3.5 w-3.5 ${isTesting ? "animate-spin text-indigo-400" : ""}`} />
                   {isTesting ? "Testing Gateway..." : "Test Stripe Connection"}
                 </Button>
 
@@ -364,9 +364,9 @@ export default function AdminSettingsPage() {
             >
               <div className="flex items-center space-x-2 font-semibold mb-1">
                 {testResult.success ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  <FontAwesomeIcon icon={faCircleCheck} className="h-4 w-4 text-emerald-400" />
                 ) : (
-                  <AlertCircle className="h-4 w-4 text-rose-400" />
+                  <FontAwesomeIcon icon={faCircleExclamation} className="h-4 w-4 text-rose-400" />
                 )}
                 <span>{testResult.message}</span>
               </div>
@@ -405,7 +405,7 @@ export default function AdminSettingsPage() {
                     className="text-slate-400 hover:text-white transition-colors"
                     title="Copy Endpoint"
                   >
-                    {copiedUrl ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                    {copiedUrl ? <FontAwesomeIcon icon={faCheck} className="h-4 w-4 text-emerald-400" /> : <FontAwesomeIcon icon={faCopy} className="h-4 w-4" />}
                   </button>
                 </div>
               </div>

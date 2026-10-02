@@ -1,6 +1,18 @@
 "use client";
 
-import { Key, Trash2, CheckCircle, XCircle, Clock, Copy, Check, Globe, Filter, Edit2 } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faKey,
+  faTrashCan,
+  faCircleCheck,
+  faCircleXmark,
+  faClock,
+  faCopy,
+  faCheck,
+  faGlobe,
+  faFilter,
+  faPenToSquare,
+} from "@fortawesome/free-solid-svg-icons";
 import { useState } from "react";
 import { Button } from "../ui/Button";
 import { Pagination, SearchInput } from "../ui/Pagination";
@@ -50,7 +62,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
   if (tokens.length === 0) {
     return (
       <div className="py-12 text-center">
-        <Key className="mx-auto h-12 w-12 text-slate-600 mb-3" />
+        <FontAwesomeIcon icon={faKey} className="mx-auto h-12 w-12 text-slate-600 mb-3" />
         <h4 className="text-base font-medium text-white">No API Tokens Found</h4>
         <p className="mt-1 text-xs text-slate-400">
           Create a new API token above to integrate with your client applications.
@@ -100,7 +112,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
         </div>
 
         <div className="flex items-center space-x-2">
-          <Filter className="h-4 w-4 text-slate-400" />
+          <FontAwesomeIcon icon={faFilter} className="h-3.5 w-3.5 text-slate-400" />
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -134,7 +146,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
             {filteredTokens.length === 0 ? (
               <tr>
                 <td colSpan={isAdmin ? 8 : 7} className="py-12 text-center text-slate-400">
-                  <Key className="mx-auto h-8 w-8 text-slate-600 mb-2" />
+                  <FontAwesomeIcon icon={faKey} className="mx-auto h-8 w-8 text-slate-600 mb-2" />
                   <p className="text-sm font-medium text-white">No Matching Tokens</p>
                   <p className="text-xs text-slate-400 mt-1">
                     No API tokens matched your search query or filter.
@@ -170,15 +182,15 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                         title="Copy prefix"
                       >
                         {copiedId === token.id ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
+                          <FontAwesomeIcon icon={faCheck} className="h-3 w-3 text-emerald-400" />
                         ) : (
-                          <Copy className="h-3 w-3" />
+                          <FontAwesomeIcon icon={faCopy} className="h-3 w-3" />
                         )}
                       </button>
                     </div>
                     {token.allowedOrigins && token.allowedOrigins.length > 0 && (
                       <div className="mt-1 flex items-center space-x-1 text-[10px] text-purple-400">
-                        <Globe className="h-3 w-3" />
+                        <FontAwesomeIcon icon={faGlobe} className="h-3 w-3" />
                         <span>Whitelisted: {token.allowedOrigins.join(", ")}</span>
                       </div>
                     )}
@@ -207,12 +219,12 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                     >
                       {token.status === "ACTIVE" ? (
                         <>
-                          <CheckCircle className="h-3 w-3" />
+                          <FontAwesomeIcon icon={faCircleCheck} className="h-3 w-3" />
                           <span>Active</span>
                         </>
                       ) : (
                         <>
-                          <XCircle className="h-3 w-3" />
+                          <FontAwesomeIcon icon={faCircleXmark} className="h-3 w-3" />
                           <span>Revoked</span>
                         </>
                       )}
@@ -221,7 +233,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                   <td className="py-3.5 px-4 text-slate-400">
                     {token.lastUsedAt ? (
                       <div className="flex items-center space-x-1 text-slate-300">
-                        <Clock className="h-3 w-3 text-slate-500" />
+                        <FontAwesomeIcon icon={faClock} className="h-3 w-3 text-slate-500" />
                         <span>{new Date(token.lastUsedAt).toLocaleDateString()}</span>
                       </div>
                     ) : (
@@ -258,7 +270,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                             onClick={() => onEdit(token)}
                             className="text-slate-400 hover:text-indigo-400 text-xs px-2 py-1"
                           >
-                            <Edit2 className="h-3.5 w-3.5 mr-1" />
+                            <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5 mr-1" />
                             Edit
                           </Button>
                         )}
@@ -268,7 +280,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                           onClick={() => onRevoke(token.id, token.name)}
                           className="text-slate-400 hover:text-rose-400 text-xs px-2 py-1"
                         >
-                          <Trash2 className="h-3.5 w-3.5 mr-1" />
+                          <FontAwesomeIcon icon={faTrashCan} className="h-3.5 w-3.5 mr-1" />
                           Revoke
                         </Button>
                       </div>

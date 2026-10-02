@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Lock, ArrowRight } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faLock, faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { AuthShell, AuthAlert, authInputClass } from "@/components/auth/AuthShell";
 
@@ -99,7 +100,7 @@ function ResetPasswordForm() {
         <Link href="/login">
           <Button className="w-full">
             <span>Continue to Sign In</span>
-            <ArrowRight className="ml-2 h-4 w-4" />
+            <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-4 w-4" />
           </Button>
         </Link>
       </AuthShell>
@@ -122,7 +123,7 @@ function ResetPasswordForm() {
           <div key={f.label}>
             <label className="block text-xs font-semibold text-slate-300 mb-1">{f.label}</label>
             <div className="relative">
-              <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
               <input
                 type="password"
                 required
@@ -139,7 +140,7 @@ function ResetPasswordForm() {
         </p>
         <Button type="submit" isLoading={isLoading} className="w-full">
           <span>{isInvite ? "Activate Account" : "Set New Password"}</span>
-          <ArrowRight className="ml-2 h-4 w-4" />
+          <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-4 w-4" />
         </Button>
       </form>
     </AuthShell>

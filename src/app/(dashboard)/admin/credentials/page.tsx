@@ -1,30 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  Lock,
-  Plus,
-  Search,
-  Copy,
-  Check,
-  ShieldAlert,
-  ShieldCheck,
-  Globe,
-  Activity,
-  Layers,
-  Sparkles,
-  Users,
-  Eye,
-  EyeOff,
-  Trash2,
-  Terminal,
-  ExternalLink,
-  Filter,
-  RefreshCw,
-  Clock,
-  Radio,
-  Zap,
-} from "lucide-react";
+  faLock,
+  faPlus,
+  faMagnifyingGlass,
+  faCopy,
+  faCheck,
+  faShieldHalved,
+  faShield,
+  faGlobe,
+  faWaveSquare,
+  faLayerGroup,
+  faWandMagicSparkles,
+  faUsers,
+  faEye,
+  faEyeSlash,
+  faTrashCan,
+  faTerminal,
+  faArrowUpRightFromSquare,
+  faFilter,
+  faRotate,
+  faClock,
+  faTowerBroadcast,
+  faBolt,
+} from "@fortawesome/free-solid-svg-icons";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -382,7 +383,7 @@ export default function AdminCredentialsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center space-x-2.5">
-            <Lock className="h-6 w-6 text-indigo-400" />
+            <FontAwesomeIcon icon={faLock} className="h-6 w-6 text-indigo-400" />
             <span>Client Credentials & API Scopes</span>
           </h1>
           <p className="mt-1 text-sm text-slate-400">
@@ -397,7 +398,7 @@ export default function AdminCredentialsPage() {
           }}
           className="shadow-lg shadow-indigo-500/20"
         >
-          <Plus className="mr-2 h-4 w-4" />
+          <FontAwesomeIcon icon={faPlus} className="mr-2 h-4 w-4" />
           Issue Client Credentials
         </Button>
       </div>
@@ -414,7 +415,7 @@ export default function AdminCredentialsPage() {
                 <p className="text-2xl font-bold text-white mt-1">{credentials.length}</p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                <Lock className="h-5 w-5" />
+                <FontAwesomeIcon icon={faLock} className="h-5 w-5" />
               </div>
             </div>
           </Card>
@@ -426,7 +427,7 @@ export default function AdminCredentialsPage() {
                 <p className="text-2xl font-bold text-emerald-400 mt-1">{activeCount}</p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                <ShieldCheck className="h-5 w-5" />
+                <FontAwesomeIcon icon={faShield} className="h-5 w-5" />
               </div>
             </div>
           </Card>
@@ -438,7 +439,7 @@ export default function AdminCredentialsPage() {
                 <p className="text-2xl font-bold text-cyan-400 mt-1">{totalCalls}</p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                <Activity className="h-5 w-5" />
+                <FontAwesomeIcon icon={faWaveSquare} className="h-5 w-5" />
               </div>
             </div>
           </Card>
@@ -450,7 +451,7 @@ export default function AdminCredentialsPage() {
                 <p className="text-2xl font-bold text-purple-400 mt-1">Whitelisting</p>
               </div>
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                <Globe className="h-5 w-5" />
+                <FontAwesomeIcon icon={faGlobe} className="h-5 w-5" />
               </div>
             </div>
           </Card>
@@ -461,7 +462,7 @@ export default function AdminCredentialsPage() {
       <Card className="p-4 bg-slate-900/40 border-slate-800">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <FontAwesomeIcon icon={faMagnifyingGlass} className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
             <input
               type="text"
               placeholder="Search by client name, client ID, or scope..."
@@ -487,7 +488,7 @@ export default function AdminCredentialsPage() {
           </div>
 
           <div className="flex items-center space-x-2">
-            <Filter className="h-4 w-4 text-slate-400" />
+            <FontAwesomeIcon icon={faFilter} className="h-3.5 w-3.5 text-slate-400" />
             <select
               value={statusFilter}
               onChange={(e) => {
@@ -502,7 +503,7 @@ export default function AdminCredentialsPage() {
             </select>
 
             <Button variant="ghost" size="sm" onClick={fetchCredentials} title="Refresh">
-              <RefreshCw className={`h-4 w-4 text-slate-400 ${loading ? "animate-spin" : ""}`} />
+              <FontAwesomeIcon icon={faRotate} className={`h-3.5 w-3.5 text-slate-400 ${loading ? "animate-spin" : ""}`} />
             </Button>
           </div>
         </div>
@@ -564,7 +565,7 @@ export default function AdminCredentialsPage() {
               ) : filteredCredentials.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
-                    <Lock className="mx-auto h-8 w-8 text-slate-600 mb-2" />
+                    <FontAwesomeIcon icon={faLock} className="mx-auto h-8 w-8 text-slate-600 mb-2" />
                     {credentials.length === 0 ? (
                       <>
                         <p className="text-sm font-medium text-white">No Client Credentials Created</p>
@@ -612,7 +613,7 @@ export default function AdminCredentialsPage() {
                           className="hover:text-white"
                           title="Copy Client ID"
                         >
-                          <Copy className="h-3 w-3" />
+                          <FontAwesomeIcon icon={faCopy} className="h-3 w-3" />
                         </button>
                       </div>
                     </td>
@@ -651,7 +652,7 @@ export default function AdminCredentialsPage() {
                               key={origin}
                               className="inline-flex items-center rounded bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-mono text-emerald-300 border border-emerald-800"
                             >
-                              <Globe className="mr-1 h-2.5 w-2.5" />
+                              <FontAwesomeIcon icon={faGlobe} className="mr-1 h-2.5 w-2.5" />
                               {origin}
                             </span>
                           ))}
@@ -680,7 +681,7 @@ export default function AdminCredentialsPage() {
                         {c._count?.usageLogs ?? 0} calls
                       </div>
                       <div className="text-[10px] text-slate-500 mt-0.5 flex items-center">
-                        <Clock className="mr-1 h-2.5 w-2.5" />
+                        <FontAwesomeIcon icon={faClock} className="mr-1 h-2.5 w-2.5" />
                         {c.lastUsedAt ? new Date(c.lastUsedAt).toLocaleDateString() : "Never"}
                       </div>
                     </td>
@@ -708,7 +709,7 @@ export default function AdminCredentialsPage() {
                           className="text-xs text-indigo-400 hover:text-indigo-300 hover:bg-slate-800"
                           title="View Usage & Logs"
                         >
-                          <Activity className="h-3.5 w-3.5 mr-1" />
+                          <FontAwesomeIcon icon={faWaveSquare} className="h-3.5 w-3.5 mr-1" />
                           Logs
                         </Button>
                         <Button
@@ -764,7 +765,7 @@ export default function AdminCredentialsPage() {
         <form onSubmit={handleCreateCredential} className="space-y-4 text-xs">
           {createError && (
             <div className="rounded-lg bg-rose-950/50 p-3 text-rose-300 border border-rose-800 flex items-start space-x-2">
-              <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
+              <FontAwesomeIcon icon={faShieldHalved} className="h-4 w-4 mt-0.5 shrink-0" />
               <span>{createError}</span>
             </div>
           )}
@@ -854,7 +855,7 @@ export default function AdminCredentialsPage() {
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="font-medium text-slate-200 flex items-center space-x-1.5">
-                <Globe className="h-3.5 w-3.5 text-indigo-400" />
+                <FontAwesomeIcon icon={faGlobe} className="h-3.5 w-3.5 text-indigo-400" />
                 <span>Whitelisted URLs / Allowed Origins (Optional)</span>
               </label>
               <span className="text-[10px] text-slate-500">Leave blank to allow any origin</span>
@@ -923,7 +924,7 @@ export default function AdminCredentialsPage() {
       >
         <div className="space-y-4 text-xs">
           <div className="rounded-lg bg-amber-950/40 border border-amber-800/80 p-3 text-amber-300 flex items-start space-x-2.5">
-            <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-amber-400" />
+            <FontAwesomeIcon icon={faShieldHalved} className="h-5 w-5 shrink-0 mt-0.5 text-amber-400" />
             <div>
               <div className="font-semibold text-amber-200">Single Reveal Secret</div>
               <p className="mt-0.5 text-[11px] leading-relaxed text-amber-300/90">
@@ -949,7 +950,7 @@ export default function AdminCredentialsPage() {
                   copyToClipboard(revealModal.credential?.clientId || "", setCopiedClientId)
                 }
               >
-                {copiedClientId ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                {copiedClientId ? <FontAwesomeIcon icon={faCheck} className="h-4 w-4 text-emerald-400" /> : <FontAwesomeIcon icon={faCopy} className="h-4 w-4" />}
               </Button>
             </div>
           </div>
@@ -970,14 +971,14 @@ export default function AdminCredentialsPage() {
                 onClick={() => setShowSecret(!showSecret)}
                 className="text-slate-400"
               >
-                {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showSecret ? <FontAwesomeIcon icon={faEyeSlash} className="h-4 w-4" /> : <FontAwesomeIcon icon={faEye} className="h-4 w-4" />}
               </Button>
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => copyToClipboard(revealModal.clientSecret, setCopiedSecret)}
               >
-                {copiedSecret ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                {copiedSecret ? <FontAwesomeIcon icon={faCheck} className="h-4 w-4 text-emerald-400" /> : <FontAwesomeIcon icon={faCopy} className="h-4 w-4" />}
               </Button>
             </div>
           </div>
@@ -986,7 +987,7 @@ export default function AdminCredentialsPage() {
           <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
             <div className="flex items-center justify-between text-slate-400 mb-1.5">
               <span className="flex items-center font-mono text-[10px]">
-                <Terminal className="mr-1 h-3.5 w-3.5 text-indigo-400" />
+                <FontAwesomeIcon icon={faTerminal} className="mr-1 h-3.5 w-3.5 text-indigo-400" />
                 cURL Example
               </span>
               <button
@@ -1062,7 +1063,7 @@ export default function AdminCredentialsPage() {
           <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950">
             {inspectModal.loadingLogs ? (
               <div className="p-8 text-center text-slate-400">
-                <RefreshCw className="mx-auto h-5 w-5 animate-spin text-indigo-400 mb-1.5" />
+                <FontAwesomeIcon icon={faRotate} className="mx-auto h-5 w-5 animate-spin text-indigo-400 mb-1.5" />
                 Fetching usage logs...
               </div>
             ) : filteredLogs.length === 0 ? (

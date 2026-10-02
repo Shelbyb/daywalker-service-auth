@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { KeyRound, ShieldAlert, Globe } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faShieldHalved, faGlobe } from "@fortawesome/free-solid-svg-icons";
 
 interface ServiceOption {
   id: string;
@@ -154,7 +155,7 @@ export function CreateTokenModal({
 
         {isLimitReached && (
           <div className="flex items-center space-x-2 rounded-lg bg-amber-950/60 border border-amber-800/80 p-3 text-xs text-amber-200">
-            <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0" />
+            <FontAwesomeIcon icon={faShieldHalved} className="h-4 w-4 text-amber-400 shrink-0" />
             <span>
               You have reached the maximum token limit ({maxLimit}) for this service. Revoke an old key before issuing a new one.
             </span>
@@ -165,7 +166,7 @@ export function CreateTokenModal({
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
-              <Globe className="h-3.5 w-3.5 text-indigo-400" />
+              <FontAwesomeIcon icon={faGlobe} className="h-3.5 w-3.5 text-indigo-400" />
               <span>Whitelisted URLs / Allowed Origins (Optional)</span>
             </label>
             <span className="text-[10px] text-slate-500">Leave blank for all origins</span>

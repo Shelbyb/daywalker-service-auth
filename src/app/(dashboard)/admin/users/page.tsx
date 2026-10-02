@@ -1,19 +1,19 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  Users,
-  ShieldCheck,
-  Key,
-  Plus,
-  Trash2,
-  Send,
-  Check,
-  Settings,
-  Sparkles,
-  UserCheck,
-  KeyRound,
-} from "lucide-react";
+  faUsers,
+  faShield,
+  faKey,
+  faPlus,
+  faTrashCan,
+  faPaperPlane,
+  faCheck,
+  faGear,
+  faWandMagicSparkles,
+  faUserCheck,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -483,7 +483,7 @@ export default function AdminUsersPage() {
           </p>
         </div>
         <Button onClick={handleOpenCreateUser} className="flex items-center space-x-2">
-          <Plus className="h-4 w-4" />
+          <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
           <span>Create New User</span>
         </Button>
       </div>
@@ -508,7 +508,7 @@ export default function AdminUsersPage() {
         <div className="p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <CardHeader className="mb-0">
             <div className="flex items-center space-x-2">
-              <Users className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faUsers} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Registered Users ({users.length})</CardTitle>
             </div>
             <CardDescription>
@@ -594,7 +594,7 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-6 py-3.5">
                         <span className="inline-flex items-center space-x-1 rounded bg-indigo-950/60 border border-indigo-800/80 px-2 py-0.5 text-[10px] font-medium text-indigo-300">
-                          <Sparkles className="h-3 w-3 mr-1" />
+                          <FontAwesomeIcon icon={faWandMagicSparkles} className="h-3 w-3 mr-1" />
                           <span>{u.tier?.name || "Free Tier"}</span>
                         </span>
                       </td>
@@ -612,7 +612,7 @@ export default function AdminUsersPage() {
                           className="text-xs text-indigo-300 hover:text-white"
                           title="Manage user service entitlements and active API keys"
                         >
-                          <KeyRound className="mr-1 h-3.5 w-3.5" />
+                          <FontAwesomeIcon icon={faKey} className="mr-1 h-3.5 w-3.5" />
                           Inspect Access
                         </Button>
                         <Button
@@ -621,7 +621,7 @@ export default function AdminUsersPage() {
                           onClick={() => handleOpenEditUser(u)}
                           className="text-xs text-slate-300 hover:text-white"
                         >
-                          <Settings className="mr-1 h-3.5 w-3.5" />
+                          <FontAwesomeIcon icon={faGear} className="mr-1 h-3.5 w-3.5" />
                           Role/Tier
                         </Button>
                         <Button
@@ -631,7 +631,7 @@ export default function AdminUsersPage() {
                           className="text-xs text-slate-300 hover:text-white"
                           title="Email a password set/reset link"
                         >
-                          <Send className="h-3.5 w-3.5" />
+                          <FontAwesomeIcon icon={faPaperPlane} className="h-3.5 w-3.5" />
                         </Button>
                         <Button
                           variant="ghost"
@@ -639,7 +639,7 @@ export default function AdminUsersPage() {
                           onClick={() => handleDeleteUser(u)}
                           className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <FontAwesomeIcon icon={faTrashCan} className="h-3.5 w-3.5" />
                         </Button>
                       </td>
                     </tr>
@@ -670,7 +670,7 @@ export default function AdminUsersPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center space-x-2">
-              <ShieldCheck className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faShield} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Grant Service Entitlement</CardTitle>
             </div>
             <CardDescription>
@@ -681,7 +681,7 @@ export default function AdminUsersPage() {
           <form onSubmit={handleGrant} className="space-y-4">
             {grantSuccess && (
               <div className="flex items-center space-x-2 rounded-lg bg-emerald-950/80 border border-emerald-800 p-3 text-xs text-emerald-300">
-                <Check className="h-4 w-4" />
+                <FontAwesomeIcon icon={faCheck} className="h-4 w-4" />
                 <span>Entitlement successfully granted!</span>
               </div>
             )}
@@ -728,7 +728,7 @@ export default function AdminUsersPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center space-x-2">
-              <Send className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faPaperPlane} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Billing Webhook Simulator</CardTitle>
             </div>
             <CardDescription>
@@ -806,7 +806,7 @@ export default function AdminUsersPage() {
         <div className="p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <CardHeader className="mb-0">
             <div className="flex items-center space-x-2">
-              <Key className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faKey} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Active Service Entitlements ({entitlements.length})</CardTitle>
             </div>
             <CardDescription>
@@ -866,7 +866,7 @@ export default function AdminUsersPage() {
                         onClick={() => handleRevoke(e.userId, e.serviceId)}
                         className="text-rose-400 hover:text-rose-300 hover:bg-rose-950/30"
                       >
-                        <Trash2 className="mr-1 h-3.5 w-3.5" />
+                        <FontAwesomeIcon icon={faTrashCan} className="mr-1 h-3.5 w-3.5" />
                         Revoke Access
                       </Button>
                     </td>
@@ -1100,7 +1100,7 @@ export default function AdminUsersPage() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center space-x-1.5">
-                      <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                      <FontAwesomeIcon icon={faShield} className="h-4 w-4 text-emerald-400" />
                       <span>Entitled Services ({inspectDetails?.entitlements?.length || 0})</span>
                     </h4>
                   </div>
@@ -1154,7 +1154,7 @@ export default function AdminUsersPage() {
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center space-x-1.5">
-                      <Key className="h-4 w-4 text-amber-400" />
+                      <FontAwesomeIcon icon={faKey} className="h-4 w-4 text-amber-400" />
                       <span>
                         Active API Keys (
                         {inspectDetails?.tokens?.filter((t) => t.status === "ACTIVE").length || 0})

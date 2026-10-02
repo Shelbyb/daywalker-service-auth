@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { Globe, KeyRound } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faGlobe } from "@fortawesome/free-solid-svg-icons";
 import { TokenItem } from "./TokenTable";
 
 interface EditTokenModalProps {
@@ -124,7 +125,7 @@ export function EditTokenModal({
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
-              <Globe className="h-3.5 w-3.5 text-indigo-400" />
+              <FontAwesomeIcon icon={faGlobe} className="h-3.5 w-3.5 text-indigo-400" />
               <span>Whitelisted Domains & IP Addresses</span>
             </label>
             <span className="text-[10px] text-slate-500">Leave blank for all origins</span>

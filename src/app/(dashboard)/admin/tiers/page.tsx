@@ -1,20 +1,18 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  Sparkles,
-  Plus,
-  Settings,
-  Trash2,
-  CheckCircle2,
-  Layers,
-  KeyRound,
-  DollarSign,
-  Gauge,
-  Users,
-  Check,
-  RefreshCw,
-} from "lucide-react";
+  faWandMagicSparkles,
+  faPlus,
+  faGear,
+  faTrashCan,
+  faLayerGroup,
+  faKey,
+  faGauge,
+  faUsers,
+  faRotate,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -402,7 +400,7 @@ export default function AdminTiersPage() {
           </p>
         </div>
         <Button onClick={handleOpenCreate} className="flex items-center space-x-2">
-          <Plus className="h-4 w-4" />
+          <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
           <span>Create New Tier</span>
         </Button>
       </div>
@@ -544,7 +542,7 @@ export default function AdminTiersPage() {
         </div>
       ) : filteredTiers.length === 0 ? (
         <Card className="text-center py-12">
-          <Sparkles className="mx-auto h-12 w-12 text-slate-600 mb-3" />
+          <FontAwesomeIcon icon={faWandMagicSparkles} className="mx-auto h-12 w-12 text-slate-600 mb-3" />
           <CardTitle>No Matching Tiers</CardTitle>
           <CardDescription className="mt-1">
             Try adjusting your search query or create a new tier.
@@ -615,7 +613,7 @@ export default function AdminTiersPage() {
                           Max Keys / Service
                         </span>
                         <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
-                          <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
+                          <FontAwesomeIcon icon={faKey} className="h-3.5 w-3.5 text-indigo-400" />
                           <span>{tier.maxTokensPerUser} keys</span>
                         </span>
                       </div>
@@ -624,7 +622,7 @@ export default function AdminTiersPage() {
                           Rate Limit
                         </span>
                         <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
-                          <Gauge className="h-3.5 w-3.5 text-indigo-400" />
+                          <FontAwesomeIcon icon={faGauge} className="h-3.5 w-3.5 text-indigo-400" />
                           <span>{tier.rateLimitPerMinute} req/min</span>
                         </span>
                       </div>
@@ -633,7 +631,7 @@ export default function AdminTiersPage() {
                           Included Services
                         </span>
                         <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
-                          <Layers className="h-3.5 w-3.5 text-indigo-400" />
+                          <FontAwesomeIcon icon={faLayerGroup} className="h-3.5 w-3.5 text-indigo-400" />
                           <span>{serviceCount} service{serviceCount === 1 ? "" : "s"}</span>
                         </span>
                       </div>
@@ -642,7 +640,7 @@ export default function AdminTiersPage() {
                           Subscribers
                         </span>
                         <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
-                          <Users className="h-3.5 w-3.5 text-indigo-400" />
+                          <FontAwesomeIcon icon={faUsers} className="h-3.5 w-3.5 text-indigo-400" />
                           <span>{userCount} user{userCount === 1 ? "" : "s"}</span>
                         </span>
                       </div>
@@ -682,7 +680,7 @@ export default function AdminTiersPage() {
                         onClick={() => handleOpenBulk(tier)}
                         className="text-xs text-indigo-300 border-indigo-900/60 hover:bg-indigo-950/40"
                       >
-                        <RefreshCw className="mr-1.5 h-3 w-3" />
+                        <FontAwesomeIcon icon={faRotate} className="mr-1.5 h-3 w-3" />
                         Bulk Services
                       </Button>
 
@@ -749,7 +747,7 @@ export default function AdminTiersPage() {
                         onClick={() => handleOpenEdit(tier)}
                         className="text-xs text-slate-300"
                       >
-                        <Settings className="mr-1 h-3.5 w-3.5" />
+                        <FontAwesomeIcon icon={faGear} className="mr-1 h-3.5 w-3.5" />
                         Edit
                       </Button>
                       {!tier.isDefault && (
@@ -760,7 +758,7 @@ export default function AdminTiersPage() {
                           className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30"
                           title="Soft delete tier"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <FontAwesomeIcon icon={faTrashCan} className="h-3.5 w-3.5" />
                         </Button>
                       )}
                     </div>

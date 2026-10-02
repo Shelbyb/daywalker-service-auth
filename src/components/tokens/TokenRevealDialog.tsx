@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
-import { Copy, Check, AlertTriangle, Terminal } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faCopy,
+  faCheck,
+  faTriangleExclamation,
+  faTerminal,
+} from "@fortawesome/free-solid-svg-icons";
 
 interface TokenRevealDialogProps {
   isOpen: boolean;
@@ -46,7 +52,7 @@ export function TokenRevealDialog({
       <div className="space-y-4">
         {/* Warning Banner */}
         <div className="flex items-start space-x-3 rounded-lg bg-amber-950/60 border border-amber-800 p-3 text-xs text-amber-200">
-          <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+          <FontAwesomeIcon icon={faTriangleExclamation} className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
           <div>
             <span className="font-semibold text-amber-300">Copy this secret key now.</span>
             <p className="mt-0.5 text-amber-200/90">
@@ -78,12 +84,12 @@ export function TokenRevealDialog({
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5" />
+                  <FontAwesomeIcon icon={faCheck} className="h-3.5 w-3.5" />
                   <span>Copied!</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <FontAwesomeIcon icon={faCopy} className="h-3.5 w-3.5" />
                   <span>Copy</span>
                 </>
               )}
@@ -94,7 +100,7 @@ export function TokenRevealDialog({
         {/* Integration snippet */}
         <div>
           <div className="flex items-center text-xs font-medium text-slate-400 mb-1.5">
-            <Terminal className="h-3.5 w-3.5 mr-1.5 text-indigo-400" />
+            <FontAwesomeIcon icon={faTerminal} className="h-3.5 w-3.5 mr-1.5 text-indigo-400" />
             <span>Test Validation Command</span>
           </div>
           <pre className="rounded-lg bg-slate-950 p-3 text-[11px] font-mono text-slate-300 overflow-x-auto border border-slate-800">

@@ -2,29 +2,30 @@
 
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  KeyRound,
-  Layers,
-  Shield,
-  Plus,
-  BookOpen,
-  ArrowRight,
-  Code2,
-  Copy,
-  Check,
-  CheckCircle2,
-  Activity,
-  Sparkles,
-  Gauge,
-  Globe,
-  Filter,
-  RefreshCw,
-  AlertTriangle,
-  Clock,
-  TrendingUp,
-  CreditCard,
-  Zap,
-} from "lucide-react";
+  faKey,
+  faLayerGroup,
+  faShield,
+  faPlus,
+  faBookOpen,
+  faArrowRight,
+  faCode,
+  faCopy,
+  faCheck,
+  faCircleCheck,
+  faWaveSquare,
+  faWandMagicSparkles,
+  faGauge,
+  faGlobe,
+  faFilter,
+  faRotate,
+  faTriangleExclamation,
+  faClock,
+  faArrowTrendUp,
+  faCreditCard,
+  faBolt,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { CreateTokenModal } from "@/components/tokens/CreateTokenModal";

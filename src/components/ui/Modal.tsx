@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
-import { X } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faXmark } from "@fortawesome/free-solid-svg-icons";
 
 export interface ModalProps {
   isOpen: boolean;
@@ -45,7 +46,7 @@ export function Modal({ isOpen, onClose, title, description, children }: ModalPr
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
           >
-            <X className="h-5 w-5" />
+            <FontAwesomeIcon icon={faXmark} className="h-5 w-5" />
           </button>
         </div>
 

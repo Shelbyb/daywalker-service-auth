@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, ArrowRight, KeyRound } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faLock, faEnvelope, faArrowRight, faKey } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { AuthShell, AuthAlert, authInputClass } from "@/components/auth/AuthShell";
 
@@ -90,7 +91,7 @@ export default function LoginPage() {
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">Authentication Code</label>
             <div className="relative">
-              <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <FontAwesomeIcon icon={faKey} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
               <input
                 type="text"
                 required
@@ -106,7 +107,7 @@ export default function LoginPage() {
           </div>
           <Button type="submit" isLoading={isLoading} className="w-full mt-2">
             <span>Verify &amp; Sign In</span>
-            <ArrowRight className="ml-2 h-4 w-4" />
+            <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-4 w-4" />
           </Button>
           <button
             type="button"
@@ -132,7 +133,7 @@ export default function LoginPage() {
         <div>
           <label className="block text-xs font-semibold text-slate-300 mb-1">Email Address</label>
           <div className="relative">
-            <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <FontAwesomeIcon icon={faEnvelope} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <input
               type="email"
               required
@@ -152,7 +153,7 @@ export default function LoginPage() {
             </Link>
           </div>
           <div className="relative">
-            <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <input
               type="password"
               required
@@ -166,7 +167,7 @@ export default function LoginPage() {
 
         <Button type="submit" isLoading={isLoading} className="w-full mt-2">
           <span>Sign In to Dashboard</span>
-          <ArrowRight className="ml-2 h-4 w-4" />
+          <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-4 w-4" />
         </Button>
       </form>
     </AuthShell>

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Mail, ArrowRight } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faEnvelope, faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { AuthShell, AuthAlert, authInputClass } from "@/components/auth/AuthShell";
 
@@ -38,7 +39,7 @@ export default function ForgotPasswordPage() {
         <div>
           <label className="block text-xs font-semibold text-slate-300 mb-1">Email Address</label>
           <div className="relative">
-            <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <FontAwesomeIcon icon={faEnvelope} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <input
               type="email"
               required
@@ -51,7 +52,7 @@ export default function ForgotPasswordPage() {
         </div>
         <Button type="submit" isLoading={isLoading} className="w-full">
           <span>Send Reset Link</span>
-          <ArrowRight className="ml-2 h-4 w-4" />
+          <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-4 w-4" />
         </Button>
         <p className="text-center text-xs text-slate-400">
           <Link href="/login" className="text-indigo-400 hover:text-indigo-300">

@@ -48,6 +48,10 @@ services:
   - key: CLIENT_IP_HEADER
     scope: RUN_TIME
     value: do-connecting-ip
+  - key: FONTAWESOME_PACKAGE_TOKEN
+    scope: RUN_TIME
+    type: SECRET
+    value: EV[1:1ghLbp8LfUgOqTIJ8MdFMWCnEEJDl9xA:fXMOEil4fN0IGq8dawNpjp4r2gyg0m1fcGjqQNOkm29iwzJMUIzWeVNUXO5nM7t5+SPxzA==]
   github:
     branch: main
     deploy_on_push: true

@@ -1,19 +1,17 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  Plus,
-  Settings,
-  Trash2,
-  CheckCircle2,
-  XCircle,
-  Gauge,
-  Activity,
-  KeyRound,
-  Sparkles,
-  Shield,
-  Layers,
-} from "lucide-react";
+  faPlus,
+  faGear,
+  faTrashCan,
+  faGauge,
+  faWaveSquare,
+  faKey,
+  faWandMagicSparkles,
+  faLayerGroup,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -328,7 +326,7 @@ export default function AdminServicesPage() {
           </p>
         </div>
         <Button onClick={handleOpenCreate} className="flex items-center space-x-2">
-          <Plus className="h-4 w-4" />
+          <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
           <span>Register New Service</span>
         </Button>
       </div>
@@ -448,7 +446,7 @@ export default function AdminServicesPage() {
         <SkeletonServiceGrid count={3} />
       ) : services.length === 0 ? (
         <Card className="text-center py-12">
-          <Activity className="mx-auto h-12 w-12 text-slate-600 mb-3" />
+          <FontAwesomeIcon icon={faWaveSquare} className="mx-auto h-12 w-12 text-slate-600 mb-3" />
           <CardTitle>No Services Registered</CardTitle>
           <CardDescription className="mt-1">
             Create your first protected service to start issuing API tokens.
@@ -459,7 +457,7 @@ export default function AdminServicesPage() {
         </Card>
       ) : filteredServices.length === 0 ? (
         <Card className="text-center py-12">
-          <Layers className="mx-auto h-12 w-12 text-slate-600 mb-3" />
+          <FontAwesomeIcon icon={faLayerGroup} className="mx-auto h-12 w-12 text-slate-600 mb-3" />
           <CardTitle>No Matching Services</CardTitle>
           <CardDescription className="mt-1">
             Try adjusting your search query or status filter.
@@ -523,7 +521,7 @@ export default function AdminServicesPage() {
                         Max Keys / User
                       </span>
                       <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
-                        <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
+                        <FontAwesomeIcon icon={faKey} className="h-3.5 w-3.5 text-indigo-400" />
                         <span>{service.maxTokensPerUser || 5} keys</span>
                       </span>
                     </div>
@@ -532,7 +530,7 @@ export default function AdminServicesPage() {
                         Rate Limit
                       </span>
                       <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
-                        <Gauge className="h-3.5 w-3.5 text-indigo-400" />
+                        <FontAwesomeIcon icon={faGauge} className="h-3.5 w-3.5 text-indigo-400" />
                         <span>{service.rateLimitPerMinute} req/min</span>
                       </span>
                     </div>
@@ -550,7 +548,7 @@ export default function AdminServicesPage() {
                             key={t.id}
                             className="rounded bg-indigo-950/60 border border-indigo-800/80 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300"
                           >
-                            <Sparkles className="h-2.5 w-2.5 inline mr-1" />
+                            <FontAwesomeIcon icon={faWandMagicSparkles} className="h-2.5 w-2.5 inline mr-1" />
                             {t.name}
                           </span>
                         ))
@@ -621,7 +619,7 @@ export default function AdminServicesPage() {
                       onClick={() => handleOpenEdit(service)}
                       className="text-xs"
                     >
-                      <Settings className="mr-1.5 h-3.5 w-3.5" />
+                      <FontAwesomeIcon icon={faGear} className="mr-1.5 h-3.5 w-3.5" />
                       Configure
                     </Button>
                     <Button
@@ -631,7 +629,7 @@ export default function AdminServicesPage() {
                       className="text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30"
                       title="Soft delete service"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <FontAwesomeIcon icon={faTrashCan} className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>

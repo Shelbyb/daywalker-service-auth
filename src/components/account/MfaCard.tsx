@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, ShieldAlert, Copy, Check, KeyRound } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faShield, faShieldHalved, faCopy, faCheck, faKey } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
@@ -108,9 +109,9 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
         <div>
           <CardTitle className="flex items-center gap-2">
             {enabled ? (
-              <ShieldCheck className="h-5 w-5 text-emerald-400" />
+              <FontAwesomeIcon icon={faShield} className="h-5 w-5 text-emerald-400" />
             ) : (
-              <ShieldAlert className="h-5 w-5 text-amber-400" />
+              <FontAwesomeIcon icon={faShieldHalved} className="h-5 w-5 text-amber-400" />
             )}
             Two-Factor Authentication
           </CardTitle>
@@ -152,7 +153,7 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
           </div>
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" onClick={copyCodes}>
-              {copied ? <Check className="mr-1.5 h-3.5 w-3.5" /> : <Copy className="mr-1.5 h-3.5 w-3.5" />}
+              {copied ? <FontAwesomeIcon icon={faCheck} className="mr-1.5 h-3.5 w-3.5" /> : <FontAwesomeIcon icon={faCopy} className="mr-1.5 h-3.5 w-3.5" />}
               {copied ? "Copied" : "Copy codes"}
             </Button>
             <Button type="button" size="sm" onClick={() => setRecoveryCodes(null)}>
@@ -198,7 +199,7 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
             </div>
           </div>
           <div className="relative max-w-xs">
-            <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <FontAwesomeIcon icon={faKey} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <input
               required
               inputMode="numeric"

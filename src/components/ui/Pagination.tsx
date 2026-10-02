@@ -1,5 +1,13 @@
 import React from "react";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search, X } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faChevronLeft,
+  faChevronRight,
+  faAnglesLeft,
+  faAnglesRight,
+  faMagnifyingGlass,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
 
 export interface PaginationProps {
   currentPage: number;
@@ -85,7 +93,7 @@ export function Pagination({
           className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed"
           title="First Page"
         >
-          <ChevronsLeft className="h-4 w-4" />
+          <FontAwesomeIcon icon={faAnglesLeft} className="h-3.5 w-3.5" />
         </button>
         <button
           onClick={() => onPageChange(currentPage - 1)}
@@ -93,7 +101,7 @@ export function Pagination({
           className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed"
           title="Previous Page"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <FontAwesomeIcon icon={faChevronLeft} className="h-3.5 w-3.5" />
         </button>
 
         <div className="flex items-center space-x-1 px-1">
@@ -124,7 +132,7 @@ export function Pagination({
           className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed"
           title="Next Page"
         >
-          <ChevronRight className="h-4 w-4" />
+          <FontAwesomeIcon icon={faChevronRight} className="h-3.5 w-3.5" />
         </button>
         <button
           onClick={() => onPageChange(totalPages)}
@@ -132,7 +140,7 @@ export function Pagination({
           className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed"
           title="Last Page"
         >
-          <ChevronsRight className="h-4 w-4" />
+          <FontAwesomeIcon icon={faAnglesRight} className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -154,7 +162,7 @@ export function SearchInput({
 }: SearchInputProps) {
   return (
     <div className={`relative flex items-center ${className}`}>
-      <Search className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none" />
+      <FontAwesomeIcon icon={faMagnifyingGlass} className="absolute left-3 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
       <input
         type="text"
         value={value}
@@ -168,7 +176,7 @@ export function SearchInput({
           className="absolute right-2.5 p-0.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-slate-200"
           title="Clear search"
         >
-          <X className="h-3.5 w-3.5" />
+          <FontAwesomeIcon icon={faXmark} className="h-3.5 w-3.5" />
         </button>
       )}
     </div>

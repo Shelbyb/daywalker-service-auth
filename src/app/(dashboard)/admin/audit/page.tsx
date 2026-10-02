@@ -1,7 +1,13 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { ScrollText, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faScroll,
+  faChevronDown,
+  faChevronRight,
+  faRotate,
+} from "@fortawesome/free-solid-svg-icons";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Pagination, SearchInput } from "@/components/ui/Pagination";
@@ -112,7 +118,7 @@ export default function AdminAuditPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-white">
-            <ScrollText className="h-6 w-6 text-indigo-400" />
+            <FontAwesomeIcon icon={faScroll} className="h-6 w-6 text-indigo-400" />
             Audit Log
           </h1>
           <p className="text-sm text-slate-400">
@@ -120,7 +126,7 @@ export default function AdminAuditPage() {
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={isLoading}>
-          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+          <FontAwesomeIcon icon={faRotate} className={`mr-1.5 h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </div>
@@ -187,7 +193,7 @@ export default function AdminAuditPage() {
                         >
                           <td className="px-3 py-2.5 text-slate-500">
                             {hasDetails &&
-                              (isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />)}
+                              (isOpen ? <FontAwesomeIcon icon={faChevronDown} className="h-3 w-3" /> : <FontAwesomeIcon icon={faChevronRight} className="h-3 w-3" />)}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">
                             {new Date(log.createdAt).toLocaleString()}

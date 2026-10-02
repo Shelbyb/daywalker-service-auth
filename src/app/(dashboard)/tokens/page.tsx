@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, KeyRound, ShieldAlert } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faPlus, faKey, faShieldHalved } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { TokenTable, TokenItem } from "@/components/tokens/TokenTable";
@@ -100,14 +101,14 @@ export default function TokensPage() {
           disabled={services.length === 0}
           className="flex items-center space-x-2"
         >
-          <Plus className="h-4 w-4" />
+          <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
           <span>Generate API Token</span>
         </Button>
       </div>
 
       {services.length === 0 && !loading && (
         <div className="flex items-center space-x-3 rounded-xl bg-amber-950/40 border border-amber-900/60 p-4 text-xs text-amber-200">
-          <ShieldAlert className="h-5 w-5 text-amber-400 shrink-0" />
+          <FontAwesomeIcon icon={faShieldHalved} className="h-5 w-5 text-amber-400 shrink-0" />
           <div>
             <span className="font-semibold text-amber-300">No Service Entitlements Found</span>
             <p className="mt-0.5 text-amber-200/90">
@@ -122,7 +123,7 @@ export default function TokensPage() {
         <div className="p-6 pb-2 border-b border-slate-800">
           <CardHeader className="mb-0">
             <div className="flex items-center space-x-2">
-              <KeyRound className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faKey} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Issued API Tokens</CardTitle>
             </div>
             <CardDescription>

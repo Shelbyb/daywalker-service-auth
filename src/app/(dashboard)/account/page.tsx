@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, CheckCircle2, AlertCircle, UserCircle, LogOut } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faLock,
+  faCircleCheck,
+  faCircleExclamation,
+  faCircleUser,
+  faRightFromBracket,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { MfaCard } from "@/components/account/MfaCard";
@@ -126,7 +133,7 @@ export default function AccountPage() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <UserCircle className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faCircleUser} className="h-5 w-5 text-indigo-400" />
               Profile
             </CardTitle>
           </div>
@@ -169,7 +176,7 @@ export default function AccountPage() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Lock className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faLock} className="h-5 w-5 text-indigo-400" />
               Change Password
             </CardTitle>
             <CardDescription>
@@ -182,13 +189,13 @@ export default function AccountPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {errorMsg && (
             <div className="flex items-center gap-2 rounded-lg border border-rose-800 bg-rose-950/80 p-3 text-xs text-rose-300">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+              <FontAwesomeIcon icon={faCircleExclamation} className="h-4 w-4 shrink-0" />
               {errorMsg}
             </div>
           )}
           {successMsg && (
             <div className="flex items-center gap-2 rounded-lg border border-emerald-800 bg-emerald-950/80 p-3 text-xs text-emerald-300">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <FontAwesomeIcon icon={faCircleCheck} className="h-4 w-4 shrink-0" />
               {successMsg}
             </div>
           )}
@@ -201,7 +208,7 @@ export default function AccountPage() {
             <div key={field.label}>
               <label className="mb-1 block text-xs font-semibold text-slate-300">{field.label}</label>
               <div className="relative">
-                <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
                 <input
                   type="password"
                   required
@@ -227,7 +234,7 @@ export default function AccountPage() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2">
-              <LogOut className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faRightFromBracket} className="h-5 w-5 text-indigo-400" />
               Sessions
             </CardTitle>
             <CardDescription>

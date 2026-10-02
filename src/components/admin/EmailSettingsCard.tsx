@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mail, Send, CheckCircle2, AlertCircle, Lock, Server } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faEnvelope,
+  faPaperPlane,
+  faCircleCheck,
+  faCircleExclamation,
+  faLock,
+  faServer,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
@@ -98,7 +106,7 @@ export function EmailSettingsCard() {
       <CardHeader className="p-6 pb-4 mb-0">
         <div>
           <CardTitle className="flex items-center gap-2">
-            <Mail className="h-5 w-5 text-indigo-400" />
+            <FontAwesomeIcon icon={faEnvelope} className="h-5 w-5 text-indigo-400" />
             Email (SMTP)
           </CardTitle>
           <CardDescription>
@@ -117,9 +125,9 @@ export function EmailSettingsCard() {
             }`}
           >
             {message.tone === "error" ? (
-              <AlertCircle className="h-4 w-4 shrink-0" />
+              <FontAwesomeIcon icon={faCircleExclamation} className="h-4 w-4 shrink-0" />
             ) : (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <FontAwesomeIcon icon={faCircleCheck} className="h-4 w-4 shrink-0" />
             )}
             {message.text}
           </div>
@@ -129,7 +137,7 @@ export function EmailSettingsCard() {
           <div className="sm:col-span-2">
             <label className={labelClass}>SMTP Host</label>
             <div className="relative">
-              <Server className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <FontAwesomeIcon icon={faServer} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
               <input
                 required
                 placeholder="smtp.example.com"
@@ -180,7 +188,7 @@ export function EmailSettingsCard() {
           <div>
             <label className={labelClass}>Password / API Key</label>
             <div className="relative">
-              <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
               <input
                 type="password"
                 autoComplete="new-password"
@@ -226,7 +234,7 @@ export function EmailSettingsCard() {
               className={`${inputClass} sm:w-60`}
             />
             <Button type="button" variant="outline" onClick={handleTest} isLoading={isTesting}>
-              <Send className="mr-1.5 h-3.5 w-3.5" />
+              <FontAwesomeIcon icon={faPaperPlane} className="mr-1.5 h-3.5 w-3.5" />
               Test
             </Button>
           </div>

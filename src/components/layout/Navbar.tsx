@@ -3,25 +3,26 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import {
-  LayoutDashboard,
-  KeyRound,
-  Layers,
-  BarChart3,
-  BookOpen,
-  LogOut,
-  User as UserIcon,
-  Users,
-  Sparkles,
-  Lock,
-  Settings,
-  ScrollText,
-  ShieldCheck,
-  ChevronDown,
-  Menu,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+  faGauge,
+  faKey,
+  faLayerGroup,
+  faChartSimple,
+  faBookOpen,
+  faRightFromBracket,
+  faUser,
+  faUsers,
+  faWandMagicSparkles,
+  faLock,
+  faGear,
+  faScroll,
+  faShield,
+  faChevronDown,
+  faBars,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
 import { Button } from "../ui/Button";
 import { BrandLogo } from "../brand/BrandLogo";
 
@@ -35,36 +36,36 @@ interface UserProfile {
 interface NavLink {
   label: string;
   href: string;
-  icon: LucideIcon;
+  icon: IconDefinition;
 }
 
 const PRIMARY_LINKS: NavLink[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard },
-  { label: "Tokens", href: "/tokens", icon: KeyRound },
+  { label: "Dashboard", href: "/", icon: faGauge },
+  { label: "Tokens", href: "/tokens", icon: faKey },
 ];
 
-const DOCS_LINK: NavLink = { label: "API Docs", href: "/docs", icon: BookOpen };
+const DOCS_LINK: NavLink = { label: "API Docs", href: "/docs", icon: faBookOpen };
 
 const ADMIN_GROUPS: { title: string; links: NavLink[] }[] = [
   {
     title: "Manage",
     links: [
-      { label: "Services", href: "/admin/services", icon: Layers },
-      { label: "Tiers", href: "/admin/tiers", icon: Sparkles },
-      { label: "Credentials", href: "/admin/credentials", icon: Lock },
-      { label: "Users & Access", href: "/admin/users", icon: Users },
+      { label: "Services", href: "/admin/services", icon: faLayerGroup },
+      { label: "Tiers", href: "/admin/tiers", icon: faWandMagicSparkles },
+      { label: "Credentials", href: "/admin/credentials", icon: faLock },
+      { label: "Users & Access", href: "/admin/users", icon: faUsers },
     ],
   },
   {
     title: "Insights",
     links: [
-      { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
-      { label: "Audit Log", href: "/admin/audit", icon: ScrollText },
+      { label: "Analytics", href: "/admin/analytics", icon: faChartSimple },
+      { label: "Audit Log", href: "/admin/audit", icon: faScroll },
     ],
   },
   {
     title: "System",
-    links: [{ label: "Settings", href: "/admin/settings", icon: Settings }],
+    links: [{ label: "Settings", href: "/admin/settings", icon: faGear }],
   },
 ];
 
@@ -143,7 +144,7 @@ export function Navbar() {
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? <FontAwesomeIcon icon={faXmark} className="h-5 w-5" /> : <FontAwesomeIcon icon={faBars} className="h-5 w-5" />}
           </button>
 
           {/* Brand */}
@@ -158,7 +159,7 @@ export function Navbar() {
           <div className="hidden items-center gap-1 md:flex">
             {PRIMARY_LINKS.map((link) => (
               <Link key={link.href} href={link.href} className={linkClass(isActivePath(pathname, link.href))}>
-                <link.icon className="h-4 w-4" />
+                <FontAwesomeIcon icon={link.icon} className="h-4 w-4" />
                 <span>{link.label}</span>
               </Link>
             ))}
@@ -172,9 +173,9 @@ export function Navbar() {
                   aria-haspopup="menu"
                   aria-expanded={adminOpen}
                 >
-                  <ShieldCheck className="h-4 w-4" />
+                  <FontAwesomeIcon icon={faShield} className="h-4 w-4" />
                   <span>Admin</span>
-                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${adminOpen ? "rotate-180" : ""}`} />
+                  <FontAwesomeIcon icon={faChevronDown} className={`h-3 w-3 transition-transform ${adminOpen ? "rotate-180" : ""}`} />
                 </button>
 
                 {adminOpen && (
@@ -194,7 +195,7 @@ export function Navbar() {
                             role="menuitem"
                             className={linkClass(isActivePath(pathname, link.href))}
                           >
-                            <link.icon className="h-4 w-4" />
+                            <FontAwesomeIcon icon={link.icon} className="h-4 w-4" />
                             <span>{link.label}</span>
                           </Link>
                         ))}
@@ -206,7 +207,7 @@ export function Navbar() {
             )}
 
             <Link href={DOCS_LINK.href} className={linkClass(isActivePath(pathname, DOCS_LINK.href))}>
-              <DOCS_LINK.icon className="h-4 w-4" />
+              <FontAwesomeIcon icon={DOCS_LINK.icon} className="h-4 w-4" />
               <span>{DOCS_LINK.label}</span>
             </Link>
           </div>
@@ -248,13 +249,13 @@ export function Navbar() {
                 className="text-slate-400 hover:text-rose-400"
                 title="Log out"
               >
-                <LogOut className="h-4 w-4" />
+                <FontAwesomeIcon icon={faRightFromBracket} className="h-4 w-4" />
               </Button>
             </>
           ) : (
             <Link href="/login">
               <Button variant="primary" size="sm">
-                <UserIcon className="mr-1.5 h-3.5 w-3.5" />
+                <FontAwesomeIcon icon={faUser} className="mr-1.5 h-3.5 w-3.5" />
                 Sign In
               </Button>
             </Link>
@@ -268,7 +269,7 @@ export function Navbar() {
           <div className="space-y-1">
             {[...PRIMARY_LINKS, DOCS_LINK].map((link) => (
               <Link key={link.href} href={link.href} className={linkClass(isActivePath(pathname, link.href))}>
-                <link.icon className="h-4 w-4" />
+                <FontAwesomeIcon icon={link.icon} className="h-4 w-4" />
                 <span>{link.label}</span>
               </Link>
             ))}
@@ -281,7 +282,7 @@ export function Navbar() {
                 </div>
                 {group.links.map((link) => (
                   <Link key={link.href} href={link.href} className={linkClass(isActivePath(pathname, link.href))}>
-                    <link.icon className="h-4 w-4" />
+                    <FontAwesomeIcon icon={link.icon} className="h-4 w-4" />
                     <span>{link.label}</span>
                   </Link>
                 ))}
@@ -289,7 +290,7 @@ export function Navbar() {
             ))}
           {user && (
             <Link href="/account" className={`mt-3 ${linkClass(isActivePath(pathname, "/account"))}`}>
-              <UserIcon className="h-4 w-4" />
+              <FontAwesomeIcon icon={faUser} className="h-4 w-4" />
               <span>Account</span>
             </Link>
           )}

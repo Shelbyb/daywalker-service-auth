@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Archive } from "lucide-react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faBoxArchive } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
@@ -76,7 +77,7 @@ export function RetentionSettingsCard() {
       <CardHeader>
         <div>
           <CardTitle className="flex items-center gap-2">
-            <Archive className="h-5 w-5 text-indigo-400" />
+            <FontAwesomeIcon icon={faBoxArchive} className="h-5 w-5 text-indigo-400" />
             Data Retention
           </CardTitle>
           <CardDescription>Older records are deleted automatically every 6 hours.</CardDescription>

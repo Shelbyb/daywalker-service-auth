@@ -1,20 +1,17 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  BarChart3,
-  TrendingUp,
-  AlertOctagon,
-  KeyRound,
-  Layers,
-  Crown,
-  Calendar,
-  Clock,
-  Activity,
-  Flame,
-  Globe,
-  Lock,
-} from "lucide-react";
+  faChartSimple,
+  faArrowTrendUp,
+  faTriangleExclamation,
+  faLayerGroup,
+  faCrown,
+  faWaveSquare,
+  faFire,
+  faGlobe,
+} from "@fortawesome/free-solid-svg-icons";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { AnalyticsChart } from "@/components/admin/AnalyticsChart";
 import {
@@ -160,7 +157,7 @@ export default function AdminAnalyticsPage() {
               <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Total Validation Calls
               </span>
-              <Activity className="h-4 w-4 text-indigo-400" />
+              <FontAwesomeIcon icon={faWaveSquare} className="h-4 w-4 text-indigo-400" />
             </div>
             <div className="mt-2 flex items-baseline space-x-2">
               <span className="text-2xl font-bold text-white">
@@ -182,7 +179,7 @@ export default function AdminAnalyticsPage() {
               <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Success Rate
               </span>
-              <TrendingUp className="h-4 w-4 text-emerald-400" />
+              <FontAwesomeIcon icon={faArrowTrendUp} className="h-4 w-4 text-emerald-400" />
             </div>
             <div className="mt-2 flex items-baseline space-x-2">
               <span className="text-2xl font-bold text-emerald-400">{metrics.successRate}%</span>
@@ -195,7 +192,7 @@ export default function AdminAnalyticsPage() {
               <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Rate Limit Hits (429)
               </span>
-              <AlertOctagon className="h-4 w-4 text-rose-400" />
+              <FontAwesomeIcon icon={faTriangleExclamation} className="h-4 w-4 text-rose-400" />
             </div>
             <div className="mt-2 flex items-baseline space-x-2">
               <span className="text-2xl font-bold text-rose-400">
@@ -210,7 +207,7 @@ export default function AdminAnalyticsPage() {
               <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Most Popular Service
               </span>
-              <Crown className="h-4 w-4 text-amber-400" />
+              <FontAwesomeIcon icon={faCrown} className="h-4 w-4 text-amber-400" />
             </div>
             <div className="mt-2">
               <div className="text-lg font-bold text-white truncate">
@@ -231,7 +228,7 @@ export default function AdminAnalyticsPage() {
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div className="flex items-center space-x-2">
-              <Globe className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faGlobe} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Caller Origins & Traffic Sources</CardTitle>
             </div>
             <CardDescription>
@@ -339,7 +336,7 @@ export default function AdminAnalyticsPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center space-x-2">
-              <BarChart3 className="h-5 w-5 text-indigo-400" />
+              <FontAwesomeIcon icon={faChartSimple} className="h-5 w-5 text-indigo-400" />
               <CardTitle>Validation Call Frequency Trend</CardTitle>
             </div>
             <CardDescription>
@@ -358,7 +355,7 @@ export default function AdminAnalyticsPage() {
           <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center space-x-2">
-                <Layers className="h-5 w-5 text-indigo-400" />
+                <FontAwesomeIcon icon={faLayerGroup} className="h-5 w-5 text-indigo-400" />
                 <CardTitle>Service Adoption & Traffic</CardTitle>
               </div>
               <CardDescription>Request counts and rate-limiting per service</CardDescription>
@@ -468,7 +465,7 @@ export default function AdminAnalyticsPage() {
           <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center space-x-2">
-                <Flame className="h-5 w-5 text-amber-400" />
+                <FontAwesomeIcon icon={faFire} className="h-5 w-5 text-amber-400" />
                 <CardTitle>Token Frequency Leaderboard</CardTitle>
               </div>
               <CardDescription>Top utilized API tokens in this time window</CardDescription>
