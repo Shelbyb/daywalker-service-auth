@@ -79,7 +79,12 @@ export default function ApiDocsPage() {
     setTimeout(() => setCopiedSnippet(null), 2000);
   };
 
-  const sampleValidateCurl = `curl -X POST http://localhost:3000/api/v1/tokens/validate \\
+  const isProduction = process.env.NODE_ENV === "production";
+  const serverUrl = isProduction
+    ? process.env.NEXT_PUBLIC_APP_URL || "https://auth.daywalker.dev"
+    : "http://localhost:3000";
+
+  const sampleValidateCurl = `curl -X POST ${serverUrl}/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
   -d '{
     "token": "srv_live_demo111111111111111111111111111111111111111111111111111111111111",

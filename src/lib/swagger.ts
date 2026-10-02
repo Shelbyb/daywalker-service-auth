@@ -1,3 +1,25 @@
+export function getOpenApiServers() {
+  const isProduction = process.env.NODE_ENV === "production";
+  if (isProduction) {
+    const prodUrl =
+      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ||
+      process.env.APP_URL?.replace(/\/+$/, "") ||
+      "https://auth.daywalker.dev";
+    return [
+      {
+        url: prodUrl,
+        description: "Production Server",
+      },
+    ];
+  }
+  return [
+    {
+      url: "http://localhost:3000",
+      description: "Development Server",
+    },
+  ];
+}
+
 export const userOpenApiSpec = {
   openapi: "3.0.3",
   info: {
@@ -10,12 +32,9 @@ export const userOpenApiSpec = {
       email: "support@platform.local",
     },
   },
-  servers: [
-    {
-      url: "http://localhost:3000",
-      description: "Development Server",
-    },
-  ],
+  get servers() {
+    return getOpenApiServers();
+  },
   components: {
     securitySchemes: {
       ApiKeyAuth: {
@@ -103,6 +122,11 @@ export const userOpenApiSpec = {
             type: "string",
             description: "Unique slug identifier of the target service (e.g. fast-geo-ip)",
             example: "fast-geo-ip",
+          },
+          origin: {
+            type: "string",
+            description: "Optional caller origin or domain to verify against token allowedOrigins whitelist (e.g. https://work.daywalker.dev)",
+            example: "https://work.daywalker.dev",
           },
         },
       },
@@ -417,12 +441,9 @@ export const adminOpenApiSpec = {
       email: "support@platform.local",
     },
   },
-  servers: [
-    {
-      url: "http://localhost:3000",
-      description: "Development Server",
-    },
-  ],
+  get servers() {
+    return getOpenApiServers();
+  },
   components: {
     securitySchemes: {
       BearerAuth: {
@@ -544,6 +565,11 @@ export const adminOpenApiSpec = {
             type: "string",
             description: "Unique slug identifier of the target service (e.g. fast-geo-ip)",
             example: "fast-geo-ip",
+          },
+          origin: {
+            type: "string",
+            description: "Optional caller origin or domain to verify against token allowedOrigins whitelist (e.g. https://work.daywalker.dev)",
+            example: "https://work.daywalker.dev",
           },
         },
       },

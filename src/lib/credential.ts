@@ -211,10 +211,11 @@ export function normalizeOrigin(input: string): string {
 
 /**
  * Checks whether an incoming origin/URL matches the allowed origins whitelist.
+ * Accepts a single caller origin string or an array of candidate origin strings.
  * If allowedOrigins is empty or includes "*", all origins are permitted.
  */
 export function isOriginAllowed(
-  callerOrigin: string | null | undefined,
+  callerOrigin: string | string[] | null | undefined,
   allowedOrigins: string[] | null | undefined
 ): boolean {
   // If no allowed origins specified or wildcard present, allow all
@@ -222,45 +223,66 @@ export function isOriginAllowed(
     return true;
   }
 
-  const cleanList = allowedOrigins
+  const cleanAllowedList = allowedOrigins
     .map((o) => (typeof o === "string" ? o.trim() : ""))
     .filter(Boolean);
 
-  if (cleanList.length === 0 || cleanList.includes("*")) {
+  if (cleanAllowedList.length === 0 || cleanAllowedList.includes("*")) {
     return true;
   }
 
-  // If caller origin is not provided, allow if not strictly forced or when list is empty
-  if (!callerOrigin || callerOrigin.trim() === "") {
+  const callers = (Array.isArray(callerOrigin) ? callerOrigin : [callerOrigin])
+    .filter((c): c is string => typeof c === "string" && c.trim().length > 0);
+
+  // If no caller origins are provided, reject
+  if (callers.length === 0) {
     return false;
   }
 
-  const normalizedCaller = normalizeOrigin(callerOrigin);
-  if (!normalizedCaller) return false;
+  for (const singleCaller of callers) {
+    const rawCaller = singleCaller.toLowerCase().trim();
+    const normalizedCaller = normalizeOrigin(singleCaller);
+    if (!normalizedCaller) continue;
 
-  for (const allowed of cleanList) {
-    if (allowed === "*") return true;
+    const callerHostWithoutPort = normalizedCaller.split(":")[0];
 
-    const normalizedAllowed = normalizeOrigin(allowed);
+    for (const allowed of cleanAllowedList) {
+      if (allowed === "*") return true;
 
-    // Exact hostname/origin match
-    if (normalizedCaller === normalizedAllowed) {
-      return true;
-    }
+      const rawAllowed = allowed.toLowerCase().trim();
+      const normalizedAllowed = normalizeOrigin(allowed);
+      const allowedHostWithoutPort = normalizedAllowed.split(":")[0];
 
-    // Exact string match (e.g. full URL)
-    if (callerOrigin.toLowerCase().trim() === allowed.toLowerCase().trim()) {
-      return true;
-    }
+      // Exact hostname/origin match
+      if (normalizedCaller === normalizedAllowed) {
+        return true;
+      }
 
-    // Wildcard subdomain match (e.g. *.example.com matches sub.example.com or example.com)
-    if (allowed.startsWith("*.")) {
-      const domainSuffix = normalizeOrigin(allowed.substring(2));
+      // Exact string match (e.g. full URL)
+      if (rawCaller === rawAllowed) {
+        return true;
+      }
+
+      // Hostname match without port (e.g. allowed "localhost" matches caller "localhost:3000" or vice versa)
       if (
-        normalizedCaller === domainSuffix ||
-        normalizedCaller.endsWith(`.${domainSuffix}`)
+        (!normalizedAllowed.includes(":") && callerHostWithoutPort === normalizedAllowed) ||
+        (!normalizedCaller.includes(":") && allowedHostWithoutPort === normalizedCaller)
       ) {
         return true;
+      }
+
+      // Wildcard subdomain match (e.g. *.example.com matches sub.example.com or example.com)
+      if (allowed.startsWith("*.")) {
+        const domainSuffix = normalizeOrigin(allowed.substring(2));
+        const domainSuffixHost = domainSuffix.split(":")[0];
+        if (
+          normalizedCaller === domainSuffix ||
+          callerHostWithoutPort === domainSuffixHost ||
+          normalizedCaller.endsWith(`.${domainSuffix}`) ||
+          callerHostWithoutPort.endsWith(`.${domainSuffixHost}`)
+        ) {
+          return true;
+        }
       }
     }
   }

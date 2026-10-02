@@ -261,4 +261,88 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     assert.strictEqual(body.token.name, "Admin Updated Token");
     assert.deepStrictEqual(body.token.allowedOrigins, ["https://admin-whitelisted.com"]);
   });
+
+  it("should validate tokens when domain is passed in request body from backend service IP", async () => {
+    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    await dataStore.createToken({
+      name: "Server-to-Server Backend Token",
+      keyPrefix,
+      tokenHash,
+      userId: userSession.user.id,
+      serviceId: testService.id,
+      allowedOrigins: ["work.daywalker.dev", "https://gigpulse.daywalker.dev"],
+    });
+
+    // 1. Backend microservice calling from server IP (e.g. 68.183.100.87) with origin in request body
+    const reqWithBodyOrigin = new Request("http://localhost:3000/api/v1/tokens/validate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "68.183.100.87",
+      },
+      body: JSON.stringify({
+        token: rawToken,
+        serviceSlug: testService.slug,
+        origin: "https://work.daywalker.dev",
+      }),
+    });
+    const resWithBodyOrigin = await validateRoute(reqWithBodyOrigin);
+    assert.strictEqual(resWithBodyOrigin.status, 200);
+    const body1 = await resWithBodyOrigin.json();
+    assert.strictEqual(body1.valid, true);
+
+    // 2. Backend microservice passing callerOrigin / domain in body
+    const reqWithDomain = new Request("http://localhost:3000/api/v1/tokens/validate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "68.183.100.87",
+      },
+      body: JSON.stringify({
+        token: rawToken,
+        serviceSlug: testService.slug,
+        domain: "gigpulse.daywalker.dev",
+      }),
+    });
+    const resWithDomain = await validateRoute(reqWithDomain);
+    assert.strictEqual(resWithDomain.status, 200);
+    const body2 = await resWithDomain.json();
+    assert.strictEqual(body2.valid, true);
+
+    // 3. Backend microservice passing X-Caller-Origin or X-Forwarded-Host header
+    const reqWithHeader = new Request("http://localhost:3000/api/v1/tokens/validate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "68.183.100.87",
+        "X-Caller-Origin": "https://work.daywalker.dev",
+      },
+      body: JSON.stringify({
+        token: rawToken,
+        serviceSlug: testService.slug,
+      }),
+    });
+    const resWithHeader = await validateRoute(reqWithHeader);
+    assert.strictEqual(resWithHeader.status, 200);
+    const body3 = await resWithHeader.json();
+    assert.strictEqual(body3.valid, true);
+
+    // 4. Backend microservice calling without any origin headers/body from unwhitelisted server IP -> 403 Forbidden with helpful message
+    const reqNoOrigin = new Request("http://localhost:3000/api/v1/tokens/validate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "68.183.100.87",
+      },
+      body: JSON.stringify({
+        token: rawToken,
+        serviceSlug: testService.slug,
+      }),
+    });
+    const resNoOrigin = await validateRoute(reqNoOrigin);
+    assert.strictEqual(resNoOrigin.status, 403);
+    const body4 = await resNoOrigin.json();
+    assert.strictEqual(body4.valid, false);
+    assert.ok(body4.message.includes("68.183.100.87"));
+  });
 });

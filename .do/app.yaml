@@ -45,6 +45,9 @@ services:
     scope: RUN_TIME
     type: SECRET
     value: EV[1:npIlfiABqFS1hVY+axSJ/E+EwOTCkEzn:kionjiTcYsxT8O1JpXSJQ3acg5sz50Z10qKIV2ygGw476QXtA1MgcAqZspTzIguQ33/U8OAwIwZE2nKUzZXDTX4uiNdxJRVujGGtdA9nrgA=]
+  - key: CLIENT_IP_HEADER
+    scope: RUN_TIME
+    value: do-connecting-ip
   github:
     branch: main
     deploy_on_push: true

@@ -196,7 +196,12 @@ export function extractCallerMetadata(req?: Request | NextRequest) {
     return { origin: null, referer: null, ipAddress: "127.0.0.1", userAgent: "unknown" };
   }
 
-  const origin = req.headers.get("origin") || null;
+  const origin =
+    req.headers.get("origin") ||
+    req.headers.get("x-caller-origin") ||
+    req.headers.get("x-origin") ||
+    req.headers.get("x-forwarded-host") ||
+    null;
   const referer = req.headers.get("referer") || null;
   const ipAddress = resolveClientIp(req);
   const userAgent = req.headers.get("user-agent") || "unknown";
@@ -320,10 +325,18 @@ export async function authenticateClientCredential(
 
   // URL / Origin whitelisting verification
   const { origin, referer, ipAddress, userAgent } = extractCallerMetadata(req);
+  const candidateOrigins = [
+    origin,
+    referer,
+    req.headers.get("x-caller-origin"),
+    req.headers.get("x-origin"),
+    req.headers.get("x-forwarded-host"),
+    ipAddress,
+  ].filter((o): o is string => typeof o === "string" && o.trim().length > 0);
   const callerOrigin = origin || referer || null;
 
   if (credential.allowedOrigins && credential.allowedOrigins.length > 0) {
-    const originAllowed = isOriginAllowed(callerOrigin, credential.allowedOrigins);
+    const originAllowed = isOriginAllowed(candidateOrigins, credential.allowedOrigins);
     if (!originAllowed) {
       return {
         response: NextResponse.json(

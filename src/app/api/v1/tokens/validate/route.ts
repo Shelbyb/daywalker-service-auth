@@ -3,19 +3,35 @@ import { dataStore } from "@/lib/data-store";
 import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isOriginAllowed } from "@/lib/credential";
+import { resolveClientIp } from "@/lib/auth";
 
 export async function POST(request: Request) {
   const startTime = Date.now();
-  let ip = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "127.0.0.1";
-  if (ip.includes(",")) ip = ip.split(",")[0].trim();
+  const ip = resolveClientIp(request);
   const userAgent = request.headers.get("user-agent") || "unknown";
   const headerOrigin = request.headers.get("origin");
   const headerReferer = request.headers.get("referer");
+  const headerCallerOrigin =
+    request.headers.get("x-caller-origin") || request.headers.get("x-origin");
+  const headerForwardedHost =
+    request.headers.get("x-forwarded-host") || request.headers.get("x-forwarded-for-host");
 
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { token, serviceSlug } = body;
-    const callerOrigin = headerOrigin || headerReferer || null;
+    const bodyOrigin = body?.origin || body?.callerOrigin || body?.domain || body?.host || null;
+
+    const candidateOrigins = [
+      bodyOrigin,
+      headerCallerOrigin,
+      headerOrigin,
+      headerReferer,
+      headerForwardedHost,
+      ip,
+    ].filter((o): o is string => typeof o === "string" && o.trim().length > 0);
+
+    const callerOrigin =
+      bodyOrigin || headerCallerOrigin || headerOrigin || headerReferer || headerForwardedHost || null;
 
     if (!token || !serviceSlug) {
       return NextResponse.json(
@@ -81,7 +97,7 @@ export async function POST(request: Request) {
 
     // Check Allowed Origins / Whitelist
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
-      const isAllowed = isOriginAllowed(callerOrigin, tokenRecord.allowedOrigins);
+      const isAllowed = isOriginAllowed(candidateOrigins, tokenRecord.allowedOrigins);
       if (!isAllowed) {
         dataStore
           .recordTokenUsage(
