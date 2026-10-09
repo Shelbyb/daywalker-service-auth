@@ -228,50 +228,26 @@ export default function DashboardHomePage() {
   };
 
   const codeSnippets = {
-    node: `// daywalker.ts: domain-signed token validation (Node.js 18+, no dependencies)
-// Proves this request comes from YOUR_DOMAIN wherever this code is hosted, so tokens
-// whose allowlist names that domain (or *.parent-domain) accept it.
-// Setup once: npm run signing-key:generate -- YOUR_DOMAIN
-//   - private key  -> DAYWALKER_SIGNING_KEY env var (secret)
-//   - public JSON  -> https://YOUR_DOMAIN/.well-known/daywalker-keys.json
-import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto';
+    node: `// Domain-signed token validation with the Daywalker SDK (works on any host)
+// Setup once in your service's repo:
+//   npm install @shelbyb/daywalker-sdk
+//   npx daywalker init --domain YOUR_DOMAIN --service SERVICE_SLUG_HERE
+// Env: DAYWALKER_API_KEY, DAYWALKER_SERVICE_SLUG, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY
+// Then click "Connect" on the token to add YOUR_DOMAIN to its allowed callers.
+import { daywalker } from '@shelbyb/daywalker-sdk';
 
-const API_URL = 'https://auth.daywalker.dev/api/v1/tokens/validate';
-const DOMAIN = 'YOUR_DOMAIN';     // e.g. sonalyze.daywalker.dev
-const KEY_ID = 'YOUR_KEY_ID';     // "kid" from the generated JSON
-const signingKey = createPrivateKey(process.env.DAYWALKER_SIGNING_KEY.replace(/\\\\n/g, '\\n'));
-
-export async function validateToken(token, serviceSlug = 'SERVICE_SLUG_HERE') {
-  const body = JSON.stringify({ token, serviceSlug });
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const nonce = randomBytes(18).toString('base64url');
-  const payload = [
-    'daywalker-v1', 'POST', new URL(API_URL).pathname, DOMAIN, timestamp, nonce,
-    createHash('sha256').update(body).digest('hex'),
-  ].join('\\n');
-
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Daywalker-Domain': DOMAIN,
-      'X-Daywalker-Key-Id': KEY_ID,
-      'X-Daywalker-Timestamp': timestamp,
-      'X-Daywalker-Nonce': nonce,
-      'X-Daywalker-Signature': sign(null, Buffer.from(payload), signingKey).toString('base64url'),
-    },
-    body, // send exactly the string that was signed
-  });
-
-  const data = await res.json();
-  if (!data.valid) throw new Error(\`Access denied: \${data.message}\`);
-  return data; // { valid, serviceSlug, tokenId, userId, rateLimit, rateLimitHourly } (each { limit, remaining, reset })
+export async function checkAccess() {
+  const result = await daywalker().validateToken();
+  if (!result.valid) throw new Error(\`Access denied: \${result.data.message}\`);
+  // result.data.rateLimit (per minute) and result.data.rateLimitHourly (per hour)
+  return result.data;
 }`,
-    next: `// middleware.ts: Next.js 15 middleware using the signed helper from daywalker.ts
+    next: `// middleware.ts: Next.js middleware with the Daywalker SDK
+// app/.well-known/daywalker-keys.json/route.ts is created by \`npx daywalker init\`
 import { NextResponse } from 'next/server';
-import { validateToken } from './daywalker';
+import { daywalker } from '@shelbyb/daywalker-sdk';
 
-export const config = { runtime: 'nodejs', matcher: '/api/:path*' }; // node:crypto signing
+export const config = { runtime: 'nodejs', matcher: '/api/:path*' };
 
 export async function middleware(request: Request) {
   const token = request.headers.get('x-api-token');
@@ -279,10 +255,9 @@ export async function middleware(request: Request) {
     return NextResponse.json({ error: 'Missing x-api-token' }, { status: 401 });
   }
 
-  try {
-    await validateToken(token, 'SERVICE_SLUG_HERE');
-  } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 403 });
+  const result = await daywalker().validateToken({ token });
+  if (!result.valid) {
+    return NextResponse.json({ error: result.data.message }, { status: result.status });
   }
   return NextResponse.next();
 }`,
@@ -929,7 +904,7 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
                   : "border-transparent text-slate-400 hover:text-slate-200"
               }`}
             >
-              Node.js (Signed)
+              Node.js SDK
             </button>
             <button
               onClick={() => setActiveSnippetTab("next")}

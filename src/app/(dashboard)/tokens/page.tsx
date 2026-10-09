@@ -8,6 +8,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Ca
 import { TokenTable, TokenItem } from "@/components/tokens/TokenTable";
 import { CreateTokenModal } from "@/components/tokens/CreateTokenModal";
 import { EditTokenModal } from "@/components/tokens/EditTokenModal";
+import { ConnectServiceModal } from "@/components/tokens/ConnectServiceModal";
 import { TokenRevealDialog } from "@/components/tokens/TokenRevealDialog";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 
@@ -21,6 +22,7 @@ export default function TokensPage() {
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingToken, setEditingToken] = useState<TokenItem | null>(null);
+  const [connectingToken, setConnectingToken] = useState<TokenItem | null>(null);
   const [revealData, setRevealData] = useState<{
     tokenName: string;
     rawSecret: string;
@@ -141,6 +143,7 @@ export default function TokensPage() {
             tokens={tokens}
             onRevoke={handleRevokeToken}
             onEdit={(token) => setEditingToken(token)}
+            onConnect={(token) => setConnectingToken(token)}
             isAdmin={isAdmin}
           />
         )}
@@ -170,6 +173,16 @@ export default function TokensPage() {
           setEditingToken(null);
           loadData();
         }}
+      />
+
+      {/* CONNECT A SERVICE (domain-signed callers) */}
+      <ConnectServiceModal
+        isOpen={!!connectingToken}
+        onClose={() => setConnectingToken(null)}
+        token={connectingToken}
+        onTokenUpdated={(allowedOrigins) =>
+          setTokens((prev) => prev.map((t) => (t.id === connectingToken?.id ? { ...t, allowedOrigins } : t)))
+        }
       />
 
       {/* SINGLE-REVEAL DIALOG */}
