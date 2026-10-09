@@ -228,25 +228,50 @@ export default function DashboardHomePage() {
   };
 
   const codeSnippets = {
-    node: `// Direct Token Validation via npm / Node.js
-import axios from 'axios';
+    node: `// daywalker.ts: domain-signed token validation (Node.js 18+, no dependencies)
+// Proves this request comes from YOUR_DOMAIN wherever this code is hosted, so tokens
+// whose allowlist names that domain (or *.parent-domain) accept it.
+// Setup once: npm run signing-key:generate -- YOUR_DOMAIN
+//   - private key  -> DAYWALKER_SIGNING_KEY env var (secret)
+//   - public JSON  -> https://YOUR_DOMAIN/.well-known/daywalker-keys.json
+import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto';
 
-export async function checkRateLimit(userToken) {
-  const { data } = await axios.post('https://auth.daywalker.dev/api/v1/tokens/validate', {
-    token: userToken,
-    serviceSlug: 'SERVICE_SLUG_HERE',
+const API_URL = 'https://auth.daywalker.dev/api/v1/tokens/validate';
+const DOMAIN = 'YOUR_DOMAIN';     // e.g. sonalyze.daywalker.dev
+const KEY_ID = 'YOUR_KEY_ID';     // "kid" from the generated JSON
+const signingKey = createPrivateKey(process.env.DAYWALKER_SIGNING_KEY.replace(/\\\\n/g, '\\n'));
+
+export async function validateToken(token, serviceSlug = 'SERVICE_SLUG_HERE') {
+  const body = JSON.stringify({ token, serviceSlug });
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const nonce = randomBytes(18).toString('base64url');
+  const payload = [
+    'daywalker-v1', 'POST', new URL(API_URL).pathname, DOMAIN, timestamp, nonce,
+    createHash('sha256').update(body).digest('hex'),
+  ].join('\\n');
+
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Daywalker-Domain': DOMAIN,
+      'X-Daywalker-Key-Id': KEY_ID,
+      'X-Daywalker-Timestamp': timestamp,
+      'X-Daywalker-Nonce': nonce,
+      'X-Daywalker-Signature': sign(null, Buffer.from(payload), signingKey).toString('base64url'),
+    },
+    body, // send exactly the string that was signed
   });
 
-  if (!data.valid) {
-    throw new Error(\`Access Denied: \${data.reason}\`);
-  }
-
-  console.log(\`Authenticated for: \${data.owner?.email}\`);
-  console.log(\`Rate limit headroom: \${data.rateLimit?.remainingMinute} requests left\`);
-  return data;
+  const data = await res.json();
+  if (!data.valid) throw new Error(\`Access denied: \${data.message}\`);
+  return data; // { valid, serviceSlug, tokenId, userId, rateLimit: { limit, remaining, reset } }
 }`,
-    next: `// Next.js App Router Route Handler Middleware
+    next: `// middleware.ts: Next.js 15 middleware using the signed helper from daywalker.ts
 import { NextResponse } from 'next/server';
+import { validateToken } from './daywalker';
+
+export const config = { runtime: 'nodejs', matcher: '/api/:path*' }; // node:crypto signing
 
 export async function middleware(request: Request) {
   const token = request.headers.get('x-api-token');
@@ -254,25 +279,11 @@ export async function middleware(request: Request) {
     return NextResponse.json({ error: 'Missing x-api-token' }, { status: 401 });
   }
 
-  const res = await fetch('https://auth.daywalker.dev/api/v1/tokens/validate', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      // This server's own hostname (e.g. blah.daywalker.dev). It matches the token's
-      // allowlist only if its DNS records point to the IP this request comes from.
-      'X-Caller-Origin': 'YOUR_SERVER_HOSTNAME',
-    },
-    body: JSON.stringify({
-      token,
-      serviceSlug: 'SERVICE_SLUG_HERE',
-    }),
-  });
-
-  const body = await res.json();
-  if (!body.valid) {
-    return NextResponse.json({ error: body.reason }, { status: 403 });
+  try {
+    await validateToken(token, 'SERVICE_SLUG_HERE');
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 403 });
   }
-
   return NextResponse.next();
 }`,
     clientCreds: `// Server-to-Server M2M Authentication (Client Credentials)
@@ -292,7 +303,8 @@ export async function invokeServiceApi(endpoint) {
 
   return response.data;
 }`,
-    curl: `# Fast Token Validation via CLI
+    curl: `# Token validation via CLI (unsigned: only passes tokens whose allowlist is empty,
+# or lists this machine's IP / a domain whose DNS points at it)
 curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -917,7 +929,7 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
                   : "border-transparent text-slate-400 hover:text-slate-200"
               }`}
             >
-              Node.js / TypeScript SDK
+              Node.js (Signed)
             </button>
             <button
               onClick={() => setActiveSnippetTab("next")}

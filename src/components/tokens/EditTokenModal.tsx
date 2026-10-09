@@ -138,7 +138,7 @@ export function EditTokenModal({
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none font-mono"
           />
           <p className="mt-1 text-[11px] text-slate-400">
-            IP addresses, CIDR ranges (<code className="text-indigo-300 font-mono">203.0.113.0/24</code>), domains, or wildcard domains (<code className="text-indigo-300 font-mono">*.myapp.com</code>). The caller&apos;s hostname only counts after a DNS check confirms it points to the IP the request came from. Leave empty to allow any caller.
+            IP addresses, CIDR ranges (<code className="text-indigo-300 font-mono">203.0.113.0/24</code>), domains, or wildcard domains (<code className="text-indigo-300 font-mono">*.myapp.com</code>). Domains count once proven: the request is signed with the domain&apos;s published key (works on any host), or the domain&apos;s DNS points to the IP the request came from. Leave empty to allow any caller.
           </p>
         </div>
 

@@ -4,6 +4,7 @@ import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { resolveClientIp } from "@/lib/auth";
 import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom } from "@/lib/caller-allowlist";
+import { verifyRequestSignature, SIGNATURE_HEADERS } from "@/lib/request-signature";
 import { deriveServiceStatus } from "@/lib/service-status";
 
 export async function POST(request: Request) {
@@ -12,13 +13,22 @@ export async function POST(request: Request) {
   const userAgent = request.headers.get("user-agent") || "unknown";
   const headerOrigin = request.headers.get("origin");
   const headerReferer = request.headers.get("referer");
-  // Allowlists are checked against the connecting IP from our edge (the one value a caller
-  // can't fake) and any hostname the caller claims, once DNS shows it resolves to that IP
+  // Allowlists are verified from headers only: the connecting IP from our edge (which a
+  // caller can't fake), and hostnames the caller proves by domain signature or DNS
   const trustedIp = resolveTrustedClientIp(request);
   const claimedHosts = claimedHostsFrom(request);
+  const signedDomainHeader = request.headers.get(SIGNATURE_HEADERS.domain);
 
   try {
-    const body = await request.json().catch(() => ({}));
+    // Keep the exact body: a domain signature covers its SHA-256
+    const rawBody = await request.text().catch(() => "");
+    let body: Record<string, any> = {};
+    try {
+      const parsed = JSON.parse(rawBody);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
+    } catch {
+      // handled below as missing fields
+    }
     const { token, serviceSlug } = body;
 
     // Recorded for usage analytics only. These headers are caller-controlled, so they
@@ -87,9 +97,23 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check the token's allowlist (IPs, CIDR ranges, DNS-verified domains and wildcards)
+    // Check the token's allowlist (IPs, CIDR ranges, verified domains and wildcards)
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
-      const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins, claimedHosts);
+      const signature = await verifyRequestSignature(request, rawBody);
+      if (signature.status === "invalid") {
+        dataStore
+          .recordTokenUsage(tokenRecord.id, tokenRecord.serviceId, 403, ip, userAgent, callerOrigin, headerReferer)
+          .catch((err) => console.warn("[Log Error]", err));
+        return NextResponse.json(
+          { valid: false, error: "Forbidden", message: `Invalid domain signature: ${signature.reason}` },
+          { status: 403 }
+        );
+      }
+
+      const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins, {
+        claimedHosts,
+        signedDomain: signature.status === "valid" ? signature.domain : null,
+      });
       if (!allowed) {
         dataStore
           .recordTokenUsage(
@@ -107,11 +131,14 @@ export async function POST(request: Request) {
           {
             valid: false,
             error: "Forbidden",
-            message: !trustedIp
-              ? "Caller IP could not be verified, so this API token's allowlist can't be satisfied"
+            message: signedDomainHeader
+              ? `Signed domain '${signedDomainHeader.trim().toLowerCase()}' is not on this API token's allowlist`
               : claimedHosts.length > 0
-                ? `Caller '${claimedHosts[0]}' (IP '${trustedIp}') is not allowed for this API token. A hostname only counts if its DNS records point to the calling IP.`
-                : `Caller IP '${trustedIp}' is not allowed for this API token`,
+                ? `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
+                  "A hostname only counts if the request is signed for that domain (X-Daywalker-* headers) or its DNS points to the calling IP."
+                : trustedIp
+                  ? `Caller IP '${trustedIp}' is not allowed for this API token`
+                  : "Caller IP could not be verified, so this API token's allowlist can't be satisfied",
             allowedOrigins: tokenRecord.allowedOrigins,
           },
           { status: 403 }
