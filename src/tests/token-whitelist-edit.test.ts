@@ -6,6 +6,8 @@ import { createTestSession } from "./helpers";
 import { PATCH as updateTokenRoute, GET as getTokenRoute } from "@/app/api/v1/tokens/[id]/route";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 import { setDnsOverridesForTests } from "@/lib/caller-allowlist";
+import { setSigningKeysForTests } from "@/lib/request-signature";
+import { makeSigningKey, signedRequest } from "./signing";
 
 /** Validate as if connecting from `ip` (our proxy reports it as the last X-Forwarded-For hop). */
 function validateFrom(
@@ -327,6 +329,85 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       });
       assert.strictEqual(outside.status, 403);
     } finally {
+      setDnsOverridesForTests(null);
+    }
+  });
+
+  it("accepts a domain-signed request from a caller hosted anywhere (sonalyze on App Platform)", async () => {
+    const sonalyze = makeSigningKey("key-1");
+    const attacker = makeSigningKey("key-1");
+    setSigningKeysForTests({
+      "sonalyze.daywalker.dev": { keys: [sonalyze.jwk] },
+      "evil.example": { keys: [attacker.jwk] },
+    });
+    // DNS points at the CDN, not at App Platform's egress IP, so DNS alone can't verify it
+    setDnsOverridesForTests({ "sonalyze.daywalker.dev": ["172.66.0.96", "162.159.140.98"] });
+
+    const make = async (allowedOrigins: string[]) => {
+      const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+      await dataStore.createToken({
+        name: "Signed Caller Token",
+        keyPrefix,
+        tokenHash,
+        userId: userSession.user.id,
+        serviceId: testService.id,
+        allowedOrigins,
+      });
+      return rawToken;
+    };
+    const body = (rawToken: string) => JSON.stringify({ token: rawToken, serviceSlug: testService.slug });
+    const fromAppPlatform = { "X-Forwarded-For": "161.35.49.99" };
+
+    try {
+      const exact = await make(["sonalyze.daywalker.dev"]);
+      const wildcard = await make(["*.daywalker.dev"]);
+
+      // Unsigned: rejected (the DNS check can't match the egress IP)
+      const unsigned = await validateFrom("161.35.49.99", exact, testService.slug, {
+        headers: { Origin: "https://sonalyze.daywalker.dev" },
+      });
+      assert.strictEqual(unsigned.status, 403);
+
+      // Signed with sonalyze's published key: accepted for the exact and wildcard entries
+      for (const rawToken of [exact, wildcard]) {
+        const res = await validateRoute(
+          signedRequest(sonalyze.privateKey, { domain: "sonalyze.daywalker.dev", kid: "key-1", body: body(rawToken), headers: fromAppPlatform })
+        );
+        assert.strictEqual(res.status, 200);
+        assert.strictEqual((await res.json()).valid, true);
+      }
+
+      // Validly signed, but for a domain that isn't allowlisted
+      const otherDomain = await validateRoute(
+        signedRequest(attacker.privateKey, { domain: "evil.example", body: body(exact), headers: fromAppPlatform })
+      );
+      assert.strictEqual(otherDomain.status, 403);
+      assert.match((await otherDomain.json()).message, /'evil\.example' is not on this API token's allowlist/);
+
+      // Claiming sonalyze but signing with a different key, or swapping the signed body
+      const forged = await validateRoute(
+        signedRequest(attacker.privateKey, { domain: "sonalyze.daywalker.dev", kid: "key-1", body: body(exact), headers: fromAppPlatform })
+      );
+      assert.strictEqual(forged.status, 403);
+      assert.match((await forged.json()).message, /Invalid domain signature/);
+      const swapped = await validateRoute(
+        signedRequest(sonalyze.privateKey, {
+          domain: "sonalyze.daywalker.dev",
+          body: body(wildcard),
+          tamper: { body: body(exact) },
+          headers: fromAppPlatform,
+        })
+      );
+      assert.strictEqual(swapped.status, 403);
+
+      // Tokens without an allowlist still accept everyone, signed or not
+      const open = await make([]);
+      const openRes = await validateRoute(
+        signedRequest(attacker.privateKey, { domain: "sonalyze.daywalker.dev", body: body(open), headers: fromAppPlatform })
+      );
+      assert.strictEqual(openRes.status, 200);
+    } finally {
+      setSigningKeysForTests(null);
       setDnsOverridesForTests(null);
     }
   });

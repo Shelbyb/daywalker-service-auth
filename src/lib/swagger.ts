@@ -20,8 +20,42 @@ export function getOpenApiServers() {
   ];
 }
 
+const SIGNATURE_HEADER_PARAMS = [
+  {
+    name: "X-Daywalker-Domain",
+    in: "header",
+    required: false,
+    schema: { type: "string", example: "sonalyze.daywalker.dev" },
+    description:
+      "Domain this request is signed for. Its public key is fetched from https://<domain>/.well-known/daywalker-keys.json (a JWKS of Ed25519 keys).",
+  },
+  { name: "X-Daywalker-Key-Id", in: "header", required: false, schema: { type: "string" }, description: "Optional kid of the signing key." },
+  {
+    name: "X-Daywalker-Timestamp",
+    in: "header",
+    required: false,
+    schema: { type: "string", example: "1791561807" },
+    description: "Unix seconds; must be within 300 seconds of the server clock.",
+  },
+  {
+    name: "X-Daywalker-Nonce",
+    in: "header",
+    required: false,
+    schema: { type: "string" },
+    description: "Random single-use value, 16–128 base64url characters.",
+  },
+  {
+    name: "X-Daywalker-Signature",
+    in: "header",
+    required: false,
+    schema: { type: "string" },
+    description:
+      "base64url Ed25519 signature over the lines `daywalker-v1`, the HTTP method, the URL path, the domain, the timestamp, the nonce, and the hex SHA-256 of the exact request body, joined with \\n.",
+  },
+];
+
 const ALLOWLIST_DESCRIPTION =
-  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), a domain (api.myapp.com), or a wildcard domain (*.myapp.com, subdomains only). IP and CIDR entries are matched against the caller's real connecting IP as reported by the edge. Domain and wildcard entries are matched against the hostname the caller sends (Origin, Referer, or X-Caller-Origin) only after DNS confirms that hostname resolves to the connecting IP; a domain entry also matches when it resolves to the connecting IP itself. Empty allows any caller.";
+  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), a domain (api.myapp.com), or a wildcard domain (*.myapp.com, subdomains only). IP and CIDR entries are matched against the caller's real connecting IP as reported by the edge. Domain and wildcard entries need a proven hostname: either the request is signed for that domain (X-Daywalker-* headers, key published at https://<domain>/.well-known/daywalker-keys.json), which works wherever the caller is hosted, or the hostname in Origin / Referer / X-Caller-Origin has DNS records that include the connecting IP. Empty allows any caller.";
 
 export const userOpenApiSpec = {
   openapi: "3.0.3",
@@ -199,7 +233,8 @@ export const userOpenApiSpec = {
         tags: ["Token Validation"],
         summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
         description:
-          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller must match it. The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. For domain and wildcard entries, send your hostname in Origin (browsers do this automatically), Referer, or X-Caller-Origin; it only counts if its DNS A/AAAA records include the connecting IP, so it can't be spoofed. Body fields are never used.",
+          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with the X-Daywalker-* headers (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 403.",
+        parameters: SIGNATURE_HEADER_PARAMS,
         requestBody: {
           required: true,
           content: {
@@ -1126,7 +1161,8 @@ export const adminOpenApiSpec = {
         tags: ["Tokens"],
         summary: "Validate incoming API token against service",
         description:
-          "If the token has an allowlist, the caller must match it. The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. For domain and wildcard entries, send your hostname in Origin (browsers do this automatically), Referer, or X-Caller-Origin; it only counts if its DNS A/AAAA records include the connecting IP, so it can't be spoofed. Body fields are never used.",
+          "If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with the X-Daywalker-* headers (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 403.",
+        parameters: SIGNATURE_HEADER_PARAMS,
         requestBody: {
           required: true,
           content: {
