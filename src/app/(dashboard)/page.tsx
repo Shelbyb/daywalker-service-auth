@@ -232,9 +232,9 @@ export default function DashboardHomePage() {
 import axios from 'axios';
 
 export async function checkRateLimit(userToken) {
-  const { data } = await axios.post('https://api.platform.local/api/v1/tokens/validate', {
+  const { data } = await axios.post('https://auth.daywalker.dev/api/v1/tokens/validate', {
     token: userToken,
-    serviceSlug: 'fast-geo-ip',
+    serviceSlug: 'SERVICE_SLUG_HERE',
   });
 
   if (!data.valid) {
@@ -254,12 +254,12 @@ export async function middleware(request: Request) {
     return NextResponse.json({ error: 'Missing x-api-token' }, { status: 401 });
   }
 
-  const res = await fetch('http://localhost:3000/api/v1/tokens/validate', {
+  const res = await fetch('https://auth.daywalker.dev/api/v1/tokens/validate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       token,
-      serviceSlug: 'fast-geo-ip',
+      serviceSlug: 'SERVICE_SLUG_HERE',
       origin: request.headers.get('origin') || undefined,
     }),
   });
@@ -278,7 +278,7 @@ const CLIENT_ID = process.env.SERVICE_CLIENT_ID;
 const CLIENT_SECRET = process.env.SERVICE_CLIENT_SECRET;
 
 export async function invokeServiceApi(endpoint) {
-  const response = await axios.get(\`https://api.platform.local\${endpoint}\`, {
+  const response = await axios.get(\`https://auth.daywalker.dev\${endpoint}\`, {
     headers: {
       'X-Client-Id': CLIENT_ID,
       'X-Client-Secret': CLIENT_SECRET,
@@ -289,11 +289,11 @@ export async function invokeServiceApi(endpoint) {
   return response.data;
 }`,
     curl: `# Fast Token Validation via CLI
-curl -X POST http://localhost:3000/api/v1/tokens/validate \\
+curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
   -d '{
     "token": "srv_live_demo111111111111111111111111111111111111111111111111111111111111",
-    "serviceSlug": "fast-geo-ip"
+    "serviceSlug": "SERVICE_SLUG_HERE"
   }'`,
   };
 
