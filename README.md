@@ -259,57 +259,41 @@ import { daywalker } from "@shelbyb/daywalker-sdk";
 const result = await daywalker().validateToken(); // signed, uses DAYWALKER_API_KEY + DAYWALKER_SERVICE_SLUG
 ```
 
-`init` generates the key, adds the `/.well-known/daywalker-keys.json` route, and writes `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY` (and sets them on a DigitalOcean app with `--do-app`). Each service sets its own `DAYWALKER_SERVICE_SLUG`. Then click **Connect** on the token in the dashboard: it verifies the domain is publishing its key and adds it to the token's allowed callers. See the [SDK README](https://github.com/Shelbyb/daywalker-sdk#readme) for Express, key rotation, and options.
+`init` generates an Ed25519 key, registers the public key with Daywalker (`POST /api/v1/keys/register`), and writes `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY` (and sets them on a DigitalOcean app with `--do-app`). Each service sets its own `DAYWALKER_SERVICE_SLUG`. Daywalker never fetches anything from your domain. Then click **Connect** on the token in the dashboard to add the domain to the token's allowed callers. See the [SDK README](https://github.com/Shelbyb/daywalker-sdk#readme) for Express, key rotation, and options.
 
 **By hand**, for other languages or custom setups:
 
-**1. Generate a key pair** for the calling service's domain:
+**1. Generate a key pair**: `npm run signing-key:generate -- api.myapp.com` prints a private key (store it as a **secret** env var, e.g. `DAYWALKER_SIGNING_KEY`) and the public JWK.
+
+**2. Register the public key**:
 
 ```bash
-npm run signing-key:generate -- api.myapp.com
+curl -X POST https://auth.daywalker.dev/api/v1/keys/register \\
+  -H "Authorization: Bearer $DAYWALKER_API_KEY" -H "Content-Type: application/json" \\
+  -d '{"keyId":"key_ed25519_2026_10","domain":"api.myapp.com","publicKey":{"kty":"OKP","crv":"Ed25519","x":"…"}}'
 ```
 
-This prints a private key (store it as a **secret** env var on the caller, e.g. `DAYWALKER_SIGNING_KEY`) and a public key document.
+Registering a new key for a service moves its previous key to `ROTATING`. A JWK containing a private component (`d`) is rejected. If the API key has a domain allowlist, `domain` must match it.
 
-**2. Publish the public key** at `https://api.myapp.com/.well-known/daywalker-keys.json`:
-
-```json
-{ "keys": [{ "kty": "OKP", "crv": "Ed25519", "x": "…", "kid": "key-2026-10-09", "use": "sig", "alg": "EdDSA" }] }
-```
-
-It must be served by the domain itself over HTTPS, with no redirects. Documents containing a private key component (`d`) are rejected.
-
-**3. Sign each validate request** with these headers:
+**3. Sign each request** per [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) with Ed25519, covering `"@method" "@path" "@authority" "content-digest"`, and send:
 
 | Header | Value |
 |---|---|
-| `X-Daywalker-Domain` | the signing domain, e.g. `api.myapp.com` |
-| `X-Daywalker-Key-Id` | optional `kid` from the key document |
-| `X-Daywalker-Timestamp` | Unix seconds, within 300s of the server clock |
-| `X-Daywalker-Nonce` | random and single-use, 16–128 base64url characters |
-| `X-Daywalker-Signature` | base64url Ed25519 signature of the payload below |
+| `Authorization` | `Bearer <DAYWALKER_API_KEY>` |
+| `Content-Digest` | `sha-256=:<base64 SHA-256 of the exact body>:` ([RFC 9530](https://www.rfc-editor.org/rfc/rfc9530)) |
+| `Signature-Input` | `sig1=("@method" "@path" "@authority" "content-digest");created=<unix seconds>;keyid="<keyId>";alg="ed25519"` |
+| `Signature` | `sig1=:<base64 signature>:` |
 
-The signed payload is these lines joined with `\n`:
-
-```
-daywalker-v1
-POST
-/api/v1/tokens/validate
-api.myapp.com
-<timestamp>
-<nonce>
-<hex SHA-256 of the exact request body>
-```
-
-Send exactly the body string you hashed. The dashboard's **"Node.js (Signed)"** snippet is a complete, dependency-free helper.
+`@path` is the pathname only (no query string).
 
 **What the server enforces:**
-- Each nonce is single-use (tracked in Valkey for about 11 minutes), and timestamps must be fresh, so captured requests can't be replayed.
-- The body hash stops anyone swapping the token in a captured request.
-- Key fetches are HTTPS-only, to public IP addresses only (checked at connect time, which blocks SSRF and DNS rebinding), with no redirects, a 2s timeout, and a 64 KB cap.
-- Keys are cached for 10 minutes and refetched if a signature doesn't match, so key rotation is picked up automatically. To rotate, publish the new key alongside the old one, switch the caller over, then remove the old key.
+- `created` must be within 300s of the server clock, and each signature is single-use (tracked in Valkey for 5 minutes), so captured requests can't be replayed (`REPLAY_DETECTED`).
+- The body digest stops anyone swapping the token in a captured request (`DIGEST_MISMATCH`).
+- Public keys come from Valkey or the database only. There are no outbound requests to callers.
 
-A request whose signature headers are present but invalid is rejected with `403 Invalid domain signature: <reason>`, even if another proof would have passed.
+A request whose signature headers are present but invalid is rejected (`401 INVALID_SIGNATURE`, `400 DIGEST_MISMATCH`, `401 REPLAY_DETECTED`), even if another proof would have passed.
+
+**Offline leases:** `POST /api/v1/leases/issue` (signed) returns an EdDSA JWT; verify it locally with the keys at `https://auth.daywalker.dev/.well-known/jwks.json`.
 
 **Browsers** can't sign, because the private key would be exposed. A browser-held token can only be restricted by IP, or left with an empty allowlist. To protect a token used from a web app, have your backend (or a proxy you control) add the token and call validate server-side.
 
@@ -320,10 +304,10 @@ A request whose signature headers are present but invalid is rejected with `403 
 | `Caller IP '…' is not allowed … didn't identify its domain` | The allowlist has domain entries, but the request sent no signature and no hostname. Sign requests, or add the caller's IP. |
 | `Caller '<host>' (IP '…') is not allowed …` | A hostname was sent but not proven: its DNS doesn't point at the connecting IP (typical behind a CDN or App Platform). Sign requests for that domain. |
 | `Signed domain '<domain>' is not on this API token's allowlist` | The signature is valid, but the domain doesn't match any entry. Add it, or a matching wildcard. |
-| `Invalid domain signature: No Ed25519 keys found at …` | The key document is missing, empty, unreachable, or served from a private address. Check the `.well-known` URL in a browser. |
-| `Invalid domain signature: Signature does not match any key …` | The body sent differs from the body signed, the path or domain in the payload is wrong, or the private and published keys don't match. |
-| `Invalid domain signature: … within 300 seconds …` | The caller's clock is off; sync it (NTP). |
-| `Invalid domain signature: … replayed nonce` | A nonce was reused. Generate a new one for every request. |
+| `INVALID_SIGNATURE` (unknown key) | The `keyid` is not registered for this service, or was revoked. Run `npx daywalker init` or register the key. |
+| `INVALID_SIGNATURE` | The body sent differs from the body signed, the path or domain in the payload is wrong, or the private and published keys don't match. |
+| `created` outside ±300s | The caller's clock is off; sync it (NTP). |
+| `REPLAY_DETECTED` | A signature was reused. Sign every request fresh. |
 
 If a Next.js caller in a container signs for the wrong domain, it's often deriving its origin from `request.nextUrl.origin`. That's the internal bind address (`http://0.0.0.0:3000`), not the public hostname, so set the signing domain explicitly.
 
