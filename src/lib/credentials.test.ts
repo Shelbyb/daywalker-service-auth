@@ -201,12 +201,12 @@ describe("Client Credentials, Scope Authorization & URL Whitelisting", () => {
     const tokJson = await createTokRes.json();
     const rawSecret = tokJson.rawSecret;
 
-    // 4. Validate from allowed origin -> 200 OK (valid: true)
+    // 4. Validate from an allowed connecting IP ("localhost" resolves to 127.0.0.1) -> 200 OK
     const validReq = new Request("http://localhost:3000/api/v1/tokens/validate", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://app.client.com",
+        "x-forwarded-for": "127.0.0.1",
       },
       body: JSON.stringify({
         token: rawSecret,
@@ -219,12 +219,13 @@ describe("Client Credentials, Scope Authorization & URL Whitelisting", () => {
     const validJson = await validRes.json();
     assert.strictEqual(validJson.valid, true);
 
-    // 5. Validate from disallowed origin -> 403 Forbidden
+    // 5. Validate from a disallowed IP, even while claiming an allowed Origin -> 403 Forbidden
     const invalidOriginReq = new Request("http://localhost:3000/api/v1/tokens/validate", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        origin: "https://evil-unauthorized-site.com",
+        "x-forwarded-for": "203.0.113.99",
+        origin: "https://app.client.com",
       },
       body: JSON.stringify({
         token: rawSecret,

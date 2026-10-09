@@ -20,6 +20,9 @@ export function getOpenApiServers() {
   ];
 }
 
+const ALLOWLIST_DESCRIPTION =
+  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), or a domain (api.myapp.com). Entries are checked against the caller's real connecting IP as reported by the edge. A domain matches when its DNS A/AAAA records include that IP. Wildcard domains aren't supported. Empty allows any caller.";
+
 export const userOpenApiSpec = {
   openapi: "3.0.3",
   info: {
@@ -109,7 +112,12 @@ export const userOpenApiSpec = {
           keyPrefix: { type: "string", example: "srv_live_demo1111..." },
           serviceId: { type: "string", example: "srv_abc123" },
           userId: { type: "string", example: "usr_abc123" },
-          allowedOrigins: { type: "array", items: { type: "string" }, example: ["https://myapp.com", "http://localhost:3000"] },
+          allowedOrigins: {
+            type: "array",
+            items: { type: "string" },
+            description: ALLOWLIST_DESCRIPTION,
+            example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
+          },
           status: { type: "string", enum: ["ACTIVE", "REVOKED", "EXPIRED"], example: "ACTIVE" },
           expiresAt: { type: "string", format: "date-time", nullable: true },
           lastUsedAt: { type: "string", format: "date-time", nullable: true },
@@ -129,11 +137,6 @@ export const userOpenApiSpec = {
             type: "string",
             description: "Unique slug identifier of the target service (e.g. fast-geo-ip)",
             example: "fast-geo-ip",
-          },
-          origin: {
-            type: "string",
-            description: "Optional caller origin or domain to verify against token allowedOrigins whitelist (e.g. https://work.daywalker.dev)",
-            example: "https://work.daywalker.dev",
           },
         },
       },
@@ -196,7 +199,7 @@ export const userOpenApiSpec = {
         tags: ["Token Validation"],
         summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
         description:
-          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. Caller origin is inspected directly from request headers (Origin / Referer).",
+          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller's real connecting IP (as reported by the edge) must match an allowed IP or CIDR range, or be one of the IPs an allowed domain resolves to. Request headers such as Origin, Referer, or X-Forwarded-Host are never used for this check, because callers can set them freely.",
         requestBody: {
           required: true,
           content: {
@@ -274,8 +277,8 @@ export const userOpenApiSpec = {
                   allowedOrigins: {
                     type: "array",
                     items: { type: "string" },
-                    description: "Optional list of allowed caller origins/domains for URL whitelisting (e.g. ['https://app.example.com'])",
-                    example: ["https://myapp.com", "http://localhost:3000"],
+                    description: ALLOWLIST_DESCRIPTION,
+                    example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
                   },
                   expiresAt: { type: "string", format: "date-time", nullable: true },
                 },
@@ -335,7 +338,8 @@ export const userOpenApiSpec = {
                   allowedOrigins: {
                     type: "array",
                     items: { type: "string" },
-                    example: ["https://myapp.com", "192.168.1.1", "*.mysite.com"],
+                    description: ALLOWLIST_DESCRIPTION,
+                    example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
                   },
                 },
               },
@@ -543,7 +547,12 @@ export const adminOpenApiSpec = {
           keyPrefix: { type: "string", example: "srv_live_demo1111..." },
           serviceId: { type: "string", example: "srv_abc123" },
           userId: { type: "string", example: "usr_abc123" },
-          allowedOrigins: { type: "array", items: { type: "string" }, example: ["https://myapp.com", "http://localhost:3000"] },
+          allowedOrigins: {
+            type: "array",
+            items: { type: "string" },
+            description: ALLOWLIST_DESCRIPTION,
+            example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
+          },
           status: { type: "string", enum: ["ACTIVE", "REVOKED", "EXPIRED"], example: "ACTIVE" },
           expiresAt: { type: "string", format: "date-time", nullable: true },
           lastUsedAt: { type: "string", format: "date-time", nullable: true },
@@ -580,11 +589,6 @@ export const adminOpenApiSpec = {
             type: "string",
             description: "Unique slug identifier of the target service (e.g. fast-geo-ip)",
             example: "fast-geo-ip",
-          },
-          origin: {
-            type: "string",
-            description: "Optional caller origin or domain to verify against token allowedOrigins whitelist (e.g. https://work.daywalker.dev)",
-            example: "https://work.daywalker.dev",
           },
         },
       },
@@ -1101,7 +1105,7 @@ export const adminOpenApiSpec = {
                 type: "object",
                 properties: {
                   name: { type: "string" },
-                  allowedOrigins: { type: "array", items: { type: "string" } },
+                  allowedOrigins: { type: "array", items: { type: "string" }, description: ALLOWLIST_DESCRIPTION },
                 },
               },
             },
@@ -1121,6 +1125,8 @@ export const adminOpenApiSpec = {
       post: {
         tags: ["Tokens"],
         summary: "Validate incoming API token against service",
+        description:
+          "If the token has an allowlist, the caller's real connecting IP (as reported by the edge) must match an allowed IP or CIDR range, or be one of the IPs an allowed domain resolves to. Request headers such as Origin, Referer, or X-Forwarded-Host are never used for this check, because callers can set them freely.",
         requestBody: {
           required: true,
           content: {

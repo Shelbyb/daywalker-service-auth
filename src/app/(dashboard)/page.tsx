@@ -256,11 +256,12 @@ export async function middleware(request: Request) {
 
   const res = await fetch('https://auth.daywalker.dev/api/v1/tokens/validate', {
     method: 'POST',
+    // If the token has an allowlist, this server's outbound IP (or a domain that
+    // resolves to it) must be on it. Origin-style headers are not trusted.
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       token,
       serviceSlug: 'SERVICE_SLUG_HERE',
-      origin: request.headers.get('origin') || undefined,
     }),
   });
 
