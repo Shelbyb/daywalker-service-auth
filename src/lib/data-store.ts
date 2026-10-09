@@ -133,8 +133,6 @@ export interface ClientCredentialData {
   scopes: string[];
   allowedOrigins: string[];
   status: TokenStatus;
-  rateLimitPerMinute: number;
-  rateLimitPerHour: number;
   expiresAt: Date | null;
   lastUsedAt: Date | null;
   deletedAt?: Date | null;
@@ -469,8 +467,6 @@ async function initMemoryDefaults() {
     scopes: ["*"],
     allowedOrigins: [],
     status: TokenStatus.ACTIVE,
-    rateLimitPerMinute: 600,
-    rateLimitPerHour: 20000,
     expiresAt: null,
     lastUsedAt: new Date(),
     createdAt: new Date(),
@@ -488,8 +484,6 @@ async function initMemoryDefaults() {
     scopes: ["services:read", "tokens:validate", "analytics:read"],
     allowedOrigins: ["https://partner.org", "https://*.partner.org"],
     status: TokenStatus.ACTIVE,
-    rateLimitPerMinute: 300,
-    rateLimitPerHour: 6000,
     expiresAt: null,
     lastUsedAt: new Date(),
     createdAt: new Date(),
@@ -2192,8 +2186,6 @@ export const dataStore = {
     description?: string | null;
     scopes?: string[];
     allowedOrigins?: string[];
-    rateLimitPerMinute?: number;
-    rateLimitPerHour?: number;
     expiresAt?: Date | null;
   }): Promise<{ credential: ClientCredentialData; clientSecret: string }> {
     const rawSecretEntropy = crypto.randomBytes(24).toString("hex");
@@ -2214,8 +2206,6 @@ export const dataStore = {
           description: data.description || null,
           scopes,
           allowedOrigins,
-          rateLimitPerMinute: data.rateLimitPerMinute ?? 120,
-          rateLimitPerHour: data.rateLimitPerHour ?? 5000,
           expiresAt: data.expiresAt || null,
           status: TokenStatus.ACTIVE,
         },
@@ -2242,8 +2232,6 @@ export const dataStore = {
       scopes,
       allowedOrigins,
       status: TokenStatus.ACTIVE,
-      rateLimitPerMinute: data.rateLimitPerMinute ?? 120,
-      rateLimitPerHour: data.rateLimitPerHour ?? 5000,
       expiresAt: data.expiresAt || null,
       lastUsedAt: null,
       deletedAt: null,
@@ -2263,8 +2251,6 @@ export const dataStore = {
       scopes?: string[];
       allowedOrigins?: string[];
       status?: TokenStatus;
-      rateLimitPerMinute?: number;
-      rateLimitPerHour?: number;
       expiresAt?: Date | null;
     }
   ): Promise<ClientCredentialData | null> {
@@ -2277,8 +2263,6 @@ export const dataStore = {
           ...(data.scopes !== undefined ? { scopes: data.scopes } : {}),
           ...(data.allowedOrigins !== undefined ? { allowedOrigins: data.allowedOrigins } : {}),
           ...(data.status !== undefined ? { status: data.status } : {}),
-          ...(data.rateLimitPerMinute !== undefined ? { rateLimitPerMinute: data.rateLimitPerMinute } : {}),
-          ...(data.rateLimitPerHour !== undefined ? { rateLimitPerHour: data.rateLimitPerHour } : {}),
           ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
         },
         include: {
@@ -2302,8 +2286,6 @@ export const dataStore = {
       scopes: data.scopes ?? cred.scopes,
       allowedOrigins: data.allowedOrigins ?? cred.allowedOrigins,
       status: data.status ?? cred.status,
-      rateLimitPerMinute: data.rateLimitPerMinute ?? cred.rateLimitPerMinute,
-      rateLimitPerHour: data.rateLimitPerHour ?? cred.rateLimitPerHour,
       expiresAt: data.expiresAt !== undefined ? data.expiresAt : cred.expiresAt,
       updatedAt: new Date(),
     };

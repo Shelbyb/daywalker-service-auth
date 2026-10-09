@@ -623,7 +623,7 @@ export default function AdminTiersPage() {
                         </span>
                         <span className="font-semibold text-slate-200 mt-0.5 flex items-center space-x-1">
                           <FontAwesomeIcon icon={faGauge} className="h-3.5 w-3.5 text-indigo-400" />
-                          <span>{tier.rateLimitPerMinute} req/min</span>
+                          <span>{tier.rateLimitPerMinute} req/min · {tier.rateLimitPerHour} req/hr</span>
                         </span>
                       </div>
                       <div>

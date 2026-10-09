@@ -184,10 +184,20 @@ export const userOpenApiSpec = {
           userId: { type: "string", example: "usr_abc123" },
           rateLimit: {
             type: "object",
+            description: "Per-minute window",
             properties: {
               limit: { type: "integer", example: 120 },
               remaining: { type: "integer", example: 119 },
-              reset: { type: "integer", example: 1775000000 },
+              reset: { type: "integer", example: 1775000000, description: "Unix seconds when remaining next increases" },
+            },
+          },
+          rateLimitHourly: {
+            type: "object",
+            description: "Per-hour window",
+            properties: {
+              limit: { type: "integer", example: 1000 },
+              remaining: { type: "integer", example: 999 },
+              reset: { type: "integer", example: 1775003540, description: "Unix seconds when remaining next increases" },
             },
           },
         },
@@ -262,7 +272,8 @@ export const userOpenApiSpec = {
             content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
           },
           "429": {
-            description: "Rate limit quota exceeded",
+            description:
+              "Per-minute or per-hour limit exceeded. Retry-After gives the seconds until the blocking window has room; refused requests don't count toward either window.",
             content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
           },
         },
@@ -604,8 +615,6 @@ export const adminOpenApiSpec = {
           scopes: { type: "array", items: { type: "string" }, example: ["services:read", "tokens:write"] },
           allowedOrigins: { type: "array", items: { type: "string" }, example: ["https://ci.mycompany.com"] },
           status: { type: "string", enum: ["ACTIVE", "REVOKED", "EXPIRED"], example: "ACTIVE" },
-          rateLimitPerMinute: { type: "integer", example: 120 },
-          rateLimitPerHour: { type: "integer", example: 5000 },
           expiresAt: { type: "string", format: "date-time", nullable: true },
           lastUsedAt: { type: "string", format: "date-time", nullable: true },
           createdAt: { type: "string", format: "date-time" },
@@ -637,10 +646,20 @@ export const adminOpenApiSpec = {
           userId: { type: "string", example: "usr_abc123" },
           rateLimit: {
             type: "object",
+            description: "Per-minute window",
             properties: {
               limit: { type: "integer", example: 120 },
               remaining: { type: "integer", example: 119 },
-              reset: { type: "integer", example: 1775000000 },
+              reset: { type: "integer", example: 1775000000, description: "Unix seconds when remaining next increases" },
+            },
+          },
+          rateLimitHourly: {
+            type: "object",
+            description: "Per-hour window",
+            properties: {
+              limit: { type: "integer", example: 1000 },
+              remaining: { type: "integer", example: 999 },
+              reset: { type: "integer", example: 1775003540, description: "Unix seconds when remaining next increases" },
             },
           },
         },
@@ -1173,7 +1192,7 @@ export const adminOpenApiSpec = {
           "200": { description: "Token valid (TESTING services add `stage: \"testing\"` and an `X-Service-Stage` header)" },
           "401": { description: "Unauthorized" },
           "403": { description: "Forbidden (includes DRAFT services, and TESTING services for non-admin tokens)" },
-          "429": { description: "Rate limit exceeded" },
+          "429": { description: "Per-minute or per-hour limit exceeded (see Retry-After)" },
         },
       },
     },

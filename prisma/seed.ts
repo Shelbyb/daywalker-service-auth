@@ -356,8 +356,6 @@ async function main() {
       scopes: ["*"],
       allowedOrigins: [],
       status: TokenStatus.ACTIVE,
-      rateLimitPerMinute: 600,
-      rateLimitPerHour: 20000,
     },
   });
 
@@ -380,8 +378,6 @@ async function main() {
       scopes: ["services:read", "tokens:validate", "analytics:read"],
       allowedOrigins: ["https://partner.org", "https://*.partner.org"],
       status: TokenStatus.ACTIVE,
-      rateLimitPerMinute: 300,
-      rateLimitPerHour: 6000,
     },
   });
 
