@@ -155,6 +155,7 @@ model Service {
   entitlements       UserEntitlement[]
   apiTokens          ApiToken[]
   tokenUsageLogs     TokenUsageLog[]
+  signingKeys        ServiceSigningKey[]
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
@@ -267,4 +268,27 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt
 
   @@map("system_settings")
+}
+
+enum SigningKeyStatus {
+  ACTIVE
+  ROTATING
+  REVOKED
+}
+
+model ServiceSigningKey {
+  id           String           @id @default(uuid()) @db.Uuid
+  serviceId    String           @map("service_id")
+  keyId        String           @map("key_id")
+  publicKeyJwk Json             @map("public_key_jwk")
+  algorithm    String           @default("ed25519")
+  domain       String
+  status       SigningKeyStatus @default(ACTIVE)
+  createdAt    DateTime         @default(now()) @map("created_at")
+  revokedAt    DateTime?        @map("revoked_at")
+  service      Service          @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, keyId])
+  @@index([serviceId, keyId, status])
+  @@map("service_signing_keys")
 }

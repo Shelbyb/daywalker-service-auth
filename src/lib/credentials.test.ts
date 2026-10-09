@@ -237,7 +237,7 @@ describe("Client Credentials, Scope Authorization & URL Whitelisting", () => {
     assert.strictEqual(invalidOriginRes.status, 403);
     const invalidOriginJson = await invalidOriginRes.json();
     assert.strictEqual(invalidOriginJson.valid, false);
-    assert.strictEqual(invalidOriginJson.error, "Forbidden");
+    assert.strictEqual(invalidOriginJson.error, "DOMAIN_MISMATCH");
   });
 
   it("should aggregate client credentials analytics and caller origins", async () => {
