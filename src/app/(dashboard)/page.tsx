@@ -256,9 +256,12 @@ export async function middleware(request: Request) {
 
   const res = await fetch('https://auth.daywalker.dev/api/v1/tokens/validate', {
     method: 'POST',
-    // If the token has an allowlist, this server's outbound IP (or a domain that
-    // resolves to it) must be on it. Origin-style headers are not trusted.
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      // This server's own hostname (e.g. blah.daywalker.dev). It matches the token's
+      // allowlist only if its DNS records point to the IP this request comes from.
+      'X-Caller-Origin': 'YOUR_SERVER_HOSTNAME',
+    },
     body: JSON.stringify({
       token,
       serviceSlug: 'SERVICE_SLUG_HERE',

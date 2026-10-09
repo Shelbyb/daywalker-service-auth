@@ -10,21 +10,30 @@ import { getClientIpConfig } from "./env";
  * can't choose is the network address its connection comes from, which our edge
  * (DigitalOcean's `do-connecting-ip`, via CLIENT_IP_HEADER) reports and overwrites.
  *
- * So every allowlist entry is checked against that connecting IP:
- *  - IP address   (203.0.113.7, 2001:db8::1)        exact match
- *  - CIDR range   (203.0.113.0/24, 2001:db8::/32)   connecting IP inside the range
- *  - Domain       (api.example.com)                 domain's A/AAAA records include the connecting IP
+ * Hostnames are still useful, as long as DNS proves them. A caller may *claim* a hostname
+ * (Origin, Referer, or X-Caller-Origin, e.g. "blah.daywalker.dev"); we resolve it and only
+ * believe the claim if its A/AAAA records include the connecting IP. A verified hostname is
+ * then matched against the allowlist's domain and wildcard entries.
+ *
+ * Entries:
+ *  - IP address   (203.0.113.7, 2001:db8::1)        connecting IP is that address
+ *  - CIDR range   (203.0.113.0/24, 2001:db8::/32)   connecting IP is inside the range
+ *  - Domain       (api.example.com)                 verified caller hostname is that domain, or
+ *                                                   the domain resolves to the connecting IP
+ *  - Wildcard     (*.example.com)                   verified caller hostname is a subdomain
  *  - "*"                                            any caller
  *
- * Wildcard domains (*.example.com) can't be resolved to a set of IPs, so they're rejected
- * when saving and never match.
+ * IP and CIDR entries are only ever compared with the connecting IP, never with the other
+ * addresses a claimed hostname resolves to: anyone can publish DNS for their own domain that
+ * lists someone else's (allowlisted) IP alongside their own.
  */
 
 export type AllowlistEntry =
   | { kind: "any" }
   | { kind: "ip"; address: string; family: "ipv4" | "ipv6" }
   | { kind: "cidr"; network: string; prefix: number; family: "ipv4" | "ipv6" }
-  | { kind: "domain"; host: string };
+  | { kind: "domain"; host: string }
+  | { kind: "wildcard"; suffix: string };
 
 type ParseResult = AllowlistEntry | { kind: "invalid"; reason: string };
 
@@ -77,10 +86,12 @@ export function parseAllowlistEntry(raw: string): ParseResult {
   }
 
   if (host.startsWith("*.")) {
-    return {
-      kind: "invalid",
-      reason: `"${input}": wildcard domains can't be verified. List each domain, or use an IP range.`,
-    };
+    const suffix = host.slice(2);
+    // Require a registrable-looking suffix ("*.com" would match half the internet)
+    if (!DOMAIN_PATTERN.test(suffix) || !suffix.includes(".")) {
+      return { kind: "invalid", reason: `"${input}" is not a valid wildcard domain` };
+    }
+    return { kind: "wildcard", suffix };
   }
   if (!DOMAIN_PATTERN.test(host)) return { kind: "invalid", reason: `"${input}" is not an IP, CIDR range, or domain` };
   return { kind: "domain", host };
@@ -97,6 +108,8 @@ function formatEntry(entry: AllowlistEntry): string {
       return `${entry.network}/${entry.prefix}`;
     case "domain":
       return entry.host;
+    case "wildcard":
+      return `*.${entry.suffix}`;
   }
 }
 
@@ -128,7 +141,7 @@ export function normalizeAllowlist(
   if (problems.length > 0) {
     return {
       ok: false,
-      message: `Allowed callers must be IP addresses, CIDR ranges, or domains. ${problems.join("; ")}`,
+      message: `Allowed callers must be IP addresses, CIDR ranges, domains, or wildcard domains. ${problems.join("; ")}`,
     };
   }
   return { ok: true, entries };
@@ -152,6 +165,23 @@ export function resolveTrustedClientIp(request: Request): string | null {
     return candidate && net.isIP(candidate) ? normalizeIp(candidate) : null;
   }
   return null;
+}
+
+/**
+ * Hostnames the caller says it is, from Origin, Referer, or X-Caller-Origin (for servers,
+ * which don't send Origin). These are only hints: isCallerAllowed believes one only after
+ * DNS shows it resolves to the connecting IP. X-Forwarded-Host is deliberately excluded,
+ * since proxies set it to *our* hostname.
+ */
+export function claimedHostsFrom(request: Request): string[] {
+  const hosts: string[] = [];
+  for (const name of ["origin", "referer", "x-caller-origin"]) {
+    const value = request.headers.get(name);
+    if (!value || value === "null") continue;
+    const host = hostFromInput(value);
+    if (host && !net.isIP(host) && DOMAIN_PATTERN.test(host) && !hosts.includes(host)) hosts.push(host);
+  }
+  return hosts;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,13 +227,30 @@ export interface CallerCheck {
   allowed: boolean;
   /** The entry that matched, when allowed by a specific entry. */
   matched?: string;
+  /** Claimed hostname that DNS confirmed points at the connecting IP. */
+  verifiedHost?: string;
+}
+
+const MAX_CLAIMED_HOSTS = 3;
+
+function hostMatches(host: string, entry: AllowlistEntry): boolean {
+  if (entry.kind === "domain") return host === entry.host;
+  if (entry.kind === "wildcard") return host.endsWith(`.${entry.suffix}`);
+  return false;
 }
 
 /**
  * Is the caller at `clientIp` allowed by this allowlist? An empty list allows everyone.
- * Entries that don't parse (e.g. legacy wildcard domains) never match.
+ *
+ * `claimedHosts` are hostnames the caller says it is (see claimedHostsFrom). Each one only
+ * counts if it resolves to `clientIp`; a verified hostname can then satisfy a domain or
+ * wildcard entry. Entries that don't parse never match.
  */
-export async function isCallerAllowed(clientIp: string | null, allowlist: string[] | null | undefined): Promise<CallerCheck> {
+export async function isCallerAllowed(
+  clientIp: string | null,
+  allowlist: string[] | null | undefined,
+  claimedHosts: string[] = []
+): Promise<CallerCheck> {
   const parsed = (allowlist ?? []).map(parseAllowlistEntry).filter((e): e is AllowlistEntry => e.kind !== "invalid");
   if (!allowlist || allowlist.filter((e) => String(e).trim()).length === 0) return { allowed: true };
   if (parsed.some((e) => e.kind === "any")) return { allowed: true, matched: "*" };
@@ -212,6 +259,7 @@ export async function isCallerAllowed(clientIp: string | null, allowlist: string
   const family = ip ? familyOf(ip) : null;
   if (!ip || !family) return { allowed: false };
 
+  // 1. IP and CIDR entries: the connecting IP itself
   for (const entry of parsed) {
     if (entry.kind === "ip" && entry.address === ip) return { allowed: true, matched: entry.address };
     if (entry.kind === "cidr" && entry.family === family) {
@@ -221,6 +269,23 @@ export async function isCallerAllowed(clientIp: string | null, allowlist: string
     }
   }
 
+  const nameEntries = parsed.filter((e) => e.kind === "domain" || e.kind === "wildcard");
+  if (nameEntries.length === 0) return { allowed: false };
+
+  // 2. The caller's claimed hostname, once DNS confirms it points at the connecting IP
+  const candidates = claimedHosts
+    .map((h) => h.trim().toLowerCase())
+    .filter((h, i, all) => h && all.indexOf(h) === i && nameEntries.some((e) => hostMatches(h, e)))
+    .slice(0, MAX_CLAIMED_HOSTS);
+  for (const host of candidates) {
+    const ips = await resolveHost(host).catch((): string[] => []);
+    if (ips.includes(ip)) {
+      const entry = nameEntries.find((e) => hostMatches(host, e))!;
+      return { allowed: true, matched: formatEntry(entry), verifiedHost: host };
+    }
+  }
+
+  // 3. No (verified) claim: an allowlisted domain that itself resolves to the connecting IP
   const domains = parsed.filter((e): e is Extract<AllowlistEntry, { kind: "domain" }> => e.kind === "domain");
   const results = await Promise.all(
     domains
@@ -228,5 +293,5 @@ export async function isCallerAllowed(clientIp: string | null, allowlist: string
       .map(async (d) => ({ host: d.host, ips: await resolveHost(d.host).catch((): string[] => []) }))
   );
   const hit = results.find((r) => r.ips.includes(ip));
-  return hit ? { allowed: true, matched: hit.host } : { allowed: false };
+  return hit ? { allowed: true, matched: hit.host, verifiedHost: hit.host } : { allowed: false };
 }
