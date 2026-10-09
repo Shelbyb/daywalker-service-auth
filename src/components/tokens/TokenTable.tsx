@@ -191,7 +191,7 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                     {token.allowedOrigins && token.allowedOrigins.length > 0 && (
                       <div className="mt-1 flex items-center space-x-1 text-[10px] text-purple-400">
                         <FontAwesomeIcon icon={faGlobe} className="h-3 w-3" />
-                        <span>Whitelisted: {token.allowedOrigins.join(", ")}</span>
+                        <span>Allowed callers: {token.allowedOrigins.join(", ")}</span>
                       </div>
                     )}
                   </td>
