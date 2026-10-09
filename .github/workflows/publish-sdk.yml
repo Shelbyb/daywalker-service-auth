@@ -1,14 +1,19 @@
 name: Publish SDK
 
-# Publishes @shelbyb/daywalker-sdk to GitHub Packages when a tag like sdk-v0.1.0 is pushed.
+# Publishes @shelbyb/daywalker-sdk (public) to npmjs.com when a tag like sdk-v0.1.0 is pushed.
 # The tag version must match packages/sdk/package.json.
+#
+# Auth: npm trusted publishing (OIDC). Configure it once on npmjs.com under the package's
+# Settings -> Trusted Publisher -> GitHub Actions (repo Shelbyb/daywalker-service-auth,
+# workflow publish-sdk.yml); no npm token is stored. Until then, an NPM_TOKEN repo secret
+# (an npm automation token) is used instead.
 on:
   push:
     tags: ["sdk-v*"]
 
 permissions:
   contents: read
-  packages: write
+  id-token: write # OIDC for trusted publishing and provenance
 
 jobs:
   publish:
@@ -22,8 +27,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
-          registry-url: https://npm.pkg.github.com
-          scope: "@shelbyb"
+          registry-url: https://registry.npmjs.org
 
       - name: Check tag matches package version
         run: |
@@ -33,8 +37,10 @@ jobs:
             exit 1
           fi
 
+      # Trusted publishing needs npm 11.5.1+
+      - run: npm install -g npm@latest
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - run: npm publish
+      - run: npm publish --access public --provenance
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
