@@ -3,7 +3,7 @@ import { dataStore } from "@/lib/data-store";
 import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { resolveClientIp } from "@/lib/auth";
-import { isCallerAllowed, resolveTrustedClientIp } from "@/lib/caller-allowlist";
+import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom } from "@/lib/caller-allowlist";
 import { deriveServiceStatus } from "@/lib/service-status";
 
 export async function POST(request: Request) {
@@ -12,8 +12,10 @@ export async function POST(request: Request) {
   const userAgent = request.headers.get("user-agent") || "unknown";
   const headerOrigin = request.headers.get("origin");
   const headerReferer = request.headers.get("referer");
-  // Allowlists are checked against the connecting IP from our edge: the one value a caller can't fake
+  // Allowlists are checked against the connecting IP from our edge (the one value a caller
+  // can't fake) and any hostname the caller claims, once DNS shows it resolves to that IP
   const trustedIp = resolveTrustedClientIp(request);
+  const claimedHosts = claimedHostsFrom(request);
 
   try {
     const body = await request.json().catch(() => ({}));
@@ -85,9 +87,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check the token's allowlist (IPs, CIDR ranges, DNS-verified domains)
+    // Check the token's allowlist (IPs, CIDR ranges, DNS-verified domains and wildcards)
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
-      const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins);
+      const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins, claimedHosts);
       if (!allowed) {
         dataStore
           .recordTokenUsage(
@@ -105,9 +107,11 @@ export async function POST(request: Request) {
           {
             valid: false,
             error: "Forbidden",
-            message: trustedIp
-              ? `Caller IP '${trustedIp}' is not allowed for this API token`
-              : "Caller IP could not be verified, so this API token's allowlist can't be satisfied",
+            message: !trustedIp
+              ? "Caller IP could not be verified, so this API token's allowlist can't be satisfied"
+              : claimedHosts.length > 0
+                ? `Caller '${claimedHosts[0]}' (IP '${trustedIp}') is not allowed for this API token. A hostname only counts if its DNS records point to the calling IP.`
+                : `Caller IP '${trustedIp}' is not allowed for this API token`,
             allowedOrigins: tokenRecord.allowedOrigins,
           },
           { status: 403 }

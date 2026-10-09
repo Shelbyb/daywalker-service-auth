@@ -5,6 +5,7 @@ import {
   normalizeAllowlist,
   isCallerAllowed,
   resolveTrustedClientIp,
+  claimedHostsFrom,
   setDnsOverridesForTests,
 } from "./caller-allowlist";
 
@@ -32,10 +33,11 @@ describe("caller allowlist: parsing", () => {
     assert.deepStrictEqual(parseAllowlistEntry("10.0.0.0/8"), { kind: "cidr", network: "10.0.0.0", prefix: 8, family: "ipv4" });
     assert.deepStrictEqual(parseAllowlistEntry("https://API.Example.com:8443/v1?q=1"), { kind: "domain", host: "api.example.com" });
     assert.deepStrictEqual(parseAllowlistEntry("*"), { kind: "any" });
+    assert.deepStrictEqual(parseAllowlistEntry("https://*.Daywalker.dev"), { kind: "wildcard", suffix: "daywalker.dev" });
   });
 
   it("rejects entries that can't be verified against an IP", () => {
-    for (const bad of ["*.example.com", "10.0.0.0/33", "2001:db8::/129", "exa mple.com", "-bad-.com", ""]) {
+    for (const bad of ["*.com", "*.", "10.0.0.0/33", "2001:db8::/129", "exa mple.com", "-bad-.com", ""]) {
       assert.strictEqual(parseAllowlistEntry(bad).kind, "invalid", bad);
     }
   });
@@ -43,9 +45,10 @@ describe("caller allowlist: parsing", () => {
   it("normalizes, dedupes, and reports every problem", () => {
     assert.deepStrictEqual(normalizeAllowlist("https://a.com, a.com\n10.0.0.1 ,"), { ok: true, entries: ["a.com", "10.0.0.1"] });
     assert.deepStrictEqual(normalizeAllowlist(undefined), { ok: true, entries: [] });
-    const bad = normalizeAllowlist(["*.a.com", "nope nope"]);
+    assert.deepStrictEqual(normalizeAllowlist(["*.A.com"]), { ok: true, entries: ["*.a.com"] });
+    const bad = normalizeAllowlist(["*.com", "nope nope"]);
     assert.strictEqual(bad.ok, false);
-    assert.match((bad as { message: string }).message, /\*\.a\.com.*nope nope/);
+    assert.match((bad as { message: string }).message, /\*\.com.*nope nope/);
   });
 });
 
@@ -68,17 +71,59 @@ describe("caller allowlist: matching", () => {
 
   it("matches a domain only when it resolves to the connecting IP", async () => {
     setDnsOverridesForTests({ "api.example.com": ["203.0.113.7", "2001:db8::7"] });
-    assert.deepStrictEqual(await isCallerAllowed("203.0.113.7", ["api.example.com"]), { allowed: true, matched: "api.example.com" });
+    assert.deepStrictEqual(await isCallerAllowed("203.0.113.7", ["api.example.com"]), {
+      allowed: true,
+      matched: "api.example.com",
+      verifiedHost: "api.example.com",
+    });
     assert.strictEqual((await isCallerAllowed("2001:db8::7", ["api.example.com"])).allowed, true);
     assert.strictEqual((await isCallerAllowed("203.0.113.8", ["api.example.com"])).allowed, false);
     assert.strictEqual((await isCallerAllowed("203.0.113.7", ["unresolvable.example.com"])).allowed, false);
   });
 
-  it("fails closed without a verifiable IP or when only unverifiable legacy entries remain", async () => {
-    setDnsOverridesForTests({});
+  it("fails closed without a verifiable IP", async () => {
+    setDnsOverridesForTests({ "blah.daywalker.dev": ["203.0.113.7"] });
     assert.strictEqual((await isCallerAllowed(null, ["203.0.113.7"])).allowed, false);
     assert.strictEqual((await isCallerAllowed("not-an-ip", ["203.0.113.7"])).allowed, false);
-    assert.strictEqual((await isCallerAllowed("203.0.113.7", ["*.example.com"])).allowed, false);
+    assert.strictEqual((await isCallerAllowed(null, ["*.daywalker.dev"], ["blah.daywalker.dev"])).allowed, false);
+  });
+
+  it("accepts a claimed hostname only when DNS points it at the connecting IP", async () => {
+    setDnsOverridesForTests({ "blah.daywalker.dev": ["203.0.113.7", "203.0.113.8"] });
+    const list = ["*.daywalker.dev"];
+    assert.deepStrictEqual(await isCallerAllowed("203.0.113.8", list, ["blah.daywalker.dev"]), {
+      allowed: true,
+      matched: "*.daywalker.dev",
+      verifiedHost: "blah.daywalker.dev",
+    });
+    // Same claim from a machine the hostname doesn't point to
+    assert.strictEqual((await isCallerAllowed("198.51.100.1", list, ["blah.daywalker.dev"])).allowed, false);
+    // Wildcards need a verified hostname; they match subdomains, not the apex
+    assert.strictEqual((await isCallerAllowed("203.0.113.7", list)).allowed, false);
+    setDnsOverridesForTests({ "daywalker.dev": ["203.0.113.7"] });
+    assert.strictEqual((await isCallerAllowed("203.0.113.7", list, ["daywalker.dev"])).allowed, false);
+    // Exact domain entries work through a verified claim too
+    assert.strictEqual((await isCallerAllowed("203.0.113.7", ["daywalker.dev"], ["daywalker.dev"])).allowed, true);
+  });
+
+  it("never matches IP entries against other addresses a claimed hostname resolves to", async () => {
+    // An attacker publishes DNS for their own domain listing their IP and an allowlisted one
+    setDnsOverridesForTests({ "evil.example": ["198.51.100.66", "203.0.113.7"] });
+    const res = await isCallerAllowed("198.51.100.66", ["203.0.113.7", "203.0.113.0/30"], ["evil.example"]);
+    assert.strictEqual(res.allowed, false);
+  });
+
+  it("extracts claimed hostnames from Origin, Referer, and X-Caller-Origin only", () => {
+    const hosts = claimedHostsFrom(
+      req({
+        origin: "https://Blah.Daywalker.dev",
+        referer: "https://blah.daywalker.dev/page?x=1",
+        "x-caller-origin": "api.daywalker.dev",
+        "x-forwarded-host": "auth.daywalker.dev",
+      })
+    );
+    assert.deepStrictEqual(hosts, ["blah.daywalker.dev", "api.daywalker.dev"]);
+    assert.deepStrictEqual(claimedHostsFrom(req({ origin: "null", referer: "http://203.0.113.7/" })), []);
   });
 });
 
