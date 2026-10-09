@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
+import { maskPhone, isSmsAvailable } from "@/lib/twilio";
 
 // Hash compared against when the email is unknown, so response timing does not
 // reveal whether an account exists.
@@ -69,12 +70,37 @@ export async function POST(request: Request) {
       );
     }
 
-    if (user.mfaEnabled) {
+    if (!user.emailVerifiedAt) {
+      // Correct password, but the inbox hasn't been confirmed: no session or MFA challenge
+      await recordAudit({
+        action: "auth.login.unverified",
+        actor: { id: user.id, email: user.email, type: "ANONYMOUS" },
+        request,
+      });
+      return NextResponse.json(
+        {
+          error: "Forbidden",
+          code: "EMAIL_NOT_VERIFIED",
+          message: "Please verify your email address before signing in. Check your inbox for the link.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (user.mfaEnabled || user.smsMfaEnabled) {
       // Password verified; the session is only issued after the second factor
+      const mfaMethods = [
+        ...(user.mfaEnabled ? ["totp"] : []),
+        ...(user.smsMfaEnabled && user.phoneNumber ? ["sms"] : []),
+      ];
       return NextResponse.json({
         success: true,
         mfaRequired: true,
         mfaToken: await signMfaChallenge(user.id),
+        mfaMethods,
+        maskedPhone: mfaMethods.includes("sms") ? maskPhone(user.phoneNumber) : null,
+        // When false, SMS users should fall back to a recovery code
+        smsAvailable: mfaMethods.includes("sms") ? await isSmsAvailable() : false,
       });
     }
 

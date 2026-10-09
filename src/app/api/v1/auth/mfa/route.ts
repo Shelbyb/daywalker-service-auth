@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser, comparePassword, createSessionResponse } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { maskPhone, isSmsAvailable } from "@/lib/twilio";
 import { recordAudit } from "@/lib/audit";
 import { encryptData, decryptData } from "@/lib/encryption";
 import {
@@ -29,12 +30,17 @@ export async function GET(request: Request) {
   }
   const user = await prisma.user.findUnique({
     where: { id: authUser.id },
-    select: { mfaEnabled: true, mfaRecoveryCodes: true },
+    select: { mfaEnabled: true, mfaRecoveryCodes: true, smsMfaEnabled: true, phoneNumber: true },
   });
+  const anyMfa = Boolean(user?.mfaEnabled || user?.smsMfaEnabled);
   return NextResponse.json({
     success: true,
+    // mfaEnabled = authenticator app (TOTP); smsMfaEnabled = Twilio SMS
     mfaEnabled: Boolean(user?.mfaEnabled),
-    recoveryCodesRemaining: user?.mfaEnabled ? user.mfaRecoveryCodes.length : 0,
+    smsMfaEnabled: Boolean(user?.smsMfaEnabled),
+    maskedPhone: user?.smsMfaEnabled ? maskPhone(user.phoneNumber) : null,
+    smsAvailable: await isSmsAvailable(),
+    recoveryCodesRemaining: anyMfa ? user!.mfaRecoveryCodes.length : 0,
   });
 }
 
@@ -86,19 +92,20 @@ export async function POST(request: Request) {
       const step = typeof code === "string" ? verifyTotp(decryptData(user.mfaSecret), code) : null;
       if (step === null) return badRequest("Invalid code. Check your authenticator app and try again.");
 
-      const recoveryCodes = generateRecoveryCodes();
+      // Recovery codes are shared with SMS: only issue a set if the user doesn't have one
+      const recoveryCodes = user.mfaRecoveryCodes.length === 0 ? generateRecoveryCodes() : null;
       const updated = await prisma.user.update({
         where: { id: user.id },
         data: {
           mfaEnabled: true,
           mfaLastUsedStep: step,
-          mfaRecoveryCodes: recoveryCodes.map(hashRecoveryCode),
+          ...(recoveryCodes ? { mfaRecoveryCodes: recoveryCodes.map(hashRecoveryCode) } : {}),
           // Sign out sessions that were established without the second factor
           sessionVersion: { increment: 1 },
         },
       });
       await recordAudit({ action: "auth.mfa.enable", auth: { user: authUser }, request });
-      return createSessionResponse(updated, { mfaEnabled: true, recoveryCodes });
+      return createSessionResponse(updated, { mfaEnabled: true, ...(recoveryCodes ? { recoveryCodes } : {}) });
     }
 
     if (action === "disable" || action === "regenerate") {
@@ -117,7 +124,8 @@ export async function POST(request: Request) {
           data: {
             mfaEnabled: false,
             mfaSecret: null,
-            mfaRecoveryCodes: [],
+            // Keep recovery codes while SMS still protects the account
+            ...(user.smsMfaEnabled ? {} : { mfaRecoveryCodes: [] }),
             mfaLastUsedStep: null,
             sessionVersion: { increment: 1 },
           },

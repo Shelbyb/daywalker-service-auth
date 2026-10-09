@@ -91,6 +91,13 @@ export const userOpenApiSpec = {
           maxTokensPerUser: { type: "integer", example: 5 },
           isExclusiveTier: { type: "boolean", example: false },
           isActive: { type: "boolean", example: true },
+          status: {
+            type: "string",
+            enum: ["ACTIVE", "INACTIVE", "ARCHIVED", "DRAFT", "TESTING"],
+            description: "DRAFT and TESTING services are only visible to administrators.",
+            example: "ACTIVE",
+          },
+          stage: { type: "string", enum: ["DRAFT", "TESTING", "LIVE"], example: "LIVE" },
           createdAt: { type: "string", format: "date-time" },
         },
       },
@@ -212,7 +219,8 @@ export const userOpenApiSpec = {
             content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
           },
           "403": {
-            description: "Forbidden (Origin not whitelisted or service slug mismatch)",
+            description:
+              "Forbidden (origin not whitelisted, service slug mismatch, service in DRAFT, or service in TESTING and the token isn't owned by an administrator). Successful validations against a TESTING service include `stage: \"testing\"` and an `X-Service-Stage: testing` header.",
             content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
           },
           "429": {
@@ -517,6 +525,13 @@ export const adminOpenApiSpec = {
           maxTokensPerUser: { type: "integer", example: 5 },
           isExclusiveTier: { type: "boolean", example: false },
           isActive: { type: "boolean", example: true },
+          status: {
+            type: "string",
+            enum: ["ACTIVE", "INACTIVE", "ARCHIVED", "DRAFT", "TESTING"],
+            description: "DRAFT and TESTING services are only visible to administrators.",
+            example: "ACTIVE",
+          },
+          stage: { type: "string", enum: ["DRAFT", "TESTING", "LIVE"], example: "LIVE" },
           createdAt: { type: "string", format: "date-time" },
         },
       },
@@ -646,8 +661,9 @@ export const adminOpenApiSpec = {
     "/api/v1/auth/login/mfa": {
       post: {
         tags: ["Authentication"],
-        summary: "Complete sign-in with a TOTP or recovery code",
-        description: "Called when /auth/login returns `mfaRequired: true`. The `mfaToken` is valid for 5 minutes.",
+        summary: "Complete sign-in with a TOTP, SMS, or recovery code",
+        description:
+          "Called when /auth/login returns `mfaRequired: true` (with `mfaMethods`, e.g. `[\"totp\", \"sms\"]`). The `mfaToken` is valid for 5 minutes. For SMS, first request a code from /auth/login/mfa/sms. Recovery codes work with either method.",
         requestBody: {
           required: true,
           content: {
@@ -655,12 +671,106 @@ export const adminOpenApiSpec = {
               schema: {
                 type: "object",
                 required: ["mfaToken", "code"],
-                properties: { mfaToken: { type: "string" }, code: { type: "string", example: "123456" } },
+                properties: {
+                  mfaToken: { type: "string" },
+                  code: { type: "string", example: "123456" },
+                  method: { type: "string", enum: ["totp", "sms"], description: "Defaults to totp when enabled" },
+                },
               },
             },
           },
         },
-        responses: { "200": { description: "Signed in" }, "401": { description: "Invalid or expired code" } },
+        responses: {
+          "200": { description: "Signed in" },
+          "401": { description: "Invalid or expired code" },
+          "502": { description: "SMS provider unavailable (use a recovery code)" },
+        },
+      },
+    },
+    "/api/v1/auth/login/mfa/sms": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Text a sign-in code to the enrolled phone",
+        description: "Rate-limited to 3 codes per 10 minutes per account.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["mfaToken"], properties: { mfaToken: { type: "string" } } },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Code sent (`maskedPhone` in body)" },
+          "400": { description: "SMS two-factor not enabled" },
+          "429": { description: "Too many codes requested" },
+        },
+      },
+    },
+    "/api/v1/auth/signup": {
+      get: {
+        tags: ["Authentication"],
+        summary: "Whether public signup is enabled",
+        responses: { "200": { description: "`{ enabled: boolean }`" } },
+      },
+      post: {
+        tags: ["Authentication"],
+        summary: "Create an account (requires email verification)",
+        description:
+          "Creates a USER on the default tier and emails a verification link. The account can't sign in until verified. Always returns the same response, whether or not the email is already registered.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name", "email", "password"],
+                properties: {
+                  name: { type: "string", maxLength: 100 },
+                  email: { type: "string", format: "email" },
+                  password: { type: "string", format: "password", minLength: 12 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Request accepted (check inbox)" },
+          "400": { description: "Validation failed" },
+          "403": { description: "Signup is disabled" },
+          "429": { description: "Too many signup attempts" },
+        },
+      },
+    },
+    "/api/v1/auth/verify-email": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Confirm an email address from the emailed link",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["token"], properties: { token: { type: "string" } } },
+            },
+          },
+        },
+        responses: { "200": { description: "Email verified" }, "400": { description: "Invalid, used, or expired link" } },
+      },
+    },
+    "/api/v1/auth/verify-email/resend": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Re-send the email verification link",
+        description: "Always returns the same response, whether or not the account exists or is verified.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["email"], properties: { email: { type: "string", format: "email" } } },
+            },
+          },
+        },
+        responses: { "200": { description: "Request accepted" } },
       },
     },
     "/api/v1/auth/logout": {
@@ -760,6 +870,38 @@ export const adminOpenApiSpec = {
           },
         },
         responses: { "200": { description: "OK" }, "400": { description: "Invalid code or password" } },
+      },
+    },
+    "/api/v1/auth/mfa/sms": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Manage SMS two-factor (Twilio Verify)",
+        description:
+          "Actions: `start` {phoneNumber}, `enable` {code}, `send`, `disable` {password, code}, `regenerate` {password, code}. Recovery codes are shared with the authenticator-app method.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["action"],
+                properties: {
+                  action: { type: "string", enum: ["start", "enable", "send", "disable", "regenerate"] },
+                  phoneNumber: { type: "string", example: "+15550109999", description: "E.164 format" },
+                  code: { type: "string" },
+                  password: { type: "string", format: "password" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "Invalid number, code, or password" },
+          "429": { description: "Too many codes requested" },
+          "503": { description: "SMS two-factor isn't configured" },
+        },
       },
     },
     "/api/v1/auth/me": {
@@ -972,9 +1114,9 @@ export const adminOpenApiSpec = {
           },
         },
         responses: {
-          "200": { description: "Token valid" },
+          "200": { description: "Token valid (TESTING services add `stage: \"testing\"` and an `X-Service-Stage` header)" },
           "401": { description: "Unauthorized" },
-          "403": { description: "Forbidden" },
+          "403": { description: "Forbidden (includes DRAFT services, and TESTING services for non-admin tokens)" },
           "429": { description: "Rate limit exceeded" },
         },
       },
@@ -1053,6 +1195,25 @@ export const adminOpenApiSpec = {
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: { "200": { description: "User updated" } },
       },
+      post: {
+        tags: ["Admin Users"],
+        summary: "Email verification actions (Admin only)",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["action"],
+                properties: { action: { type: "string", enum: ["resend_verification", "mark_verified"] } },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Done" }, "502": { description: "Email could not be sent" } },
+      },
     },
     "/api/v1/admin/credentials": {
       get: {
@@ -1113,6 +1274,74 @@ export const adminOpenApiSpec = {
         summary: "Caller origins and traffic metrics (Admin only)",
         security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
         responses: { "200": { description: "Origins analytics" } },
+      },
+    },
+    "/api/v1/admin/status": {
+      get: {
+        tags: ["Admin Settings"],
+        summary: "Integration health: Stripe, Twilio, email, database, Valkey (Admin only)",
+        description: "Results are cached for 60 seconds. Pass `refresh=1` to re-run every check.",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        parameters: [{ name: "refresh", in: "query", schema: { type: "string", enum: ["1"] } }],
+        responses: {
+          "200": {
+            description:
+              "`{ overall, checkedAt, cached, integrations: [{ id, name, state, latencyMs, message, details, checkedAt }] }`, where state is operational | degraded | down | not_configured",
+          },
+        },
+      },
+    },
+    "/api/v1/admin/settings/signup": {
+      get: {
+        tags: ["Admin Settings"],
+        summary: "Public signup setting (Admin only)",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        responses: { "200": { description: "`{ settings: { signup_enabled } }`" } },
+      },
+      post: {
+        tags: ["Admin Settings"],
+        summary: "Turn public signup on or off (Admin only)",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["signup_enabled"], properties: { signup_enabled: { type: "boolean" } } },
+            },
+          },
+        },
+        responses: { "200": { description: "Saved" } },
+      },
+    },
+    "/api/v1/admin/settings/twilio": {
+      get: {
+        tags: ["Admin Settings"],
+        summary: "Twilio SMS settings, masked (Admin only)",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        responses: { "200": { description: "Masked settings" } },
+      },
+      post: {
+        tags: ["Admin Settings"],
+        summary: "Save Twilio settings, or `{ action: \"test\" }` to check them (Admin only)",
+        description: "The auth token is encrypted at rest and never returned. Testing does not send an SMS.",
+        security: [{ BearerAuth: [] }, { ClientIdAuth: [], ClientSecretAuth: [] }],
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  action: { type: "string", enum: ["test"] },
+                  twilio_account_sid: { type: "string", example: "AC…" },
+                  twilio_auth_token: { type: "string", format: "password" },
+                  twilio_verify_service_sid: { type: "string", example: "VA…" },
+                  twilio_enabled: { type: "boolean" },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "Saved / test passed" }, "400": { description: "Invalid settings or test failed" } },
       },
     },
     "/api/v1/scopes": {

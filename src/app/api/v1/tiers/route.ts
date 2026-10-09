@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
+import { isServiceVisibleTo } from "@/lib/service-status";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request, "tiers:read");
@@ -21,12 +22,19 @@ export async function GET(request: Request) {
     const includeArchived = isAdmin && (includeArchivedParam || statusParam === "ARCHIVED" || statusParam === "ALL");
     const status = isAdmin ? (statusParam as any) : "ACTIVE";
 
-    const tiers = await dataStore.listTiers({
+    const allTiers = await dataStore.listTiers({
       includeArchived,
       status: status !== "ALL" ? status : undefined,
       sortBy: sortByParam || "price",
       sortOrder: sortOrderParam,
     });
+    // Hide DRAFT / TESTING services nested under each tier from non-admins
+    const tiers = isAdmin
+      ? allTiers
+      : allTiers.map((t) => ({
+          ...t,
+          services: t.services?.filter((s) => isServiceVisibleTo(s, auth.user.role)),
+        }));
 
     return NextResponse.json({
       success: true,

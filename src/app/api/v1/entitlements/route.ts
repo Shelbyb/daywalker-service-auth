@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
+import { isServiceVisibleTo } from "@/lib/service-status";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request, "entitlements:read");
@@ -17,7 +18,12 @@ export async function GET(request: Request) {
     const queryUserId =
       auth.user.role === "ADMIN" ? (targetUserId || undefined) : auth.user.id;
 
-    const entitlements = await dataStore.listEntitlements(queryUserId);
+    const allEntitlements = await dataStore.listEntitlements(queryUserId);
+    // Grants to DRAFT / TESTING services stay dormant (and hidden) until the service goes LIVE
+    const entitlements =
+      auth.user.role === "ADMIN"
+        ? allEntitlements
+        : allEntitlements.filter((e) => !e.service || isServiceVisibleTo(e.service, auth.user.role));
 
     return NextResponse.json({
       success: true,
@@ -63,15 +69,18 @@ export async function POST(request: Request) {
       action: "entitlement.grant",
       targetType: "user",
       targetId: userId,
-      metadata: { serviceId, serviceName: service.name, serviceSlug: service.slug },
+      metadata: { serviceId, serviceName: service.name, serviceSlug: service.slug, serviceStage: service.stage },
       auth: adminAuth.auth,
       request,
     });
 
+    const isLive = (service.stage ?? "LIVE") === "LIVE";
     return NextResponse.json(
       {
         success: true,
-        message: "Entitlement granted successfully",
+        message: isLive
+          ? "Entitlement granted successfully"
+          : `Entitlement granted. It has no effect until '${service.name}' is published (currently ${service.status?.toLowerCase()}).`,
         entitlement,
       },
       { status: 201 }
