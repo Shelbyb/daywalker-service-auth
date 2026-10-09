@@ -1,0 +1,40 @@
+name: Publish SDK
+
+# Publishes @shelbyb/daywalker-sdk to GitHub Packages when a tag like sdk-v0.1.0 is pushed.
+# The tag version must match packages/sdk/package.json.
+on:
+  push:
+    tags: ["sdk-v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/sdk
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@shelbyb"
+
+      - name: Check tag matches package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "sdk-v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package version $version"
+            exit 1
+          fi
+
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

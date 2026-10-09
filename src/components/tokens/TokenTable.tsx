@@ -12,6 +12,7 @@ import {
   faGlobe,
   faFilter,
   faPenToSquare,
+  faPlug,
 } from "@fortawesome/free-solid-svg-icons";
 import { useState } from "react";
 import { Button } from "../ui/Button";
@@ -43,10 +44,11 @@ interface TokenTableProps {
   tokens: TokenItem[];
   onRevoke: (id: string, name: string) => void;
   onEdit?: (token: TokenItem) => void;
+  onConnect?: (token: TokenItem) => void;
   isAdmin?: boolean;
 }
 
-export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenTableProps) {
+export function TokenTable({ tokens, onRevoke, onEdit, onConnect, isAdmin = false }: TokenTableProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -263,6 +265,17 @@ export function TokenTable({ tokens, onRevoke, onEdit, isAdmin = false }: TokenT
                   <td className="py-3.5 px-4 text-right">
                     {token.status === "ACTIVE" && (
                       <div className="flex items-center justify-end space-x-1">
+                        {onConnect && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onConnect(token)}
+                            className="text-slate-400 hover:text-emerald-400 text-xs px-2 py-1"
+                          >
+                            <FontAwesomeIcon icon={faPlug} className="h-3.5 w-3.5 mr-1" />
+                            Connect
+                          </Button>
+                        )}
                         {onEdit && (
                           <Button
                             variant="ghost"
