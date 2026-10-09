@@ -209,6 +209,41 @@ async function getDomainKeys(domain: string, forceRefresh = false): Promise<Doma
   return keys;
 }
 
+export interface DomainKeysCheck {
+  ok: boolean;
+  domain: string;
+  url: string;
+  keyIds: (string | null)[];
+  error?: string;
+}
+
+/**
+ * Fetch a domain's published keys now (bypassing the cache) and report what was found, for
+ * the dashboard's "Verify connection". A successful result also refreshes the cache, so
+ * signed requests start verifying immediately after a deploy.
+ */
+export async function checkDomainKeys(domain: string): Promise<DomainKeysCheck> {
+  const host = domain.trim().toLowerCase();
+  const url = `https://${host}${KEYS_PATH}`;
+  if (!isValidDomain(host) || !host.includes(".")) return { ok: false, domain: host, url, keyIds: [], error: "Not a valid domain name" };
+
+  let keys: DomainKey[] = [];
+  let error: string | undefined;
+  try {
+    const doc = testKeys ? testKeys.get(host) : await fetchKeysDocument(host);
+    if (doc === undefined) throw new Error(`HTTP 404 from ${host}${KEYS_PATH}`);
+    keys = parseKeysDocument(doc);
+    if (keys.length === 0) error = "The document has no valid Ed25519 public keys";
+  } catch (err) {
+    error = (err as Error).message;
+  }
+
+  const now = Date.now();
+  if (keyCache.size >= KEY_CACHE_MAX) keyCache.clear();
+  keyCache.set(host, { keys, fetchedAt: now, expiresAt: now + (keys.length ? KEYS_TTL_MS : MISSING_KEYS_TTL_MS) });
+  return { ok: keys.length > 0, domain: host, url, keyIds: keys.map((k) => k.kid), ...(error ? { error } : {}) };
+}
+
 // ---------------------------------------------------------------------------
 // Replay protection
 // ---------------------------------------------------------------------------
