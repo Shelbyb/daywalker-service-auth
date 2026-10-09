@@ -186,9 +186,14 @@ export default function ApiDocsPage() {
                 or <code className="text-indigo-300 bg-slate-900 px-1 py-0.5 rounded font-mono">
                   Bearer &lt;JWT&gt;
                 </code>{" "}
-                credentials. All responses include real-time rate limit headers (
+                credentials. Token validation responses include real-time rate limit headers for the
+                per-minute window (
                 <code className="font-mono text-slate-400">X-RateLimit-Limit</code>,{" "}
-                <code className="font-mono text-slate-400">X-RateLimit-Remaining</code>).
+                <code className="font-mono text-slate-400">X-RateLimit-Remaining</code>,{" "}
+                <code className="font-mono text-slate-400">X-RateLimit-Reset</code>) and the per-hour window (
+                <code className="font-mono text-slate-400">X-RateLimit-Hourly-Limit</code>,{" "}
+                <code className="font-mono text-slate-400">X-RateLimit-Hourly-Remaining</code>,{" "}
+                <code className="font-mono text-slate-400">X-RateLimit-Hourly-Reset</code>).
               </p>
             </div>
 

@@ -42,8 +42,6 @@ interface ClientCredential {
   scopes: string[];
   allowedOrigins: string[];
   status: "ACTIVE" | "REVOKED" | "EXPIRED";
-  rateLimitPerMinute: number;
-  rateLimitPerHour: number;
   expiresAt: string | null;
   lastUsedAt: string | null;
   createdAt: string;
@@ -85,8 +83,6 @@ export default function AdminCredentialsPage() {
   const [createDescription, setCreateDescription] = useState("");
   const [selectedScopes, setSelectedScopes] = useState<string[]>(["*"]);
   const [createAllowedOrigins, setCreateAllowedOrigins] = useState("");
-  const [createRpm, setCreateRpm] = useState(120);
-  const [createRph, setCreateRph] = useState(5000);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createError, setCreateError] = useState("");
 
@@ -118,7 +114,6 @@ export default function AdminCredentialsPage() {
     description: string;
     scopes: string[];
     allowedOrigins: string;
-    rateLimitPerMinute: number;
     status: "ACTIVE" | "REVOKED";
   }>({
     isOpen: false,
@@ -127,7 +122,6 @@ export default function AdminCredentialsPage() {
     description: "",
     scopes: [],
     allowedOrigins: "",
-    rateLimitPerMinute: 120,
     status: "ACTIVE",
   });
 
@@ -173,8 +167,6 @@ export default function AdminCredentialsPage() {
           description: createDescription.trim() || null,
           scopes: selectedScopes.length > 0 ? selectedScopes : ["*"],
           allowedOrigins: originsList,
-          rateLimitPerMinute: createRpm,
-          rateLimitPerHour: createRph,
         }),
       });
 
@@ -257,7 +249,6 @@ export default function AdminCredentialsPage() {
       description: c.description || "",
       scopes: [...c.scopes],
       allowedOrigins: (c.allowedOrigins || []).join(", "),
-      rateLimitPerMinute: c.rateLimitPerMinute,
       status: c.status === "ACTIVE" ? "ACTIVE" : "REVOKED",
     });
   };
@@ -281,7 +272,6 @@ export default function AdminCredentialsPage() {
           description: editModal.description.trim() || null,
           scopes: editModal.scopes,
           allowedOrigins: originsList,
-          rateLimitPerMinute: editModal.rateLimitPerMinute,
           status: editModal.status,
         }),
       });
@@ -518,7 +508,6 @@ export default function AdminCredentialsPage() {
                 <th className="px-5 py-3.5">Client Identity</th>
                 <th className="px-5 py-3.5">Allowed Scopes</th>
                 <th className="px-5 py-3.5">Whitelisted Origins</th>
-                <th className="px-5 py-3.5">Rate Limit</th>
                 <th className="px-5 py-3.5">Activity</th>
                 <th className="px-5 py-3.5">Status</th>
                 <th className="px-5 py-3.5 text-right">Actions</th>
@@ -564,7 +553,7 @@ export default function AdminCredentialsPage() {
                 ))
               ) : filteredCredentials.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
+                  <td colSpan={6} className="px-5 py-12 text-center text-slate-400">
                     <FontAwesomeIcon icon={faLock} className="mx-auto h-8 w-8 text-slate-600 mb-2" />
                     {credentials.length === 0 ? (
                       <>
@@ -667,12 +656,6 @@ export default function AdminCredentialsPage() {
                           Any Origin (*)
                         </span>
                       )}
-                    </td>
-
-                    {/* Rate Limit */}
-                    <td className="px-5 py-4 font-mono text-slate-300">
-                      <div>{c.rateLimitPerMinute} rpm</div>
-                      <div className="text-[10px] text-slate-500">{c.rateLimitPerHour} rph</div>
                     </td>
 
                     {/* Activity */}
@@ -872,34 +855,6 @@ export default function AdminCredentialsPage() {
             </p>
           </div>
 
-          {/* Rate Limits */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-200 mb-1">
-                Limit (Requests / Min)
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={createRpm}
-                onChange={(e) => setCreateRpm(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-200 mb-1">
-                Limit (Requests / Hour)
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={createRph}
-                onChange={(e) => setCreateRph(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-          </div>
-
           <div className="flex justify-end space-x-2 pt-2">
             <Button
               type="button"
@@ -1026,7 +981,7 @@ export default function AdminCredentialsPage() {
         description="Real-time audit log of programmatic API requests made with this client credential."
       >
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800">
+          <div className="grid grid-cols-2 gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800">
             <div>
               <div className="text-[10px] text-slate-400">Client ID</div>
               <div className="font-mono text-slate-200 mt-0.5 truncate">
@@ -1037,12 +992,6 @@ export default function AdminCredentialsPage() {
               <div className="text-[10px] text-slate-400">Total Invocations</div>
               <div className="font-bold text-white mt-0.5">
                 {inspectModal.credential?._count?.usageLogs ?? inspectModal.logs.length}
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] text-slate-400">Rate Limit Policy</div>
-              <div className="font-mono text-indigo-400 mt-0.5">
-                {inspectModal.credential?.rateLimitPerMinute} rpm
               </div>
             </div>
           </div>
