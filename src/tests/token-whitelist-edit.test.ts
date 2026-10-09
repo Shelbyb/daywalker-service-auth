@@ -368,6 +368,11 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       });
       assert.strictEqual(unsigned.status, 403);
 
+      // No hostname at all (genesis): the rejection explains what's missing
+      const anonymous = await validateFrom("142.93.14.5", wildcard, testService.slug);
+      assert.strictEqual(anonymous.status, 403);
+      assert.match((await anonymous.json()).message, /didn't identify its domain: sign it with the X-Daywalker-\* headers/);
+
       // Signed with sonalyze's published key: accepted for the exact and wildcard entries
       for (const rawToken of [exact, wildcard]) {
         const res = await validateRoute(

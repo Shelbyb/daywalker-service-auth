@@ -37,8 +37,6 @@ export async function POST(request: Request) {
       description,
       scopes,
       allowedOrigins,
-      rateLimitPerMinute,
-      rateLimitPerHour,
       expiresAt,
     } = body;
 
@@ -68,8 +66,6 @@ export async function POST(request: Request) {
       description: description ? String(description).trim() : null,
       scopes: processedScopes,
       allowedOrigins: processedOrigins,
-      rateLimitPerMinute: rateLimitPerMinute ? parseInt(String(rateLimitPerMinute), 10) : 120,
-      rateLimitPerHour: rateLimitPerHour ? parseInt(String(rateLimitPerHour), 10) : 5000,
       expiresAt: expiresAt ? new Date(expiresAt) : null,
     });
 

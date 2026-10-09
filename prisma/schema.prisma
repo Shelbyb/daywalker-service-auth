@@ -226,8 +226,6 @@ model ClientCredential {
   scopes             String[]                   @default([])
   allowedOrigins     String[]                   @default([])
   status             TokenStatus                @default(ACTIVE)
-  rateLimitPerMinute Int                        @default(120)
-  rateLimitPerHour   Int                        @default(5000)
   expiresAt          DateTime?
   lastUsedAt         DateTime?
   deletedAt          DateTime?

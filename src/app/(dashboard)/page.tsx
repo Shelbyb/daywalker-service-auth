@@ -265,7 +265,7 @@ export async function validateToken(token, serviceSlug = 'SERVICE_SLUG_HERE') {
 
   const data = await res.json();
   if (!data.valid) throw new Error(\`Access denied: \${data.message}\`);
-  return data; // { valid, serviceSlug, tokenId, userId, rateLimit: { limit, remaining, reset } }
+  return data; // { valid, serviceSlug, tokenId, userId, rateLimit, rateLimitHourly } (each { limit, remaining, reset })
 }`,
     next: `// middleware.ts: Next.js 15 middleware using the signed helper from daywalker.ts
 import { NextResponse } from 'next/server';

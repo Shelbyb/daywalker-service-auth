@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
 import { dataStore } from "@/lib/data-store";
 import { hashToken, isValidTokenFormat } from "@/lib/token";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimitWindows } from "@/lib/rate-limit";
 import { resolveClientIp } from "@/lib/auth";
-import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom } from "@/lib/caller-allowlist";
+import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom, parseAllowlistEntry } from "@/lib/caller-allowlist";
 import { verifyRequestSignature, SIGNATURE_HEADERS } from "@/lib/request-signature";
 import { deriveServiceStatus } from "@/lib/service-status";
+
+/** Does the allowlist contain entries that need a proven hostname (domains / wildcards)? */
+function hasDomainEntries(allowlist: string[]): boolean {
+  return allowlist.some((e) => {
+    const kind = parseAllowlistEntry(e).kind;
+    return kind === "domain" || kind === "wildcard";
+  });
+}
 
 export async function POST(request: Request) {
   const startTime = Date.now();
@@ -137,7 +145,11 @@ export async function POST(request: Request) {
                 ? `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
                   "A hostname only counts if the request is signed for that domain (X-Daywalker-* headers) or its DNS points to the calling IP."
                 : trustedIp
-                  ? `Caller IP '${trustedIp}' is not allowed for this API token`
+                  ? `Caller IP '${trustedIp}' is not allowed for this API token` +
+                    (hasDomainEntries(tokenRecord.allowedOrigins)
+                      ? ". The allowlist has domain entries, but the request didn't identify its domain: " +
+                        "sign it with the X-Daywalker-* headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
+                      : "")
                   : "Caller IP could not be verified, so this API token's allowlist can't be satisfied",
             allowedOrigins: tokenRecord.allowedOrigins,
           },
@@ -190,23 +202,27 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check Sliding-Window Rate Limit (respecting service rate limit with tier fallback)
-    const effectiveRpm =
-      service.rateLimitPerMinute ||
-      (tokenRecord.user as any)?.tier?.rateLimitPerMinute ||
-      60;
-
+    // Per-minute and per-hour sliding windows for this token on this service. Each limit
+    // comes from the service, falling back to the owner's tier, then a default. A request
+    // only counts toward the windows when both allow it.
+    const tier = (tokenRecord.user as any)?.tier;
+    const perMinute = service.rateLimitPerMinute || tier?.rateLimitPerMinute || 60;
+    const perHour = service.rateLimitPerHour || tier?.rateLimitPerHour || 1000;
     const rateLimitKey = `srv:${service.slug}:tok:${tokenRecord.id}`;
-    const rateLimit = await checkRateLimit(
-      rateLimitKey,
-      effectiveRpm,
-      60
-    );
+    const limits = await checkRateLimitWindows([
+      { name: "minute", identifier: rateLimitKey, limit: perMinute, windowSeconds: 60 },
+      { name: "hour", identifier: `${rateLimitKey}:hour`, limit: perHour, windowSeconds: 3600 },
+    ]);
+    const [minute, hour] = limits.windows;
+    const summary = (w: typeof minute) => ({ limit: w.limit, remaining: w.remaining, reset: w.reset });
 
     const headers = new Headers();
-    headers.set("X-RateLimit-Limit", rateLimit.limit.toString());
-    headers.set("X-RateLimit-Remaining", rateLimit.remaining.toString());
-    headers.set("X-RateLimit-Reset", rateLimit.reset.toString());
+    headers.set("X-RateLimit-Limit", minute.limit.toString());
+    headers.set("X-RateLimit-Remaining", minute.remaining.toString());
+    headers.set("X-RateLimit-Reset", minute.reset.toString());
+    headers.set("X-RateLimit-Hourly-Limit", hour.limit.toString());
+    headers.set("X-RateLimit-Hourly-Remaining", hour.remaining.toString());
+    headers.set("X-RateLimit-Hourly-Reset", hour.reset.toString());
     headers.set("X-Response-Time", `${Date.now() - startTime}ms`);
     if (isTesting) headers.set("X-Service-Stage", "testing");
 
@@ -215,7 +231,7 @@ export async function POST(request: Request) {
       .recordTokenUsage(
         tokenRecord.id,
         service.id,
-        rateLimit.allowed ? 200 : 429,
+        limits.allowed ? 200 : 429,
         ip,
         userAgent,
         callerOrigin,
@@ -223,18 +239,20 @@ export async function POST(request: Request) {
       )
       .catch((err) => console.warn("[Log Error]", err));
 
-    if (!rateLimit.allowed) {
-      headers.set("Retry-After", (rateLimit.retryAfter || 60).toString());
+    if (!limits.allowed) {
+      headers.set("Retry-After", String(limits.retryAfter ?? 60));
+      const exceeded = limits.windows
+        .filter((w) => w.exceeded)
+        .map((w) => `${w.limit} req/${w.name === "hour" ? "hour" : "min"}`)
+        .join(" and ");
       return NextResponse.json(
         {
           valid: false,
           error: "Too Many Requests",
-          message: `Rate limit of ${rateLimit.limit} req/min exceeded for service '${service.name}'`,
-          rateLimit: {
-            limit: rateLimit.limit,
-            remaining: 0,
-            reset: rateLimit.reset,
-          },
+          message: `Rate limit of ${exceeded} exceeded for service '${service.name}'`,
+          retryAfter: limits.retryAfter,
+          rateLimit: summary(minute),
+          rateLimitHourly: summary(hour),
         },
         { status: 429, headers }
       );
@@ -248,11 +266,8 @@ export async function POST(request: Request) {
         tokenName: tokenRecord.name,
         userId: tokenRecord.userId,
         ...(isTesting ? { stage: "testing" } : {}),
-        rateLimit: {
-          limit: rateLimit.limit,
-          remaining: rateLimit.remaining,
-          reset: rateLimit.reset,
-        },
+        rateLimit: summary(minute),
+        rateLimitHourly: summary(hour),
       },
       { status: 200, headers }
     );
