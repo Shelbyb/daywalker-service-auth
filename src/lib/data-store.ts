@@ -4,6 +4,13 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { encryptData, decryptData } from "./encryption";
 import { isMemoryFallbackEnabled } from "./env";
+import {
+  deriveServiceStatus,
+  statusToFields,
+  SERVICE_STATUS_ORDER,
+  type ServiceStage,
+  type ServiceStatus,
+} from "./service-status";
 
 export interface TierData {
   id: string;
@@ -38,10 +45,11 @@ export interface ServiceData {
   rateLimitPerHour: number;
   maxTokensPerUser: number;
   isExclusiveTier: boolean;
+  stage?: ServiceStage;
   isActive: boolean;
   isArchived: boolean;
   deletedAt?: Date | null;
-  status?: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+  status?: ServiceStatus;
   createdAt: Date;
   updatedAt: Date;
   tiers?: TierData[];
@@ -54,6 +62,7 @@ export interface UserData {
   role: Role;
   tierId?: string | null;
   tier?: TierData | null;
+  emailVerifiedAt?: Date | null;
   deletedAt?: Date | null;
   createdAt: Date;
   updatedAt?: Date;
@@ -171,6 +180,28 @@ const memoryTierServices = new Map<string, Set<string>>();
 
 function hashSha256(str: string): string {
   return crypto.createHash("sha256").update(str).digest("hex");
+}
+
+/** Normalize a service row's flags and attach its derived status. */
+function withServiceStatus<T extends Omit<ServiceData, "status">>(s: T): T & ServiceData {
+  const normalized = {
+    ...s,
+    isActive: s.isActive ?? true,
+    isArchived: s.isArchived ?? false,
+    stage: (s.stage ?? "LIVE") as ServiceStage,
+  };
+  return { ...normalized, status: deriveServiceStatus(normalized) };
+}
+
+function memoryTiersForService(serviceId: string): TierData[] {
+  const associatedTiers: TierData[] = [];
+  for (const [tId, sIds] of memoryTierServices.entries()) {
+    if (sIds.has(serviceId) && memoryTiers.has(tId)) {
+      const t = memoryTiers.get(tId)!;
+      if (!t.deletedAt) associatedTiers.push(t);
+    }
+  }
+  return associatedTiers;
 }
 
 async function initMemoryDefaults() {
@@ -1122,7 +1153,9 @@ export const dataStore = {
   // SERVICES
   async listServices(options?: {
     includeArchived?: boolean;
-    status?: "ALL" | "ACTIVE" | "INACTIVE" | "ARCHIVED";
+    status?: "ALL" | ServiceStatus;
+    /** Restrict to LIVE services (what non-admins are allowed to see). */
+    liveOnly?: boolean;
     sortBy?: string;
     sortOrder?: "asc" | "desc";
   }): Promise<ServiceData[]> {
@@ -1130,18 +1163,41 @@ export const dataStore = {
     const statusFilter = options?.status;
     const sortOrder = options?.sortOrder || "desc";
 
+    const sortServices = (list: ServiceData[]) => {
+      if (options?.sortBy === "name") {
+        list.sort((a, b) =>
+          sortOrder === "desc" ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)
+        );
+      } else if (options?.sortBy === "status") {
+        list.sort((a, b) => {
+          const valA = SERVICE_STATUS_ORDER[a.status || "ACTIVE"] || 1;
+          const valB = SERVICE_STATUS_ORDER[b.status || "ACTIVE"] || 1;
+          return sortOrder === "desc" ? valB - valA : valA - valB;
+        });
+      }
+      return list;
+    };
+
     try {
       const where: any = { deletedAt: null };
       if (statusFilter === "ACTIVE") {
         where.isActive = true;
         where.isArchived = false;
+        where.stage = "LIVE";
       } else if (statusFilter === "INACTIVE") {
         where.isActive = false;
         where.isArchived = false;
+        where.stage = "LIVE";
+      } else if (statusFilter === "DRAFT" || statusFilter === "TESTING") {
+        where.isArchived = false;
+        where.stage = statusFilter;
       } else if (statusFilter === "ARCHIVED") {
         where.isArchived = true;
       } else if (!includeArchived) {
         where.isArchived = false;
+      }
+      if (options?.liveOnly) {
+        where.stage = "LIVE";
       }
 
       const services = await prisma.service.findMany({
@@ -1150,73 +1206,24 @@ export const dataStore = {
         orderBy: { createdAt: sortOrder },
       });
 
-      const mapped = (services as any[]).map((s) => ({
-        ...s,
-        isActive: s.isActive ?? true,
-        isArchived: s.isArchived ?? false,
-        status: s.isArchived ? "ARCHIVED" : s.isActive ? "ACTIVE" : "INACTIVE",
-      })) as ServiceData[];
-
-      if (options?.sortBy === "name") {
-        mapped.sort((a, b) =>
-          sortOrder === "desc" ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)
-        );
-      } else if (options?.sortBy === "status") {
-        mapped.sort((a, b) => {
-          const order: Record<string, number> = { ACTIVE: 1, INACTIVE: 2, ARCHIVED: 3 };
-          const valA = order[a.status || "ACTIVE"] || 1;
-          const valB = order[b.status || "ACTIVE"] || 1;
-          return sortOrder === "desc" ? valB - valA : valA - valB;
-        });
-      }
-
-      return mapped;
+      return sortServices((services as any[]).map((s) => withServiceStatus(s)));
     } catch {
       // Fallback
     }
     await initMemoryDefaults();
-    let services = Array.from(memoryServices.values()).filter((s) => !s.deletedAt);
-    if (statusFilter === "ACTIVE") {
-      services = services.filter((s) => s.isActive && !s.isArchived);
-    } else if (statusFilter === "INACTIVE") {
-      services = services.filter((s) => !s.isActive && !s.isArchived);
-    } else if (statusFilter === "ARCHIVED") {
-      services = services.filter((s) => s.isArchived);
+    let services = Array.from(memoryServices.values())
+      .filter((s) => !s.deletedAt)
+      .map((s) => withServiceStatus(s));
+    if (statusFilter && statusFilter !== "ALL") {
+      services = services.filter((s) => s.status === statusFilter);
     } else if (!includeArchived) {
       services = services.filter((s) => !s.isArchived);
     }
-
-    const mapped = services.map((s) => {
-      const associatedTiers: TierData[] = [];
-      for (const [tId, sIds] of memoryTierServices.entries()) {
-        if (sIds.has(s.id) && memoryTiers.has(tId)) {
-          const t = memoryTiers.get(tId)!;
-          if (!t.deletedAt) associatedTiers.push(t);
-        }
-      }
-      return {
-        ...s,
-        isActive: s.isActive ?? true,
-        isArchived: s.isArchived ?? false,
-        status: s.isArchived ? "ARCHIVED" : s.isActive ? "ACTIVE" : ("INACTIVE" as const),
-        tiers: associatedTiers,
-      };
-    });
-
-    if (options?.sortBy === "name") {
-      mapped.sort((a, b) =>
-        sortOrder === "desc" ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)
-      );
-    } else if (options?.sortBy === "status") {
-      mapped.sort((a, b) => {
-        const order: Record<string, number> = { ACTIVE: 1, INACTIVE: 2, ARCHIVED: 3 };
-        const valA = order[a.status || "ACTIVE"] || 1;
-        const valB = order[b.status || "ACTIVE"] || 1;
-        return sortOrder === "desc" ? valB - valA : valA - valB;
-      });
+    if (options?.liveOnly) {
+      services = services.filter((s) => s.stage === "LIVE");
     }
 
-    return mapped as ServiceData[];
+    return sortServices(services.map((s) => ({ ...s, tiers: memoryTiersForService(s.id) })));
   },
 
   async getServiceById(id: string): Promise<ServiceData | null> {
@@ -1225,36 +1232,15 @@ export const dataStore = {
         where: { id, deletedAt: null },
         include: { tiers: { where: { deletedAt: null } } },
       });
-      if (service) {
-        return {
-          ...service,
-          isActive: (service as any).isActive ?? true,
-          isArchived: (service as any).isArchived ?? false,
-          status: (service as any).isArchived ? "ARCHIVED" : (service as any).isActive ? "ACTIVE" : "INACTIVE",
-        } as ServiceData;
-      }
       // Database reachable but nothing found: don't fall back to in-memory data
-      return null;
+      return service ? withServiceStatus(service as any) : null;
     } catch {
       // Fallback
     }
     await initMemoryDefaults();
     const s = memoryServices.get(id);
     if (!s || s.deletedAt) return null;
-    const associatedTiers: TierData[] = [];
-    for (const [tId, sIds] of memoryTierServices.entries()) {
-      if (sIds.has(s.id) && memoryTiers.has(tId)) {
-        const t = memoryTiers.get(tId)!;
-        if (!t.deletedAt) associatedTiers.push(t);
-      }
-    }
-    return {
-      ...s,
-      isActive: s.isActive ?? true,
-      isArchived: s.isArchived ?? false,
-      status: s.isArchived ? "ARCHIVED" : s.isActive ? "ACTIVE" : "INACTIVE",
-      tiers: associatedTiers,
-    };
+    return { ...withServiceStatus(s), tiers: memoryTiersForService(s.id) };
   },
 
   async getServiceBySlug(slug: string): Promise<ServiceData | null> {
@@ -1263,36 +1249,15 @@ export const dataStore = {
         where: { slug, deletedAt: null },
         include: { tiers: { where: { deletedAt: null } } },
       });
-      if (service) {
-        return {
-          ...service,
-          isActive: (service as any).isActive ?? true,
-          isArchived: (service as any).isArchived ?? false,
-          status: (service as any).isArchived ? "ARCHIVED" : (service as any).isActive ? "ACTIVE" : "INACTIVE",
-        } as ServiceData;
-      }
       // Database reachable but nothing found: don't fall back to in-memory data
-      return null;
+      return service ? withServiceStatus(service as any) : null;
     } catch {
       // Fallback
     }
     await initMemoryDefaults();
     for (const s of memoryServices.values()) {
       if (s.slug === slug && !s.deletedAt) {
-        const associatedTiers: TierData[] = [];
-        for (const [tId, sIds] of memoryTierServices.entries()) {
-          if (sIds.has(s.id) && memoryTiers.has(tId)) {
-            const t = memoryTiers.get(tId)!;
-            if (!t.deletedAt) associatedTiers.push(t);
-          }
-        }
-        return {
-          ...s,
-          isActive: s.isActive ?? true,
-          isArchived: s.isArchived ?? false,
-          status: s.isArchived ? "ARCHIVED" : s.isActive ? "ACTIVE" : "INACTIVE",
-          tiers: associatedTiers,
-        };
+        return { ...withServiceStatus(s), tiers: memoryTiersForService(s.id) };
       }
     }
     return null;
@@ -1308,21 +1273,12 @@ export const dataStore = {
     isExclusiveTier?: boolean;
     isActive?: boolean;
     isArchived?: boolean;
-    status?: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+    status?: ServiceStatus;
     tierIds?: string[];
   }): Promise<ServiceData> {
-    let isActive = data.isActive ?? true;
-    let isArchived = data.isArchived ?? false;
-    if (data.status === "ARCHIVED") {
-      isArchived = true;
-      isActive = false;
-    } else if (data.status === "INACTIVE") {
-      isActive = false;
-      isArchived = false;
-    } else if (data.status === "ACTIVE") {
-      isActive = true;
-      isArchived = false;
-    }
+    const fields = data.status
+      ? statusToFields(data.status)
+      : { isActive: data.isActive ?? true, isArchived: data.isArchived ?? false, stage: "LIVE" as ServiceStage };
 
     try {
       const created = await prisma.service.create({
@@ -1334,8 +1290,7 @@ export const dataStore = {
           rateLimitPerHour: data.rateLimitPerHour ?? 1000,
           maxTokensPerUser: data.maxTokensPerUser ?? 5,
           isExclusiveTier: data.isExclusiveTier ?? false,
-          isActive,
-          isArchived,
+          ...fields,
           tiers:
             data.tierIds && data.tierIds.length > 0
               ? { connect: data.tierIds.map((id) => ({ id })) }
@@ -1343,18 +1298,13 @@ export const dataStore = {
         },
         include: { tiers: true },
       });
-      return {
-        ...created,
-        isActive,
-        isArchived,
-        status: isArchived ? "ARCHIVED" : isActive ? "ACTIVE" : "INACTIVE",
-      } as ServiceData;
+      return withServiceStatus(created as any);
     } catch {
       // Fallback
     }
     await initMemoryDefaults();
     const id = `srv_${Date.now()}`;
-    const newService: ServiceData = {
+    const newService: ServiceData = withServiceStatus({
       id,
       name: data.name,
       slug: data.slug,
@@ -1363,13 +1313,11 @@ export const dataStore = {
       rateLimitPerHour: data.rateLimitPerHour ?? 1000,
       maxTokensPerUser: data.maxTokensPerUser ?? 5,
       isExclusiveTier: data.isExclusiveTier ?? false,
-      isActive,
-      isArchived,
+      ...fields,
       deletedAt: null,
-      status: isArchived ? "ARCHIVED" : isActive ? "ACTIVE" : "INACTIVE",
       createdAt: new Date(),
       updatedAt: new Date(),
-    };
+    });
     memoryServices.set(id, newService);
     if (data.tierIds) {
       for (const tId of data.tierIds) {
@@ -1392,7 +1340,7 @@ export const dataStore = {
       isExclusiveTier: boolean;
       isActive: boolean;
       isArchived: boolean;
-      status: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+      status: ServiceStatus;
       tierIds: string[];
     }>
   ): Promise<ServiceData | null> {
@@ -1400,26 +1348,22 @@ export const dataStore = {
     if (!existing) return null;
 
     // Requirement: "Deactivated services cannot be added to new tiers or updated."
-    const isCurrentlyDeactivated = !existing.isActive || existing.isArchived;
-    const isReactivating = data.isActive === true || data.status === "ACTIVE";
+    // DRAFT / TESTING services are pre-release and must stay editable.
+    const isCurrentlyDeactivated = existing.status === "INACTIVE" || existing.status === "ARCHIVED";
+    const isReactivating =
+      data.isActive === true || data.status === "ACTIVE" || data.status === "DRAFT" || data.status === "TESTING";
 
     if (isCurrentlyDeactivated && !isReactivating) {
       throw new Error("Deactivated services cannot be updated. Please reactivate the service first.");
     }
 
-    let isActive = data.isActive !== undefined ? data.isActive : existing.isActive;
-    let isArchived = data.isArchived !== undefined ? data.isArchived : existing.isArchived;
-
-    if (data.status === "ARCHIVED") {
-      isArchived = true;
-      isActive = false;
-    } else if (data.status === "INACTIVE") {
-      isActive = false;
-      isArchived = false;
-    } else if (data.status === "ACTIVE") {
-      isActive = true;
-      isArchived = false;
-    }
+    const fields = data.status
+      ? statusToFields(data.status)
+      : {
+          isActive: data.isActive !== undefined ? data.isActive : existing.isActive,
+          isArchived: data.isArchived !== undefined ? data.isArchived : existing.isArchived,
+          stage: (existing.stage ?? "LIVE") as ServiceStage,
+        };
 
     try {
       const { tierIds, status, ...serviceFields } = data;
@@ -1427,8 +1371,7 @@ export const dataStore = {
         where: { id },
         data: {
           ...serviceFields,
-          isActive,
-          isArchived,
+          ...fields,
           tiers:
             tierIds !== undefined
               ? { set: tierIds.map((tId) => ({ id: tId })) }
@@ -1436,12 +1379,7 @@ export const dataStore = {
         },
         include: { tiers: true },
       });
-      return {
-        ...updated,
-        isActive,
-        isArchived,
-        status: isArchived ? "ARCHIVED" : isActive ? "ACTIVE" : "INACTIVE",
-      } as ServiceData;
+      return withServiceStatus(updated as any);
     } catch {
       // Fallback
     }
@@ -1449,14 +1387,12 @@ export const dataStore = {
     const mem = memoryServices.get(id);
     if (!mem) return null;
     const { tierIds, status, ...serviceFields } = data;
-    const updated: ServiceData = {
+    const updated: ServiceData = withServiceStatus({
       ...mem,
       ...serviceFields,
-      isActive,
-      isArchived,
-      status: isArchived ? "ARCHIVED" : isActive ? "ACTIVE" : ("INACTIVE" as const),
+      ...fields,
       updatedAt: new Date(),
-    };
+    });
     memoryServices.set(id, updated);
     if (tierIds !== undefined) {
       for (const [tId, sIds] of memoryTierServices.entries()) {
@@ -1503,6 +1439,7 @@ export const dataStore = {
           role: true,
           tierId: true,
           tier: true,
+          emailVerifiedAt: true,
           createdAt: true,
           _count: {
             select: {
@@ -1621,6 +1558,8 @@ export const dataStore = {
     password?: string;
     passwordHash?: string;
     tierId?: string | null;
+    /** Mark the email as already verified (e.g. an admin set the password directly). */
+    emailVerified?: boolean;
   }) {
     let finalPasswordHash = data.passwordHash;
     if (!finalPasswordHash && data.password) {
@@ -1639,6 +1578,7 @@ export const dataStore = {
           role: data.role || Role.USER,
           passwordHash: finalPasswordHash,
           tierId: data.tierId || null,
+          emailVerifiedAt: data.emailVerified ? new Date() : null,
         },
         include: { tier: true },
       });
@@ -2714,12 +2654,15 @@ export const dataStore = {
     const period = options?.period || "7d";
     const selectedServiceId = options?.serviceId && options.serviceId !== "all" ? options.serviceId : undefined;
 
-    const [user, userTokens, userEntitlements, allServices] = await Promise.all([
+    const [user, userTokens, userEntitlements, servicesIncludingHidden] = await Promise.all([
       this.getUserById(userId),
       this.listTokens(userId),
       this.listEntitlements(userId),
       this.listServices(),
     ]);
+    // DRAFT / TESTING services are admin-only
+    const allServices =
+      user?.role === "ADMIN" ? servicesIncludingHidden : servicesIncludingHidden.filter((s) => s.stage === "LIVE");
 
     const entitledServiceIds = new Set<string>();
     for (const ent of userEntitlements) {

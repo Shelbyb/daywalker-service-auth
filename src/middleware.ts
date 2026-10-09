@@ -60,11 +60,15 @@ export async function middleware(request: NextRequest) {
   // Public paths
   const publicPaths = [
     "/login",
+    "/signup",
+    "/verify-email",
     "/forgot-password",
     "/reset-password",
     "/api/health",
     "/api/v1/auth/password/forgot",
     "/api/v1/auth/password/reset",
+    "/api/v1/auth/signup",
+    "/api/v1/auth/verify-email",
     "/docs",
     "/api/docs",
     "/api/v1/auth/login",

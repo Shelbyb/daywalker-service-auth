@@ -70,13 +70,19 @@ async function main() {
     if (existing) {
       await prisma.user.update({
         where: { email },
-        data: { passwordHash, role: Role.ADMIN, deletedAt: null, ...(name ? { name } : {}) },
+        data: {
+          passwordHash,
+          role: Role.ADMIN,
+          deletedAt: null,
+          emailVerifiedAt: existing.emailVerifiedAt ?? new Date(),
+          ...(name ? { name } : {}),
+        },
       });
       console.log(`Updated existing user ${email}: role=ADMIN, password reset.`);
     } else {
       const defaultTier = await prisma.tier.findFirst({ where: { isDefault: true, deletedAt: null } });
       await prisma.user.create({
-        data: { email, name, passwordHash, role: Role.ADMIN, tierId: defaultTier?.id ?? null },
+        data: { email, name, passwordHash, role: Role.ADMIN, tierId: defaultTier?.id ?? null, emailVerifiedAt: new Date() },
       });
       console.log(`Created admin user ${email}.`);
     }

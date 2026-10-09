@@ -4,6 +4,7 @@ import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isOriginAllowed } from "@/lib/credential";
 import { resolveClientIp } from "@/lib/auth";
+import { deriveServiceStatus } from "@/lib/service-status";
 
 export async function POST(request: Request) {
   const startTime = Date.now();
@@ -136,6 +137,26 @@ export async function POST(request: Request) {
       );
     }
 
+    const serviceStatus = deriveServiceStatus(service);
+    const tokenOwnerIsAdmin = tokenRecord.user?.role === "ADMIN";
+    const stageRejection =
+      serviceStatus === "DRAFT"
+        ? `Service '${service.name}' is in draft and cannot be used`
+        : serviceStatus === "TESTING" && !tokenOwnerIsAdmin
+          ? `Service '${service.name}' is in testing and only accepts administrator tokens`
+          : null;
+    if (stageRejection) {
+      dataStore
+        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer)
+        .catch((err) => console.warn("[Log Error]", err));
+
+      return NextResponse.json(
+        { valid: false, error: "Forbidden", message: stageRejection },
+        { status: 403 }
+      );
+    }
+    const isTesting = serviceStatus === "TESTING";
+
     if (!service.isActive) {
       return NextResponse.json(
         {
@@ -165,6 +186,7 @@ export async function POST(request: Request) {
     headers.set("X-RateLimit-Remaining", rateLimit.remaining.toString());
     headers.set("X-RateLimit-Reset", rateLimit.reset.toString());
     headers.set("X-Response-Time", `${Date.now() - startTime}ms`);
+    if (isTesting) headers.set("X-Service-Stage", "testing");
 
     // Async record usage log without blocking response
     dataStore
@@ -203,6 +225,7 @@ export async function POST(request: Request) {
         tokenId: tokenRecord.id,
         tokenName: tokenRecord.name,
         userId: tokenRecord.userId,
+        ...(isTesting ? { stage: "testing" } : {}),
         rateLimit: {
           limit: rateLimit.limit,
           remaining: rateLimit.remaining,

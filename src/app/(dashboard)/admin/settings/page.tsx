@@ -21,6 +21,8 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Ca
 import { useSettingsStore } from "@/lib/stores/useSettingsStore";
 import { EmailSettingsCard } from "@/components/admin/EmailSettingsCard";
 import { RetentionSettingsCard } from "@/components/admin/RetentionSettingsCard";
+import { SignupSettingsCard } from "@/components/admin/SignupSettingsCard";
+import { TwilioSettingsCard } from "@/components/admin/TwilioSettingsCard";
 
 export default function AdminSettingsPage() {
   const {
@@ -436,6 +438,13 @@ export default function AdminSettingsPage() {
           <EmailSettingsCard />
         </div>
         <RetentionSettingsCard />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <TwilioSettingsCard />
+        </div>
+        <SignupSettingsCard />
       </div>
     </div>
   );

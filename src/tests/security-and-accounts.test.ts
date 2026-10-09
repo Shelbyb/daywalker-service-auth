@@ -31,6 +31,7 @@ async function createUserWithPassword(prefix: string) {
     data: {
       email: `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@test.com`,
       passwordHash: await hashPassword(PASSWORD),
+      emailVerifiedAt: new Date(),
     },
   });
 }
