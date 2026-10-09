@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeAllowlist } from "@/lib/caller-allowlist";
 import { requireAuth } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
@@ -70,13 +71,14 @@ export async function PATCH(request: Request, { params }: Params) {
       );
     }
 
+    // Allowed callers: IPs, CIDR ranges, or domains (verified against the connecting IP)
     let processedOrigins: string[] | undefined = undefined;
     if (allowedOrigins !== undefined) {
-      if (Array.isArray(allowedOrigins)) {
-        processedOrigins = allowedOrigins.map((o) => String(o).trim()).filter(Boolean);
-      } else if (typeof allowedOrigins === "string") {
-        processedOrigins = allowedOrigins.split(/[\n,]+/).map((o) => o.trim()).filter(Boolean);
+      const allowlist = normalizeAllowlist(allowedOrigins);
+      if (!allowlist.ok) {
+        return NextResponse.json({ error: "Bad Request", message: allowlist.message }, { status: 400 });
       }
+      processedOrigins = allowlist.entries;
     }
 
     const updated = await dataStore.updateToken(
