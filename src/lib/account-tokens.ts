@@ -3,10 +3,17 @@ import { AccountTokenType } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getAppUrl } from "./env";
 import { sendEmail } from "./email/mailer";
-import { passwordResetEmail, inviteEmail } from "./email/templates";
+import { passwordResetEmail, inviteEmail, verificationEmail, completeSignupEmail } from "./email/templates";
 
 export const PASSWORD_RESET_TTL_MINUTES = 60;
 export const INVITE_TTL_DAYS = 7;
+export const EMAIL_VERIFICATION_TTL_HOURS = 24;
+
+const TTL_MS: Record<AccountTokenType, number> = {
+  [AccountTokenType.PASSWORD_RESET]: PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+  [AccountTokenType.INVITE]: INVITE_TTL_DAYS * 24 * 60 * 60 * 1000,
+  [AccountTokenType.EMAIL_VERIFICATION]: EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000,
+};
 
 function hashToken(raw: string): string {
   return crypto.createHash("sha256").update(raw).digest("hex");
@@ -18,10 +25,7 @@ function hashToken(raw: string): string {
  */
 export async function createAccountToken(userId: string, type: AccountTokenType): Promise<string> {
   const raw = crypto.randomBytes(32).toString("base64url");
-  const ttlMs =
-    type === AccountTokenType.INVITE
-      ? INVITE_TTL_DAYS * 24 * 60 * 60 * 1000
-      : PASSWORD_RESET_TTL_MINUTES * 60 * 1000;
+  const ttlMs = TTL_MS[type];
 
   await prisma.$transaction([
     prisma.accountToken.updateMany({
@@ -42,7 +46,7 @@ export async function findValidAccountToken(raw: string) {
   if (!raw) return null;
   const record = await prisma.accountToken.findUnique({
     where: { tokenHash: hashToken(raw) },
-    include: { user: { select: { id: true, email: true, name: true, deletedAt: true } } },
+    include: { user: { select: { id: true, email: true, name: true, deletedAt: true, emailVerifiedAt: true } } },
   });
   if (!record || record.usedAt || record.expiresAt < new Date() || record.user.deletedAt) {
     return null;
@@ -52,13 +56,24 @@ export async function findValidAccountToken(raw: string) {
 
 /**
  * Atomically mark the token used. Returns false if it was already consumed.
+ * Any emailed link proves the user controls the inbox, so the email is marked
+ * verified as well.
  */
 export async function consumeAccountToken(id: string): Promise<boolean> {
   const result = await prisma.accountToken.updateMany({
     where: { id, usedAt: null, expiresAt: { gt: new Date() } },
     data: { usedAt: new Date() },
   });
-  return result.count === 1;
+  if (result.count !== 1) return false;
+
+  const token = await prisma.accountToken.findUnique({ where: { id }, select: { userId: true } });
+  if (token) {
+    await prisma.user.updateMany({
+      where: { id: token.userId, emailVerifiedAt: null },
+      data: { emailVerifiedAt: new Date() },
+    });
+  }
+  return true;
 }
 
 function linkFor(raw: string, type: AccountTokenType): string {
@@ -78,4 +93,24 @@ export async function sendInviteEmail(
 ): Promise<void> {
   const raw = await createAccountToken(user.id, AccountTokenType.INVITE);
   await sendEmail(inviteEmail(user.email, linkFor(raw, AccountTokenType.INVITE), invitedBy, INVITE_TTL_DAYS));
+}
+
+export async function sendVerificationEmail(user: { id: string; email: string }): Promise<void> {
+  const raw = await createAccountToken(user.id, AccountTokenType.EMAIL_VERIFICATION);
+  const url = `${getAppUrl()}/verify-email?${new URLSearchParams({ token: raw }).toString()}`;
+  await sendEmail(verificationEmail(user.email, url, EMAIL_VERIFICATION_TTL_HOURS));
+}
+
+/**
+ * Repeat signup for an email whose account is still unverified: send a password-set
+ * link instead of a verification link, so the inbox owner chooses the final password.
+ * Earlier verification links are invalidated, since they would activate the old password.
+ */
+export async function sendCompleteSignupEmail(user: { id: string; email: string }): Promise<void> {
+  await prisma.accountToken.updateMany({
+    where: { userId: user.id, type: AccountTokenType.EMAIL_VERIFICATION, usedAt: null },
+    data: { usedAt: new Date() },
+  });
+  const raw = await createAccountToken(user.id, AccountTokenType.PASSWORD_RESET);
+  await sendEmail(completeSignupEmail(user.email, linkFor(raw, AccountTokenType.PASSWORD_RESET), PASSWORD_RESET_TTL_MINUTES));
 }

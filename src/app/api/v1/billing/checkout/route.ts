@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { getAppUrl } from "@/lib/env";
 import { getStripe, isSimulatedCheckoutAllowed, stripeModeFromKey } from "@/lib/stripe";
+import { isServiceVisibleTo } from "@/lib/service-status";
 
 export async function POST(request: Request) {
   const auth = await requireAuth(request, "tokens:write");
@@ -61,19 +62,19 @@ export async function POST(request: Request) {
         ? await dataStore.getServiceById(serviceId)
         : await dataStore.getServiceBySlug(serviceSlug);
 
-      if (!service) {
+      if (!service || !isServiceVisibleTo(service, auth.user.role)) {
         return NextResponse.json(
           { error: "Not Found", message: "Target service not found" },
           { status: 404 }
         );
       }
 
-      // Requirement: Deactivated / archived services cannot be purchased
-      if (!service.isActive || service.isArchived || service.deletedAt) {
+      // Requirement: only LIVE, active services can be purchased (not draft, testing, inactive, or archived)
+      if (service.status !== "ACTIVE" || service.deletedAt) {
         return NextResponse.json(
           {
             error: "Bad Request",
-            message: `Service '${service.name}' is deactivated or archived and cannot be purchased.`,
+            message: `Service '${service.name}' is not available for purchase.`,
           },
           { status: 400 }
         );

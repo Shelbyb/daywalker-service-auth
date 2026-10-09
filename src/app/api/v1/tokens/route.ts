@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { generateApiToken } from "@/lib/token";
+import { isServiceVisibleTo } from "@/lib/service-status";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request, "tokens:read");
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
     }
 
     const service = await dataStore.getServiceById(serviceId);
-    if (!service) {
+    if (!service || !isServiceVisibleTo(service, auth.user.role)) {
       return NextResponse.json(
         { error: "Not Found", message: "Service not found" },
         { status: 404 }

@@ -17,6 +17,7 @@ import {
   faWandMagicSparkles,
   faLock,
   faGear,
+  faHeartPulse,
   faScroll,
   faShield,
   faChevronDown,
@@ -65,7 +66,10 @@ const ADMIN_GROUPS: { title: string; links: NavLink[] }[] = [
   },
   {
     title: "System",
-    links: [{ label: "Settings", href: "/admin/settings", icon: faGear }],
+    links: [
+      { label: "Settings", href: "/admin/settings", icon: faGear },
+      { label: "System Status", href: "/admin/status", icon: faHeartPulse },
+    ],
   },
 ];
 

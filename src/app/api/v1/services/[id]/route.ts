@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
+import { isServiceStatus, isServiceVisibleTo } from "@/lib/service-status";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -16,7 +17,8 @@ export async function GET(request: Request, { params }: Params) {
   const { id } = await params;
   const service = await dataStore.getServiceById(id);
 
-  if (!service) {
+  // Hidden (DRAFT / TESTING) services 404 for non-admins so they can't be enumerated
+  if (!service || !isServiceVisibleTo(service, auth.user.role)) {
     return NextResponse.json(
       { error: "Not Found", message: "Service not found" },
       { status: 404 }
@@ -40,6 +42,13 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json(
       { error: "Not Found", message: "Service not found" },
       { status: 404 }
+    );
+  }
+
+  if (body.status !== undefined && !isServiceStatus(body.status)) {
+    return NextResponse.json(
+      { error: "Bad Request", message: "status must be one of ACTIVE, INACTIVE, ARCHIVED, DRAFT, TESTING" },
+      { status: 400 }
     );
   }
 

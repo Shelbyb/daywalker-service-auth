@@ -11,12 +11,43 @@ import {
   faKey,
   faWandMagicSparkles,
   faLayerGroup,
+  faRocket,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { SkeletonServiceGrid } from "@/components/ui/Skeleton";
 import { Pagination, SearchInput } from "@/components/ui/Pagination";
+import { SERVICE_STATUS_ORDER, type ServiceStatus } from "@/lib/service-status";
+
+const STATUS_BADGES: Record<ServiceStatus, { label: string; className: string }> = {
+  ACTIVE: { label: "Active", className: "bg-emerald-950/80 text-emerald-400 border-emerald-800" },
+  TESTING: { label: "Testing", className: "bg-amber-950/80 text-amber-300 border-amber-800" },
+  DRAFT: { label: "Draft", className: "bg-slate-800/80 text-slate-300 border-slate-600" },
+  INACTIVE: { label: "Inactive", className: "bg-orange-950/80 text-orange-300 border-orange-800" },
+  ARCHIVED: { label: "Archived", className: "bg-purple-950/80 text-purple-300 border-purple-800" },
+};
+
+const STATUS_TABS: { key: "ALL" | ServiceStatus; label: string; activeClass: string }[] = [
+  { key: "ALL", label: "All Services", activeClass: "bg-indigo-600" },
+  { key: "ACTIVE", label: "Active", activeClass: "bg-emerald-600" },
+  { key: "TESTING", label: "Testing", activeClass: "bg-amber-600" },
+  { key: "DRAFT", label: "Draft", activeClass: "bg-slate-600" },
+  { key: "INACTIVE", label: "Inactive / Deactivated", activeClass: "bg-orange-600" },
+  { key: "ARCHIVED", label: "Archived", activeClass: "bg-purple-600" },
+];
+
+const STATUS_OPTIONS: { value: ServiceStatus; label: string }[] = [
+  { value: "DRAFT", label: "DRAFT (Admin-only, never validates through the API)" },
+  { value: "TESTING", label: "TESTING (Admin-only, validates for admin-owned tokens only)" },
+  { value: "ACTIVE", label: "ACTIVE (Live: visible to users, purchasable, validates)" },
+  { value: "INACTIVE", label: "INACTIVE / DEACTIVATED (Viewable, cannot be purchased, updated, or added to new tiers)" },
+  { value: "ARCHIVED", label: "ARCHIVED (Restricted to admin archives view)" },
+];
+
+function serviceStatusOf(s: { status?: ServiceStatus; isActive: boolean; isArchived?: boolean }): ServiceStatus {
+  return s.status || (s.isArchived ? "ARCHIVED" : s.isActive ? "ACTIVE" : "INACTIVE");
+}
 
 interface Tier {
   id: string;
@@ -35,7 +66,7 @@ interface Service {
   isExclusiveTier: boolean;
   isActive: boolean;
   isArchived?: boolean;
-  status?: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+  status?: ServiceStatus;
   tiers?: Tier[];
   createdAt: string;
 }
@@ -46,7 +77,7 @@ export default function AdminServicesPage() {
   const [loading, setLoading] = useState(true);
 
   // Tab & Sorting
-  const [activeTab, setActiveTab] = useState<"ALL" | "ACTIVE" | "INACTIVE" | "ARCHIVED">("ALL");
+  const [activeTab, setActiveTab] = useState<"ALL" | ServiceStatus>("ALL");
   const [sortBy, setSortBy] = useState<"name" | "status" | "rpm" | "createdAt">("name");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
@@ -67,7 +98,8 @@ export default function AdminServicesPage() {
   const [newRph, setNewRph] = useState(1000);
   const [newMaxTokens, setNewMaxTokens] = useState(5);
   const [newIsExclusive, setNewIsExclusive] = useState(false);
-  const [newStatus, setNewStatus] = useState<"ACTIVE" | "INACTIVE" | "ARCHIVED">("ACTIVE");
+  // New services start as drafts so they can be configured before anyone sees them
+  const [newStatus, setNewStatus] = useState<ServiceStatus>("DRAFT");
   const [newTierIds, setNewTierIds] = useState<string[]>([]);
 
   // Edit form state
@@ -124,7 +156,7 @@ export default function AdminServicesPage() {
     setNewRph(1000);
     setNewMaxTokens(5);
     setNewIsExclusive(false);
-    setNewStatus("ACTIVE");
+    setNewStatus("DRAFT");
     setNewTierIds(tiers.map((t) => t.id));
     setErrorMsg("");
     setIsCreateOpen(true);
@@ -208,7 +240,7 @@ export default function AdminServicesPage() {
 
   const handleToggleServiceStatus = async (
     service: Service,
-    status: "ACTIVE" | "INACTIVE" | "ARCHIVED"
+    status: ServiceStatus
   ) => {
     try {
       const res = await fetch(`/api/v1/services/${service.id}`, {
@@ -258,12 +290,8 @@ export default function AdminServicesPage() {
   const filteredServices = useMemo(() => {
     let result = [...services];
 
-    if (activeTab === "ACTIVE") {
-      result = result.filter((s) => s.status === "ACTIVE" || (s.isActive && !s.isArchived));
-    } else if (activeTab === "INACTIVE") {
-      result = result.filter((s) => s.status === "INACTIVE" || (!s.isActive && !s.isArchived));
-    } else if (activeTab === "ARCHIVED") {
-      result = result.filter((s) => s.status === "ARCHIVED" || s.isArchived);
+    if (activeTab !== "ALL") {
+      result = result.filter((s) => serviceStatusOf(s) === activeTab);
     }
 
     if (searchQuery.trim()) {
@@ -284,11 +312,8 @@ export default function AdminServicesPage() {
         return sortOrder === "desc" ? b.rateLimitPerMinute - a.rateLimitPerMinute : a.rateLimitPerMinute - b.rateLimitPerMinute;
       }
       if (sortBy === "status") {
-        const order = { ACTIVE: 1, INACTIVE: 2, ARCHIVED: 3 };
-        const statusA = a.status || (a.isArchived ? "ARCHIVED" : a.isActive ? "ACTIVE" : "INACTIVE");
-        const statusB = b.status || (b.isArchived ? "ARCHIVED" : b.isActive ? "ACTIVE" : "INACTIVE");
-        const valA = order[statusA] || 1;
-        const valB = order[statusB] || 1;
+        const valA = SERVICE_STATUS_ORDER[serviceStatusOf(a)] || 1;
+        const valB = SERVICE_STATUS_ORDER[serviceStatusOf(b)] || 1;
         return sortOrder === "desc" ? valB - valA : valA - valB;
       }
       return 0;
@@ -297,18 +322,18 @@ export default function AdminServicesPage() {
     return result;
   }, [services, activeTab, searchQuery, sortBy, sortOrder]);
 
-  const activeCount = useMemo(
-    () => services.filter((s) => s.status === "ACTIVE" || (s.isActive && !s.isArchived)).length,
-    [services]
-  );
-  const inactiveCount = useMemo(
-    () => services.filter((s) => s.status === "INACTIVE" || (!s.isActive && !s.isArchived)).length,
-    [services]
-  );
-  const archivedCount = useMemo(
-    () => services.filter((s) => s.status === "ARCHIVED" || s.isArchived).length,
-    [services]
-  );
+  const statusCounts = useMemo(() => {
+    const counts: Record<"ALL" | ServiceStatus, number> = {
+      ALL: services.length,
+      ACTIVE: 0,
+      TESTING: 0,
+      DRAFT: 0,
+      INACTIVE: 0,
+      ARCHIVED: 0,
+    };
+    for (const s of services) counts[serviceStatusOf(s)] += 1;
+    return counts;
+  }, [services]);
 
   const paginatedServices = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -335,73 +360,25 @@ export default function AdminServicesPage() {
       <div className="space-y-3">
         {/* View Tabs */}
         <div className="flex items-center space-x-1 border-b border-slate-800 pb-2 overflow-x-auto">
-          <button
-            onClick={() => {
-              setActiveTab("ALL");
-              setCurrentPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 ${
-              activeTab === "ALL"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <span>All Services</span>
-            <span className="rounded-full bg-slate-950/60 px-1.5 py-0.2 text-[10px] font-mono">
-              {services.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab("ACTIVE");
-              setCurrentPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 ${
-              activeTab === "ACTIVE"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <span>Active</span>
-            <span className="rounded-full bg-slate-950/60 px-1.5 py-0.2 text-[10px] font-mono">
-              {activeCount}
-            </span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab("INACTIVE");
-              setCurrentPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 ${
-              activeTab === "INACTIVE"
-                ? "bg-amber-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <span>Inactive / Deactivated</span>
-            <span className="rounded-full bg-slate-950/60 px-1.5 py-0.2 text-[10px] font-mono">
-              {inactiveCount}
-            </span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab("ARCHIVED");
-              setCurrentPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 ${
-              activeTab === "ARCHIVED"
-                ? "bg-purple-600 text-white shadow-sm"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/50"
-            }`}
-          >
-            <span>Archived</span>
-            <span className="rounded-full bg-slate-950/60 px-1.5 py-0.2 text-[10px] font-mono">
-              {archivedCount}
-            </span>
-          </button>
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => {
+                setActiveTab(tab.key);
+                setCurrentPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 ${
+                activeTab === tab.key
+                  ? `${tab.activeClass} text-white shadow-sm`
+                  : "text-slate-400 hover:text-white hover:bg-slate-800/50"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="rounded-full bg-slate-950/60 px-1.5 py-0.2 text-[10px] font-mono">
+                {statusCounts[tab.key]}
+              </span>
+            </button>
+          ))}
         </div>
 
         {/* Search & Sort Controls */}
@@ -494,19 +471,13 @@ export default function AdminServicesPage() {
                           EXCLUSIVE
                         </span>
                       )}
-                      {service.isArchived || service.status === "ARCHIVED" ? (
-                        <span className="rounded-full bg-purple-950/80 text-purple-300 border border-purple-800 px-2 py-0.5 text-xs font-semibold">
-                          Archived
-                        </span>
-                      ) : !service.isActive || service.status === "INACTIVE" ? (
-                        <span className="rounded-full bg-amber-950/80 text-amber-300 border border-amber-800 px-2 py-0.5 text-xs font-semibold">
-                          Inactive
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-emerald-950/80 text-emerald-400 border border-emerald-800 px-2 py-0.5 text-xs font-semibold">
-                          Active
-                        </span>
-                      )}
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                          STATUS_BADGES[serviceStatusOf(service)].className
+                        }`}
+                      >
+                        {STATUS_BADGES[serviceStatusOf(service)].label}
+                      </span>
                     </div>
                   </CardHeader>
 
@@ -562,7 +533,42 @@ export default function AdminServicesPage() {
                 <div className="mt-5 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center space-x-1.5">
                     {/* Status Toggles */}
-                    {service.isArchived || service.status === "ARCHIVED" ? (
+                    {serviceStatusOf(service) === "DRAFT" || serviceStatusOf(service) === "TESTING" ? (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (confirm(`Publish '${service.name}'? It becomes visible to all users and validates for every token.`)) {
+                              handleToggleServiceStatus(service, "ACTIVE");
+                            }
+                          }}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 hover:bg-emerald-950/40"
+                        >
+                          <FontAwesomeIcon icon={faRocket} className="h-3 w-3 mr-1" />
+                          Publish
+                        </Button>
+                        {serviceStatusOf(service) === "DRAFT" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleToggleServiceStatus(service, "TESTING")}
+                            className="text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-950/40"
+                          >
+                            Start Testing
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleToggleServiceStatus(service, "DRAFT")}
+                            className="text-xs text-slate-400 hover:text-slate-300 hover:bg-slate-800/60"
+                          >
+                            Back to Draft
+                          </Button>
+                        )}
+                      </>
+                    ) : service.isArchived || service.status === "ARCHIVED" ? (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -744,12 +750,14 @@ export default function AdminServicesPage() {
             </label>
             <select
               value={newStatus}
-              onChange={(e) => setNewStatus(e.target.value as any)}
+              onChange={(e) => setNewStatus(e.target.value as ServiceStatus)}
               className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
             >
-              <option value="ACTIVE">ACTIVE (Available for token issuance and tier usage)</option>
-              <option value="INACTIVE">INACTIVE / DEACTIVATED (Viewable, cannot be purchased, updated, or added to new tiers)</option>
-              <option value="ARCHIVED">ARCHIVED (Restricted to admin archives view)</option>
+              {STATUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -946,30 +954,23 @@ export default function AdminServicesPage() {
                 Service Lifecycle Status
               </label>
               <select
-                value={
-                  editingService.status ||
-                  (editingService.isArchived
-                    ? "ARCHIVED"
-                    : editingService.isActive
-                    ? "ACTIVE"
-                    : "INACTIVE")
-                }
+                value={serviceStatusOf(editingService)}
                 onChange={(e) => {
-                  const val = e.target.value as any;
+                  const val = e.target.value as ServiceStatus;
                   setEditingService({
                     ...editingService,
                     status: val,
-                    isActive: val === "ACTIVE",
+                    isActive: val !== "INACTIVE" && val !== "ARCHIVED",
                     isArchived: val === "ARCHIVED",
                   });
                 }}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
               >
-                <option value="ACTIVE">ACTIVE (Accept queries & generate keys)</option>
-                <option value="INACTIVE">
-                  INACTIVE / DEACTIVATED (Viewable, cannot be purchased, updated or added to new tiers)
-                </option>
-                <option value="ARCHIVED">ARCHIVED (Restricted to admin archives view)</option>
+                {STATUS_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
 

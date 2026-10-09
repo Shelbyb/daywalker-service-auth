@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faShield, faShieldHalved, faCopy, faCheck, faKey } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
+import { SmsMfaSection } from "@/components/account/SmsMfaSection";
 
 const inputClass =
   "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none";
@@ -23,7 +24,9 @@ async function mfaRequest(body: Record<string, unknown>) {
 }
 
 export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRecoveryCodes?: boolean }) {
+  // `enabled` is the authenticator app (TOTP); SMS is managed by SmsMfaSection
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [sms, setSms] = useState({ enabled: false, available: false, maskedPhone: null as string | null });
   const [remaining, setRemaining] = useState(0);
   const [mode, setMode] = useState<Mode>("idle");
   const [setupData, setSetupData] = useState<{ secret: string; qrCodeDataUrl: string } | null>(null);
@@ -39,6 +42,7 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
       .then((r) => r.json())
       .then((d) => {
         setEnabled(Boolean(d.mfaEnabled));
+        setSms({ enabled: Boolean(d.smsMfaEnabled), available: Boolean(d.smsAvailable), maskedPhone: d.maskedPhone ?? null });
         setRemaining(d.recoveryCodesRemaining ?? 0);
       })
       .catch(() => setEnabled(false));
@@ -79,7 +83,8 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
     e.preventDefault();
     run(async () => {
       const data = await mfaRequest({ action: "enable", code });
-      setRecoveryCodes(data.recoveryCodes);
+      // No new codes when SMS 2FA already issued a set (they're shared)
+      setRecoveryCodes(data.recoveryCodes ?? null);
       reset();
       await loadStatus();
     });
@@ -103,12 +108,15 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const anyEnabled = Boolean(enabled || sms.enabled);
+  const methods = [enabled && "authenticator app", sms.enabled && "text message"].filter(Boolean).join(" and ");
+
   return (
     <Card>
       <CardHeader>
         <div>
           <CardTitle className="flex items-center gap-2">
-            {enabled ? (
+            {anyEnabled ? (
               <FontAwesomeIcon icon={faShield} className="h-5 w-5 text-emerald-400" />
             ) : (
               <FontAwesomeIcon icon={faShieldHalved} className="h-5 w-5 text-amber-400" />
@@ -116,19 +124,21 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
             Two-Factor Authentication
           </CardTitle>
           <CardDescription>
-            {enabled
-              ? `Enabled. ${remaining} recovery code${remaining === 1 ? "" : "s"} remaining.`
-              : "Protect your account with a code from an authenticator app (1Password, Google Authenticator, Authy…)."}
+            {anyEnabled
+              ? `Enabled via ${methods}. ${remaining} recovery code${remaining === 1 ? "" : "s"} remaining.`
+              : sms.available
+                ? "Protect your account with a code from an authenticator app (1Password, Google Authenticator, Authy…) or by text message."
+                : "Protect your account with a code from an authenticator app (1Password, Google Authenticator, Authy…)."}
           </CardDescription>
         </div>
       </CardHeader>
 
-      {enabled === false && isAdmin && mode === "idle" && (
+      {enabled === false && !sms.enabled && isAdmin && mode === "idle" && (
         <div className="mb-4 rounded-lg border border-amber-800 bg-amber-950/50 p-3 text-xs text-amber-200">
           Administrator accounts should always use two-factor authentication.
         </div>
       )}
-      {enabled && (lowRecoveryCodes || remaining <= 3) && mode === "idle" && !recoveryCodes && (
+      {anyEnabled && (lowRecoveryCodes || remaining <= 3) && mode === "idle" && !recoveryCodes && (
         <div className="mb-4 rounded-lg border border-amber-800 bg-amber-950/50 p-3 text-xs text-amber-200">
           You are running low on recovery codes. Generate a new set and store it safely.
         </div>
@@ -141,8 +151,8 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
       {recoveryCodes && (
         <div className="mb-4 space-y-3 rounded-lg border border-indigo-800 bg-indigo-950/40 p-4">
           <p className="text-xs text-indigo-200">
-            Save these recovery codes somewhere safe. Each can be used once if you lose access to your authenticator.
-            They will not be shown again.
+            Save these recovery codes somewhere safe. Each can be used once if you lose access to your authenticator
+            app or phone. They will not be shown again.
           </p>
           <div className="grid grid-cols-2 gap-2 font-mono text-sm text-white">
             {recoveryCodes.map((c) => (
@@ -165,7 +175,7 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
 
       {mode === "idle" && enabled === false && (
         <Button onClick={startSetup} isLoading={busy}>
-          Set Up Two-Factor
+          {sms.enabled ? "Add Authenticator App" : "Set Up Authenticator App"}
         </Button>
       )}
 
@@ -175,7 +185,7 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
             Regenerate Recovery Codes
           </Button>
           <Button variant="outline" className="text-rose-300 hover:text-rose-200" onClick={() => setMode("disable")}>
-            Disable Two-Factor
+            Disable Authenticator App
           </Button>
         </div>
       )}
@@ -245,13 +255,23 @@ export function MfaCard({ isAdmin, lowRecoveryCodes }: { isAdmin: boolean; lowRe
           />
           <div className="flex gap-2">
             <Button type="submit" isLoading={busy}>
-              {mode === "disable" ? "Disable Two-Factor" : "Generate New Codes"}
+              {mode === "disable" ? "Disable Authenticator App" : "Generate New Codes"}
             </Button>
             <Button type="button" variant="outline" onClick={reset}>
               Cancel
             </Button>
           </div>
         </form>
+      )}
+      {enabled !== null && mode === "idle" && (
+        <SmsMfaSection
+          enabled={sms.enabled}
+          available={sms.available}
+          maskedPhone={sms.maskedPhone}
+          totpEnabled={Boolean(enabled)}
+          onChanged={loadStatus}
+          onRecoveryCodes={setRecoveryCodes}
+        />
       )}
     </Card>
   );
