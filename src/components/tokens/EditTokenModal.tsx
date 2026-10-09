@@ -132,13 +132,13 @@ export function EditTokenModal({
           </div>
           <textarea
             rows={3}
-            placeholder="e.g. 203.0.113.7, 198.51.100.0/24, api.myapp.com"
+            placeholder="e.g. api.myapp.com, *.myapp.com, 203.0.113.7, 198.51.100.0/24"
             value={allowedOrigins}
             onChange={(e) => setAllowedOrigins(e.target.value)}
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none font-mono"
           />
           <p className="mt-1 text-[11px] text-slate-400">
-            IP addresses, CIDR ranges (<code className="text-indigo-300 font-mono">203.0.113.0/24</code>), or domains. Checked against the caller&apos;s real connecting IP: a domain matches when it resolves (DNS) to that IP. Wildcard domains aren&apos;t supported. Leave empty to allow any caller.
+            IP addresses, CIDR ranges (<code className="text-indigo-300 font-mono">203.0.113.0/24</code>), domains, or wildcard domains (<code className="text-indigo-300 font-mono">*.myapp.com</code>). The caller&apos;s hostname only counts after a DNS check confirms it points to the IP the request came from. Leave empty to allow any caller.
           </p>
         </div>
 

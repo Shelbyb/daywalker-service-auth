@@ -21,7 +21,7 @@ export function getOpenApiServers() {
 }
 
 const ALLOWLIST_DESCRIPTION =
-  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), or a domain (api.myapp.com). Entries are checked against the caller's real connecting IP as reported by the edge. A domain matches when its DNS A/AAAA records include that IP. Wildcard domains aren't supported. Empty allows any caller.";
+  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), a domain (api.myapp.com), or a wildcard domain (*.myapp.com, subdomains only). IP and CIDR entries are matched against the caller's real connecting IP as reported by the edge. Domain and wildcard entries are matched against the hostname the caller sends (Origin, Referer, or X-Caller-Origin) only after DNS confirms that hostname resolves to the connecting IP; a domain entry also matches when it resolves to the connecting IP itself. Empty allows any caller.";
 
 export const userOpenApiSpec = {
   openapi: "3.0.3",
@@ -116,7 +116,7 @@ export const userOpenApiSpec = {
             type: "array",
             items: { type: "string" },
             description: ALLOWLIST_DESCRIPTION,
-            example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
+            example: ["api.myapp.com", "*.myapp.com", "203.0.113.7"],
           },
           status: { type: "string", enum: ["ACTIVE", "REVOKED", "EXPIRED"], example: "ACTIVE" },
           expiresAt: { type: "string", format: "date-time", nullable: true },
@@ -199,7 +199,7 @@ export const userOpenApiSpec = {
         tags: ["Token Validation"],
         summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
         description:
-          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller's real connecting IP (as reported by the edge) must match an allowed IP or CIDR range, or be one of the IPs an allowed domain resolves to. Request headers such as Origin, Referer, or X-Forwarded-Host are never used for this check, because callers can set them freely.",
+          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller must match it. The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. For domain and wildcard entries, send your hostname in Origin (browsers do this automatically), Referer, or X-Caller-Origin; it only counts if its DNS A/AAAA records include the connecting IP, so it can't be spoofed. Body fields are never used.",
         requestBody: {
           required: true,
           content: {
@@ -278,7 +278,7 @@ export const userOpenApiSpec = {
                     type: "array",
                     items: { type: "string" },
                     description: ALLOWLIST_DESCRIPTION,
-                    example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
+                    example: ["api.myapp.com", "*.myapp.com", "203.0.113.7"],
                   },
                   expiresAt: { type: "string", format: "date-time", nullable: true },
                 },
@@ -339,7 +339,7 @@ export const userOpenApiSpec = {
                     type: "array",
                     items: { type: "string" },
                     description: ALLOWLIST_DESCRIPTION,
-                    example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
+                    example: ["api.myapp.com", "*.myapp.com", "203.0.113.7"],
                   },
                 },
               },
@@ -551,7 +551,7 @@ export const adminOpenApiSpec = {
             type: "array",
             items: { type: "string" },
             description: ALLOWLIST_DESCRIPTION,
-            example: ["203.0.113.7", "198.51.100.0/24", "api.myapp.com"],
+            example: ["api.myapp.com", "*.myapp.com", "203.0.113.7"],
           },
           status: { type: "string", enum: ["ACTIVE", "REVOKED", "EXPIRED"], example: "ACTIVE" },
           expiresAt: { type: "string", format: "date-time", nullable: true },
@@ -1126,7 +1126,7 @@ export const adminOpenApiSpec = {
         tags: ["Tokens"],
         summary: "Validate incoming API token against service",
         description:
-          "If the token has an allowlist, the caller's real connecting IP (as reported by the edge) must match an allowed IP or CIDR range, or be one of the IPs an allowed domain resolves to. Request headers such as Origin, Referer, or X-Forwarded-Host are never used for this check, because callers can set them freely.",
+          "If the token has an allowlist, the caller must match it. The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. For domain and wildcard entries, send your hostname in Origin (browsers do this automatically), Referer, or X-Caller-Origin; it only counts if its DNS A/AAAA records include the connecting IP, so it can't be spoofed. Body fields are never used.",
         requestBody: {
           required: true,
           content: {

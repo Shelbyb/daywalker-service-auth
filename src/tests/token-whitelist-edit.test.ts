@@ -118,7 +118,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     ]);
 
     // Entries that can't be verified against a connecting IP are refused
-    for (const bad of ["*.api.company.com", "not a host!", "10.0.0.0/33"]) {
+    for (const bad of ["*.com", "not a host!", "10.0.0.0/33"]) {
       const res = await updateTokenRoute(
         new Request(`http://localhost:3000/api/v1/tokens/${token.id}`, {
           method: "PATCH",
@@ -237,7 +237,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     assert.deepStrictEqual(body.token.allowedOrigins, ["admin-allowed.com"]);
   });
 
-  it("never trusts caller-controlled headers or body fields, only the connecting IP", async () => {
+  it("only trusts a claimed hostname when DNS ties it to the connecting IP", async () => {
     const { rawToken, tokenHash, keyPrefix } = generateApiToken();
     await dataStore.createToken({
       name: "Server-to-Server Backend Token",
@@ -287,9 +287,45 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       assert.strictEqual(body.valid, false);
       assert.ok(body.message.includes(attacker));
 
-      // 5. No verifiable connecting IP at all: an allowlisted token is refused
+      // 5. A server naming itself is accepted once DNS confirms the name points at its IP
+      const named = await validateFrom("68.183.100.87", rawToken, testService.slug, {
+        headers: { "X-Caller-Origin": "work.daywalker.dev" },
+      });
+      assert.strictEqual(named.status, 200);
+
+      // 6. No verifiable connecting IP at all: an allowlisted token is refused
       const noIp = await validateFrom(null, rawToken, testService.slug, { headers: { Origin: "https://work.daywalker.dev" } });
       assert.strictEqual(noIp.status, 403);
+    } finally {
+      setDnsOverridesForTests(null);
+    }
+  });
+
+  it("verifies blah.daywalker.dev by DNS against a wildcard allowlist", async () => {
+    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    await dataStore.createToken({
+      name: "Wildcard Token",
+      keyPrefix,
+      tokenHash,
+      userId: userSession.user.id,
+      serviceId: testService.id,
+      allowedOrigins: ["*.daywalker.dev"],
+    });
+    setDnsOverridesForTests({ "blah.daywalker.dev": ["159.203.10.20"] });
+    try {
+      const fromBlah = { headers: { Origin: "https://blah.daywalker.dev" } };
+      // Request really comes from blah.daywalker.dev's IP
+      assert.strictEqual((await validateFrom("159.203.10.20", rawToken, testService.slug, fromBlah)).status, 200);
+      // Same Origin header sent from somewhere else
+      const forged = await validateFrom("45.33.32.156", rawToken, testService.slug, fromBlah);
+      assert.strictEqual(forged.status, 403);
+      assert.match((await forged.json()).message, /blah\.daywalker\.dev.*45\.33\.32\.156/);
+      // A host outside the wildcard, even with correct DNS
+      setDnsOverridesForTests({ "blah.daywalker.com": ["159.203.10.20"] });
+      const outside = await validateFrom("159.203.10.20", rawToken, testService.slug, {
+        headers: { Origin: "https://blah.daywalker.com" },
+      });
+      assert.strictEqual(outside.status, 403);
     } finally {
       setDnsOverridesForTests(null);
     }
