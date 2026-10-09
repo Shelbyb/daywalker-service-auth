@@ -13,6 +13,7 @@ import {
   faGear,
   faWandMagicSparkles,
   faUserCheck,
+  faEnvelopeCircleCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
@@ -35,6 +36,7 @@ interface UserItem {
   role: "ADMIN" | "USER";
   tierId?: string | null;
   tier?: TierItem | null;
+  emailVerifiedAt?: string | null;
   createdAt?: string;
   _count?: {
     entitlements?: number;
@@ -252,6 +254,26 @@ export default function AdminUsersPage() {
       });
       const data = await res.json();
       setNotice({ tone: res.ok ? "success" : "error", text: data.message || "Request failed" });
+    } catch (err: any) {
+      setNotice({ tone: "error", text: err.message });
+    }
+  };
+
+  const handleVerificationAction = async (user: UserItem, action: "resend_verification" | "mark_verified") => {
+    const prompt =
+      action === "mark_verified"
+        ? `Mark '${user.email}' as verified without them clicking the link?`
+        : `Email a new verification link to '${user.email}'?`;
+    if (!confirm(prompt)) return;
+    try {
+      const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      setNotice({ tone: res.ok ? "success" : "error", text: data.message || "Request failed" });
+      if (res.ok && action === "mark_verified") await loadData();
     } catch (err: any) {
       setNotice({ tone: "error", text: err.message });
     }
@@ -578,7 +600,17 @@ export default function AdminUsersPage() {
                   return (
                     <tr key={u.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="px-6 py-3.5">
-                        <div className="font-medium text-white">{u.name || "—"}</div>
+                        <div className="font-medium text-white flex items-center gap-1.5">
+                          <span>{u.name || "—"}</span>
+                          {!u.emailVerifiedAt && (
+                            <span
+                              className="rounded-full border border-amber-800 bg-amber-950/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
+                              title="This user hasn't verified their email address and can't sign in yet"
+                            >
+                              Unverified
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] font-mono text-slate-400">{u.email}</div>
                       </td>
                       <td className="px-6 py-3.5">
@@ -624,6 +656,28 @@ export default function AdminUsersPage() {
                           <FontAwesomeIcon icon={faGear} className="mr-1 h-3.5 w-3.5" />
                           Role/Tier
                         </Button>
+                        {!u.emailVerifiedAt && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleVerificationAction(u, "resend_verification")}
+                              className="text-xs text-amber-300 hover:text-amber-200"
+                              title="Resend the email verification link"
+                            >
+                              Resend verification
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleVerificationAction(u, "mark_verified")}
+                              className="text-xs text-emerald-400 hover:text-emerald-300"
+                              title="Mark this email as verified"
+                            >
+                              <FontAwesomeIcon icon={faEnvelopeCircleCheck} className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"

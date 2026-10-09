@@ -61,6 +61,39 @@ ${button(url, "Set your password")}`
   };
 }
 
+export function verificationEmail(to: string, url: string, expiresHours: number): EmailMessage {
+  return {
+    to,
+    subject: "Verify your ServiceAuth email",
+    text: `Welcome to ServiceAuth! Confirm that ${to} is your email address to finish creating your account.\n\nVerify it here (link expires in ${expiresHours} hours):\n${url}\n\nIf you didn't sign up, you can ignore this email.`,
+    html: layout(
+      "Verify your email",
+      `<p style="line-height:1.6">Welcome to ServiceAuth! Confirm that <strong>${escapeHtml(to)}</strong> is your email address to finish creating your account. This link expires in ${expiresHours} hours and can be used once.</p>
+${button(url, "Verify email")}
+<p style="font-size:13px;color:#94a3b8">If you didn't sign up, you can ignore this email.</p>`
+    ),
+  };
+}
+
+/**
+ * Sent when someone signs up with an email that already has an unverified account.
+ * The recipient chooses the password, so an earlier signup by someone else can't
+ * leave a password they know on an account the inbox owner later verifies.
+ */
+export function completeSignupEmail(to: string, url: string, expiresMinutes: number): EmailMessage {
+  return {
+    to,
+    subject: "Finish creating your ServiceAuth account",
+    text: `Someone (hopefully you) tried to create a ServiceAuth account for ${to}, which is waiting to be verified.\n\nChoose your password to verify your email and finish signing up (link expires in ${expiresMinutes} minutes):\n${url}\n\nIf you didn't sign up, you can ignore this email.`,
+    html: layout(
+      "Finish creating your account",
+      `<p style="line-height:1.6">Someone (hopefully you) tried to create a ServiceAuth account for <strong>${escapeHtml(to)}</strong>, which is waiting to be verified. Choose your password to verify your email and finish signing up. This link expires in ${expiresMinutes} minutes and can be used once.</p>
+${button(url, "Choose password")}
+<p style="font-size:13px;color:#94a3b8">If you didn't sign up, you can ignore this email.</p>`
+    ),
+  };
+}
+
 export function testEmail(to: string, host: string): EmailMessage {
   return {
     to,

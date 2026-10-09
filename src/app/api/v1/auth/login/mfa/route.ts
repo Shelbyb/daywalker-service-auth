@@ -5,15 +5,20 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { decryptData } from "@/lib/encryption";
 import { verifyTotp, hashRecoveryCode } from "@/lib/totp";
+import { checkSmsVerification, describeSmsError } from "@/lib/twilio";
 
 /**
  * Second login step for MFA-enabled accounts: exchange the challenge token from
- * POST /api/v1/auth/login plus a TOTP (or recovery) code for a session.
+ * POST /api/v1/auth/login plus a code for a session.
+ *
+ * Body: { mfaToken, code, method? } where method is "totp" (authenticator app) or
+ * "sms" (code texted via POST /api/v1/auth/login/mfa/sms). Defaults to TOTP when it's
+ * enabled. A recovery code is accepted with either method.
  */
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const { mfaToken, code } = body as { mfaToken?: unknown; code?: unknown };
+    const { mfaToken, code, method } = body as { mfaToken?: unknown; code?: unknown; method?: unknown };
 
     if (typeof mfaToken !== "string" || typeof code !== "string" || !code.trim()) {
       return NextResponse.json(
@@ -39,7 +44,7 @@ export async function POST(request: Request) {
     }
 
     const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
-    if (!user || !user.mfaEnabled || !user.mfaSecret) {
+    if (!user || !(user.mfaEnabled || user.smsMfaEnabled)) {
       return NextResponse.json(
         { error: "Unauthorized", message: "Two-factor authentication is not enabled" },
         { status: 401 }
@@ -47,7 +52,32 @@ export async function POST(request: Request) {
     }
 
     const trimmed = code.trim();
-    const matchedStep = verifyTotp(decryptData(user.mfaSecret), trimmed, user.mfaLastUsedStep);
+    const useSms = method === "sms" || (method === undefined && !user.mfaEnabled);
+
+    if (useSms && user.smsMfaEnabled && user.phoneNumber && /^\d{4,10}$/.test(trimmed)) {
+      let approved = false;
+      try {
+        approved = await checkSmsVerification(user.phoneNumber, trimmed);
+      } catch (err) {
+        // Provider outage: tell the user to fall back to a recovery code
+        const { status, message } = describeSmsError(err);
+        return NextResponse.json({ error: "SMS Error", message }, { status });
+      }
+      if (approved) {
+        await recordAudit({
+          action: "auth.login",
+          actor: { id: user.id, email: user.email, type: "USER" },
+          metadata: { mfa: "sms" },
+          request,
+        });
+        return createSessionResponse(user);
+      }
+    }
+
+    const matchedStep =
+      !useSms && user.mfaEnabled && user.mfaSecret
+        ? verifyTotp(decryptData(user.mfaSecret), trimmed, user.mfaLastUsedStep)
+        : null;
 
     if (matchedStep !== null) {
       // Atomic guard against replaying the same code in a concurrent request
@@ -67,7 +97,7 @@ export async function POST(request: Request) {
         });
         return createSessionResponse(user);
       }
-    } else {
+    } else if (user.mfaRecoveryCodes.length > 0) {
       const codeHash = hashRecoveryCode(trimmed);
       if (user.mfaRecoveryCodes.includes(codeHash)) {
         const remaining = user.mfaRecoveryCodes.filter((c) => c !== codeHash);

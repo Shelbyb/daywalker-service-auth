@@ -77,14 +77,8 @@ export function captureEmailsForTests(): Outbox {
   return testOutbox;
 }
 
-export async function sendEmail(message: EmailMessage, configOverride?: SmtpConfig): Promise<void> {
-  if (testOutbox) {
-    testOutbox.push(message);
-    return;
-  }
-
-  const config = configOverride ?? (await getSmtpConfig());
-  const transport = nodemailer.createTransport({
+function createTransport(config: SmtpConfig) {
+  return nodemailer.createTransport({
     host: config.host,
     port: config.port,
     secure: config.secure,
@@ -94,6 +88,32 @@ export async function sendEmail(message: EmailMessage, configOverride?: SmtpConf
     greetingTimeout: 10_000,
     socketTimeout: 20_000,
   });
+}
+
+/**
+ * Connect and authenticate against the SMTP server without sending anything.
+ * Throws EmailNotConfiguredError when settings are missing.
+ */
+export async function verifySmtp(configOverride?: SmtpConfig): Promise<void> {
+  if (testOutbox) return;
+
+  const config = configOverride ?? (await getSmtpConfig());
+  const transport = createTransport(config);
+  try {
+    await transport.verify();
+  } finally {
+    transport.close();
+  }
+}
+
+export async function sendEmail(message: EmailMessage, configOverride?: SmtpConfig): Promise<void> {
+  if (testOutbox) {
+    testOutbox.push(message);
+    return;
+  }
+
+  const config = configOverride ?? (await getSmtpConfig());
+  const transport = createTransport(config);
 
   try {
     await transport.sendMail({

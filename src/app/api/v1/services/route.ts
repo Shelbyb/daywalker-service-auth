@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth, requireAdmin } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
+import { isServiceStatus } from "@/lib/service-status";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request, "services:read");
@@ -19,11 +20,13 @@ export async function GET(request: Request) {
     const isAdmin = auth.user.role === "ADMIN";
     // Non-admins can NEVER view archived services
     const includeArchived = isAdmin && (includeArchivedParam || statusParam === "ARCHIVED" || statusParam === "ALL");
-    const status = isAdmin ? (statusParam as any) : undefined;
+    const status = isAdmin && isServiceStatus(statusParam) ? statusParam : undefined;
 
     const services = await dataStore.listServices({
       includeArchived,
-      status: status !== "ALL" ? status : undefined,
+      status,
+      // Non-admins can never see DRAFT / TESTING services
+      liveOnly: !isAdmin,
       sortBy,
       sortOrder,
     });
@@ -66,6 +69,13 @@ export async function POST(request: Request) {
     if (!name || !slug) {
       return NextResponse.json(
         { error: "Bad Request", message: "Service name and slug are required" },
+        { status: 400 }
+      );
+    }
+
+    if (status !== undefined && !isServiceStatus(status)) {
+      return NextResponse.json(
+        { error: "Bad Request", message: "status must be one of ACTIVE, INACTIVE, ARCHIVED, DRAFT, TESTING" },
         { status: 400 }
       );
     }

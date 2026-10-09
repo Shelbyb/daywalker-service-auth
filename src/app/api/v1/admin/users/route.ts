@@ -86,6 +86,8 @@ export async function POST(request: Request) {
       password: sendInvite ? undefined : password,
       role: assignedRole,
       tierId: finalTierId,
+      // Invitees verify by accepting the emailed link; a directly-set password is vouched for by the admin
+      emailVerified: !sendInvite,
     });
 
     let inviteError: string | null = null;
