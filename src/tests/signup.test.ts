@@ -1,6 +1,8 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert";
 import { prisma } from "@/lib/prisma";
+import { dataStore } from "@/lib/data-store";
+import { SIGNUP_SERVICE_UNAVAILABLE } from "@/lib/signup";
 import { captureEmailsForTests, type EmailMessage } from "@/lib/email/mailer";
 import { isSignupEnabled, setSignupEnabled } from "@/lib/signup";
 import { POST as signupRoute, GET as signupStatusRoute } from "@/app/api/v1/auth/signup/route";
@@ -52,7 +54,7 @@ describe("Public signup & email verification", () => {
 
   it("is refused while disabled", async () => {
     await setSignupEnabled(false);
-    assert.strictEqual((await (await signupStatusRoute()).json()).enabled, false);
+    assert.strictEqual((await (await signupStatusRoute(new Request("http://localhost/x"))).json()).enabled, false);
     const res = await signupRoute(json("http://localhost/x", { name: "N", email: uniqueEmail("off"), password: PASSWORD }));
     assert.strictEqual(res.status, 403);
     await setSignupEnabled(true);
@@ -149,5 +151,76 @@ describe("Public signup & email verification", () => {
     assert.strictEqual(unknown.status, 200);
     assert.deepStrictEqual(await unknown.json(), await resent.json());
     assert.strictEqual(outbox.length, sentBefore + 1);
+  });
+
+  describe("service-specific signup links", () => {
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    let live: any;
+    let draft: any;
+    let inactive: any;
+    let exclusive: any;
+
+    before(async () => {
+      live = await dataStore.createService({ name: "Signup Live", slug: `signup-live-${suffix}`, status: "ACTIVE" });
+      draft = await dataStore.createService({ name: "Signup Draft", slug: `signup-draft-${suffix}`, status: "DRAFT" });
+      inactive = await dataStore.createService({ name: "Signup Off", slug: `signup-off-${suffix}`, status: "INACTIVE" });
+      // Not linked to the default tier, so a new account can't have it
+      exclusive = await dataStore.createService({
+        name: "Signup Exclusive",
+        slug: `signup-excl-${suffix}`,
+        status: "ACTIVE",
+        isExclusiveTier: true,
+      });
+    });
+
+    const lookup = async (slug: string) =>
+      (await signupStatusRoute(new Request(`http://localhost/api/v1/auth/signup?service=${encodeURIComponent(slug)}`))).json();
+
+    it("looks up a usable service by slug", async () => {
+      await setSignupEnabled(true);
+      const found = await lookup(live.slug.toUpperCase());
+      assert.deepStrictEqual(found.service, { name: "Signup Live", slug: live.slug, description: null });
+      assert.strictEqual(found.serviceError, undefined);
+    });
+
+    it("gives the same answer for missing, hidden, and deactivated services", async () => {
+      await setSignupEnabled(true);
+      for (const slug of [`nope-${suffix}`, draft.slug, inactive.slug, "../bad slug"]) {
+        const res = await lookup(slug);
+        assert.strictEqual(res.service, null, slug);
+        assert.strictEqual(res.serviceError, SIGNUP_SERVICE_UNAVAILABLE, slug);
+      }
+      assert.match((await lookup(exclusive.slug)).serviceError, /upgraded plan/);
+    });
+
+    it("entitles the new account to the service", async () => {
+      await setSignupEnabled(true);
+      const email = uniqueEmail("svc");
+      const res = await signupRoute(json("http://localhost/x", { name: "S", email, password: PASSWORD, serviceSlug: live.slug }));
+      assert.strictEqual(res.status, 200);
+      const user = await prisma.user.findFirst({ where: { email } });
+      assert.ok(user);
+      assert.strictEqual(await dataStore.hasEntitlement(user.id, live.id), true);
+    });
+
+    it("rejects services a new account can't have, without creating the account", async () => {
+      await setSignupEnabled(true);
+      for (const svc of [draft, inactive, exclusive]) {
+        const email = uniqueEmail("svc-bad");
+        const res = await signupRoute(json("http://localhost/x", { name: "S", email, password: PASSWORD, serviceSlug: svc.slug }));
+        assert.strictEqual(res.status, 400, svc.slug);
+        assert.strictEqual(await prisma.user.count({ where: { email } }), 0, svc.slug);
+      }
+    });
+
+    it("doesn't grant the service to an existing account", async () => {
+      await setSignupEnabled(true);
+      const email = uniqueEmail("svc-existing");
+      await signupRoute(json("http://localhost/x", { name: "E", email, password: PASSWORD }));
+      const again = await signupRoute(json("http://localhost/x", { name: "E", email, password: PASSWORD, serviceSlug: live.slug }));
+      assert.strictEqual(again.status, 200);
+      const user = await prisma.user.findFirst({ where: { email } });
+      assert.strictEqual(await dataStore.hasEntitlement(user!.id, live.id), false);
+    });
   });
 });

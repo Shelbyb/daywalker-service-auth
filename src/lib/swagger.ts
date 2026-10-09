@@ -710,14 +710,27 @@ export const adminOpenApiSpec = {
     "/api/v1/auth/signup": {
       get: {
         tags: ["Authentication"],
-        summary: "Whether public signup is enabled",
-        responses: { "200": { description: "`{ enabled: boolean }`" } },
+        summary: "Whether public signup is enabled (and whether a signup-link service is usable)",
+        parameters: [
+          {
+            name: "service",
+            in: "query",
+            schema: { type: "string" },
+            description: "Service slug from a service-specific signup link",
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "`{ enabled }`. With `service`: also `service: { name, slug, description }` when a new account can be granted it, or `service: null` plus `serviceError`.",
+          },
+        },
       },
       post: {
         tags: ["Authentication"],
         summary: "Create an account (requires email verification)",
         description:
-          "Creates a USER on the default tier and emails a verification link. The account can't sign in until verified. Always returns the same response, whether or not the email is already registered.",
+          "Creates a USER on the default tier and emails a verification link. The account can't sign in until verified. Always returns the same response, whether or not the email is already registered. With `serviceSlug`, a newly created account is also entitled to that service (existing accounts are not). The service must be active and, if tier-exclusive, included in the default tier.",
         requestBody: {
           required: true,
           content: {
@@ -729,6 +742,7 @@ export const adminOpenApiSpec = {
                   name: { type: "string", maxLength: 100 },
                   email: { type: "string", format: "email" },
                   password: { type: "string", format: "password", minLength: 12 },
+                  serviceSlug: { type: "string", description: "Service to grant the new account" },
                 },
               },
             },
@@ -736,7 +750,7 @@ export const adminOpenApiSpec = {
         },
         responses: {
           "200": { description: "Request accepted (check inbox)" },
-          "400": { description: "Validation failed" },
+          "400": { description: "Validation failed, or the service can't be granted to a new account" },
           "403": { description: "Signup is disabled" },
           "429": { description: "Too many signup attempts" },
         },
