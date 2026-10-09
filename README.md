@@ -247,7 +247,7 @@ IP and CIDR entries are compared with the connecting IP only, never with other a
 
 ### Signing requests
 
-**The easy way: the SDK.** [`@shelbyb/daywalker-sdk`](./packages/sdk) does all of this for you, for any service:
+**The easy way: the SDK.** [`@shelbyb/daywalker-sdk`](https://github.com/Shelbyb/daywalker-sdk) ([npm](https://www.npmjs.com/package/@shelbyb/daywalker-sdk)) does all of this for you, for any service:
 
 ```bash
 npm install @shelbyb/daywalker-sdk
@@ -259,7 +259,7 @@ import { daywalker } from "@shelbyb/daywalker-sdk";
 const result = await daywalker().validateToken(); // signed, uses DAYWALKER_API_KEY + DAYWALKER_SERVICE_SLUG
 ```
 
-`init` generates the key, adds the `/.well-known/daywalker-keys.json` route, and writes `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY` (and sets them on a DigitalOcean app with `--do-app`). Each service sets its own `DAYWALKER_SERVICE_SLUG`. Then click **Connect** on the token in the dashboard: it verifies the domain is publishing its key and adds it to the token's allowed callers. See the [SDK README](./packages/sdk/README.md) for Express, key rotation, and options.
+`init` generates the key, adds the `/.well-known/daywalker-keys.json` route, and writes `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY` (and sets them on a DigitalOcean app with `--do-app`). Each service sets its own `DAYWALKER_SERVICE_SLUG`. Then click **Connect** on the token in the dashboard: it verifies the domain is publishing its key and adds it to the token's allowed callers. See the [SDK README](https://github.com/Shelbyb/daywalker-sdk#readme) for Express, key rotation, and options.
 
 **By hand**, for other languages or custom setups:
 
