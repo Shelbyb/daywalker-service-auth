@@ -75,9 +75,11 @@ jobs:
             exit 1
           fi
 
-      - name: Build SDK (packages/sdk)
-        working-directory: packages/sdk
-        run: npm install --no-audit --no-fund && npm run build
+      - name: Signing test vectors match the SDK
+        # Contract with github.com/Shelbyb/daywalker-sdk: both repos must test the same vectors
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/Shelbyb/daywalker-sdk/main/test-vectors/signing-v1.json \
+            | diff -u - src/tests/fixtures/signing-v1.json
 
       - name: Run tests with coverage (fails under 80% line coverage)
         run: npm run test:coverage
