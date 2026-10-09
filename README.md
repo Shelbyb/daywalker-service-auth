@@ -247,6 +247,22 @@ IP and CIDR entries are compared with the connecting IP only, never with other a
 
 ### Signing requests
 
+**The easy way: the SDK.** [`@shelbyb/daywalker-sdk`](./packages/sdk) does all of this for you, for any service:
+
+```bash
+npm install @shelbyb/daywalker-sdk
+npx daywalker init --domain myservice.daywalker.dev --service my-service-slug [--do-app <digitalocean-app>]
+```
+
+```ts
+import { daywalker } from "@shelbyb/daywalker-sdk";
+const result = await daywalker().validateToken(); // signed, uses DAYWALKER_API_KEY + DAYWALKER_SERVICE_SLUG
+```
+
+`init` generates the key, adds the `/.well-known/daywalker-keys.json` route, and writes `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY` (and sets them on a DigitalOcean app with `--do-app`). Each service sets its own `DAYWALKER_SERVICE_SLUG`. Then click **Connect** on the token in the dashboard: it verifies the domain is publishing its key and adds it to the token's allowed callers. See the [SDK README](./packages/sdk/README.md) for Express, key rotation, and options.
+
+**By hand**, for other languages or custom setups:
+
 **1. Generate a key pair** for the calling service's domain:
 
 ```bash
@@ -447,6 +463,7 @@ Full request and response schemas are in the interactive docs at `/docs`.
 | `DELETE` | `/api/v1/entitlements` | Revoke service access | Admin |
 | `GET` | `/api/v1/tokens` | List API tokens | Authenticated |
 | `POST` | `/api/v1/tokens` | Issue new token (single-reveal secret) | Authenticated |
+| `POST` | `/api/v1/tokens/:id/connect` | Verify a calling service's published key and add its domain to allowed callers | Token owner / Admin |
 | `PATCH` | `/api/v1/tokens/:id` | Update token name and allowed callers (IPs, CIDR ranges, domains, wildcards) | Authenticated |
 | `DELETE` | `/api/v1/tokens/:id` | Revoke API token | Authenticated |
 | `POST` | `/api/v1/admin/users/:id` | Resend verification email / mark email verified | Admin |

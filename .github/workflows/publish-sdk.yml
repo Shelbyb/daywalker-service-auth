@@ -1,0 +1,46 @@
+name: Publish SDK
+
+# Publishes @shelbyb/daywalker-sdk (public) to npmjs.com when a tag like sdk-v0.1.0 is pushed.
+# The tag version must match packages/sdk/package.json.
+#
+# Auth: npm trusted publishing (OIDC). Configure it once on npmjs.com under the package's
+# Settings -> Trusted Publisher -> GitHub Actions (repo Shelbyb/daywalker-service-auth,
+# workflow publish-sdk.yml); no npm token is stored. Until then, an NPM_TOKEN repo secret
+# (an npm automation token) is used instead.
+on:
+  push:
+    tags: ["sdk-v*"]
+
+permissions:
+  contents: read
+  id-token: write # OIDC for trusted publishing and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/sdk
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+
+      - name: Check tag matches package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "sdk-v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package version $version"
+            exit 1
+          fi
+
+      # Trusted publishing needs npm 11.5.1+
+      - run: npm install -g npm@latest
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -75,6 +75,10 @@ jobs:
             exit 1
           fi
 
+      - name: Build SDK (packages/sdk)
+        working-directory: packages/sdk
+        run: npm install --no-audit --no-fund && npm run build
+
       - name: Run tests with coverage (fails under 80% line coverage)
         run: npm run test:coverage
 

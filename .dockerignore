@@ -13,3 +13,5 @@ backups
 .claude
 .DS_Store
 npm-debug.log*
+packages/sdk/node_modules
+packages/sdk/dist
