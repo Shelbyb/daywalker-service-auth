@@ -6,7 +6,7 @@ import { createTestSession } from "./helpers";
 import { PATCH as updateTokenRoute, GET as getTokenRoute } from "@/app/api/v1/tokens/[id]/route";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 import { setDnsOverridesForTests } from "@/lib/caller-allowlist";
-import { setSigningKeysForTests } from "@/lib/request-signature";
+import { setSigningKeysForTests } from "@/lib/signing-keys";
 import { makeSigningKey, signedRequest } from "./signing";
 
 /** Validate as if connecting from `ip` (our proxy reports it as the last X-Forwarded-For hop). */
@@ -334,11 +334,11 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("accepts a domain-signed request from a caller hosted anywhere (sonalyze on App Platform)", async () => {
-    const sonalyze = makeSigningKey("key-1");
-    const attacker = makeSigningKey("key-1");
+    const sonalyze = makeSigningKey("key-sonalyze");
+    const attacker = makeSigningKey("key-evil");
     setSigningKeysForTests({
-      "sonalyze.daywalker.dev": { keys: [sonalyze.jwk] },
-      "evil.example": { keys: [attacker.jwk] },
+      "key-sonalyze": { domain: "sonalyze.daywalker.dev", jwk: sonalyze.jwk },
+      "key-evil": { domain: "evil.example", jwk: attacker.jwk },
     });
     // DNS points at the CDN, not at App Platform's egress IP, so DNS alone can't verify it
     setDnsOverridesForTests({ "sonalyze.daywalker.dev": ["172.66.0.96", "162.159.140.98"] });
@@ -371,12 +371,12 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       // No hostname at all (gigpulse): the rejection explains what's missing
       const anonymous = await validateFrom("142.93.14.5", wildcard, testService.slug);
       assert.strictEqual(anonymous.status, 403);
-      assert.match((await anonymous.json()).message, /didn't identify its domain: sign it with the X-Daywalker-\* headers/);
+      assert.match((await anonymous.json()).message, /didn't identify its domain: sign it with RFC 9421 Signature headers/);
 
       // Signed with sonalyze's published key: accepted for the exact and wildcard entries
       for (const rawToken of [exact, wildcard]) {
         const res = await validateRoute(
-          signedRequest(sonalyze.privateKey, { domain: "sonalyze.daywalker.dev", kid: "key-1", body: body(rawToken), headers: fromAppPlatform })
+          signedRequest(sonalyze.privateKey, { kid: "key-sonalyze", bearer: rawToken, body: body(rawToken), headers: fromAppPlatform })
         );
         assert.strictEqual(res.status, 200);
         assert.strictEqual((await res.json()).valid, true);
@@ -384,31 +384,45 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
 
       // Validly signed, but for a domain that isn't allowlisted
       const otherDomain = await validateRoute(
-        signedRequest(attacker.privateKey, { domain: "evil.example", body: body(exact), headers: fromAppPlatform })
+        signedRequest(attacker.privateKey, { kid: "key-evil", bearer: exact, body: body(exact), headers: fromAppPlatform })
       );
       assert.strictEqual(otherDomain.status, 403);
       assert.match((await otherDomain.json()).message, /'evil\.example' is not on this API token's allowlist/);
 
       // Claiming sonalyze but signing with a different key, or swapping the signed body
       const forged = await validateRoute(
-        signedRequest(attacker.privateKey, { domain: "sonalyze.daywalker.dev", kid: "key-1", body: body(exact), headers: fromAppPlatform })
+        signedRequest(attacker.privateKey, { kid: "key-sonalyze", bearer: exact, body: body(exact), headers: fromAppPlatform })
       );
-      assert.strictEqual(forged.status, 403);
-      assert.match((await forged.json()).message, /Invalid domain signature/);
+      assert.strictEqual(forged.status, 401);
+      assert.strictEqual((await forged.json()).error, "INVALID_SIGNATURE");
       const swapped = await validateRoute(
         signedRequest(sonalyze.privateKey, {
-          domain: "sonalyze.daywalker.dev",
+          kid: "key-sonalyze",
+          bearer: wildcard,
           body: body(wildcard),
           tamper: { body: body(exact) },
           headers: fromAppPlatform,
         })
       );
-      assert.strictEqual(swapped.status, 403);
+      assert.strictEqual(swapped.status, 401);
+      assert.strictEqual((await swapped.json()).error, "INVALID_SIGNATURE");
+
+      // A Content-Digest that doesn't match the body is rejected before the signature
+      const badDigest = await validateRoute(
+        signedRequest(sonalyze.privateKey, {
+          kid: "key-sonalyze",
+          bearer: exact,
+          body: body(exact),
+          headers: { ...fromAppPlatform, "Content-Digest": "sha-256=:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=:" },
+        })
+      );
+      assert.strictEqual(badDigest.status, 400);
+      assert.strictEqual((await badDigest.json()).error, "DIGEST_MISMATCH");
 
       // Tokens without an allowlist still accept everyone, signed or not
       const open = await make([]);
       const openRes = await validateRoute(
-        signedRequest(attacker.privateKey, { domain: "sonalyze.daywalker.dev", body: body(open), headers: fromAppPlatform })
+        signedRequest(attacker.privateKey, { kid: "key-evil", bearer: open, body: body(open), headers: fromAppPlatform })
       );
       assert.strictEqual(openRes.status, 200);
     } finally {

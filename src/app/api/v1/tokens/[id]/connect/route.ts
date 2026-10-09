@@ -4,7 +4,7 @@ import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { normalizeAllowlist, parseAllowlistEntry } from "@/lib/caller-allowlist";
-import { checkDomainKeys } from "@/lib/request-signature";
+import { listDomainKeys } from "@/lib/signing-keys";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -25,7 +25,7 @@ function setupSteps(domain: string, serviceSlug: string) {
  * Connect a calling service to an API token.
  *
  * POST { domain, action?: "verify" | "connect" }
- *  - verify:  fetch https://<domain>/.well-known/daywalker-keys.json and report what's published
+ *  - verify:  report which public keys are registered for the domain (database only, no outbound requests)
  *  - connect: same check, then add the domain to the token's allowed callers (unless an existing
  *             entry already covers it). Use `force: true` to add it before the keys are live.
  * Always returns the setup commands for the service.
@@ -68,7 +68,7 @@ export async function POST(request: Request, { params }: Params) {
   const domain = parsed.host;
   const service = token.service ?? (await dataStore.getServiceById(token.serviceId));
   const steps = setupSteps(domain, service?.slug ?? "<service-slug>");
-  const keys = await checkDomainKeys(domain);
+  const keys = await listDomainKeys(token.serviceId, domain);
 
   const current = token.allowedOrigins ?? [];
   const coveredBy =
@@ -94,7 +94,7 @@ export async function POST(request: Request, { params }: Params) {
         domain,
         keys,
         setup: steps,
-        message: `${domain} isn't publishing a signing key yet (${keys.error}). Run the setup command and deploy, then try again.`,
+        message: `${domain} has no registered signing key yet (${keys.error}). Run the setup command, then try again.`,
       },
       { status: 409 }
     );

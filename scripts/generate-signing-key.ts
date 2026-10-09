@@ -6,7 +6,7 @@
  * Prints:
  *  - the PRIVATE key (PEM): store it as a secret env var on the calling service,
  *    e.g. DAYWALKER_SIGNING_KEY. Never commit it or serve it.
- *  - the PUBLIC key document: serve it at https://<domain>/.well-known/daywalker-keys.json
+ *  - the PUBLIC key document: register it via POST /api/v1/keys/register
  *
  * To rotate keys, publish the new key alongside the old one, switch the caller over,
  * then remove the old key from the document.
@@ -32,6 +32,6 @@ const document = { keys: [{ kty: jwk.kty, crv: jwk.crv, x: jwk.x, kid, use: "sig
 console.log(`# 1. Private key: set as a SECRET env var on the service that calls the API`);
 console.log(`#    (e.g. DAYWALKER_SIGNING_KEY; newlines may be written as \\n)\n`);
 console.log(privateKey.export({ format: "pem", type: "pkcs8" }).toString());
-console.log(`# 2. Public key: serve this exact JSON at https://${domain}/.well-known/daywalker-keys.json\n`);
-console.log(JSON.stringify(document, null, 2));
-console.log(`\n# 3. Send these headers on each request: X-Daywalker-Domain: ${domain}, X-Daywalker-Key-Id: ${kid}`);
+console.log(`# 2. Public key: register this JWK via POST /api/v1/keys/register (keyId: ${kid}, domain: ${domain})\n`);
+console.log(JSON.stringify(document.keys[0], null, 2));
+console.log(`\n# 3. Sign requests per RFC 9421 with keyid=\"${kid}\"`);

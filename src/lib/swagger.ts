@@ -22,40 +22,34 @@ export function getOpenApiServers() {
 
 const SIGNATURE_HEADER_PARAMS = [
   {
-    name: "X-Daywalker-Domain",
+    name: "Signature-Input",
     in: "header",
     required: false,
-    schema: { type: "string", example: "sonalyze.daywalker.dev" },
+    schema: {
+      type: "string",
+      example: 'sig1=("@method" "@path" "@authority" "content-digest");created=1791561807;keyid="key_ed25519_2026_10";alg="ed25519"',
+    },
     description:
-      "Domain this request is signed for. Its public key is fetched from https://<domain>/.well-known/daywalker-keys.json (a JWKS of Ed25519 keys).",
-  },
-  { name: "X-Daywalker-Key-Id", in: "header", required: false, schema: { type: "string" }, description: "Optional kid of the signing key." },
-  {
-    name: "X-Daywalker-Timestamp",
-    in: "header",
-    required: false,
-    schema: { type: "string", example: "1791561807" },
-    description: "Unix seconds; must be within 300 seconds of the server clock.",
+      "RFC 9421 signature parameters. `created` must be within 300 seconds of the server clock and `alg` must be `ed25519`. The `keyid` must be registered via POST /api/v1/keys/register.",
   },
   {
-    name: "X-Daywalker-Nonce",
+    name: "Signature",
     in: "header",
     required: false,
-    schema: { type: "string" },
-    description: "Random single-use value, 16–128 base64url characters.",
+    schema: { type: "string", example: "sig1=:BASE64:" },
+    description: "RFC 9421 Ed25519 signature over the signature base of the covered components. Each signature is single-use.",
   },
   {
-    name: "X-Daywalker-Signature",
+    name: "Content-Digest",
     in: "header",
     required: false,
-    schema: { type: "string" },
-    description:
-      "base64url Ed25519 signature over the lines `daywalker-v1`, the HTTP method, the URL path, the domain, the timestamp, the nonce, and the hex SHA-256 of the exact request body, joined with \\n.",
+    schema: { type: "string", example: "sha-256=:BASE64:" },
+    description: "RFC 9530 SHA-256 digest of the exact request body. A mismatch is rejected with 400 DIGEST_MISMATCH.",
   },
 ];
 
 const ALLOWLIST_DESCRIPTION =
-  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), a domain (api.myapp.com), or a wildcard domain (*.myapp.com, subdomains only). IP and CIDR entries are matched against the caller's real connecting IP as reported by the edge. Domain and wildcard entries need a proven hostname: either the request is signed for that domain (X-Daywalker-* headers, key published at https://<domain>/.well-known/daywalker-keys.json), which works wherever the caller is hosted, or the hostname in Origin / Referer / X-Caller-Origin has DNS records that include the connecting IP. Empty allows any caller.";
+  "Optional allowlist of callers. Each entry is an IP address (203.0.113.7), a CIDR range (198.51.100.0/24), a domain (api.myapp.com), or a wildcard domain (*.myapp.com, subdomains only). IP and CIDR entries are matched against the caller's real connecting IP as reported by the edge. Domain and wildcard entries need a proven hostname: either the request is signed for that domain (RFC 9421 headers, key registered via POST /api/v1/keys/register), which works wherever the caller is hosted, or the hostname in Origin / Referer / X-Caller-Origin has DNS records that include the connecting IP. Empty allows any caller.";
 
 export const userOpenApiSpec = {
   openapi: "3.0.3",
@@ -243,7 +237,7 @@ export const userOpenApiSpec = {
         tags: ["Token Validation"],
         summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
         description:
-          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with the X-Daywalker-* headers (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 403.",
+          "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH).",
         parameters: SIGNATURE_HEADER_PARAMS,
         requestBody: {
           required: true,
@@ -1180,7 +1174,7 @@ export const adminOpenApiSpec = {
         tags: ["Tokens"],
         summary: "Validate incoming API token against service",
         description:
-          "If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with the X-Daywalker-* headers (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 403.",
+          "If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH).",
         parameters: SIGNATURE_HEADER_PARAMS,
         requestBody: {
           required: true,
