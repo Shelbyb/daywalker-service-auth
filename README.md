@@ -16,6 +16,10 @@
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./Dockerfile)
 [![DigitalOcean](https://img.shields.io/badge/Deploy-DigitalOcean-0080FF?logo=digitalocean&logoColor=white)](./.do/app.yaml)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](#-api-endpoints-overview)
+[![Twilio](https://img.shields.io/badge/Twilio-Verify_SMS_2FA-F22F46?logo=twilio&logoColor=white)](https://www.twilio.com/docs/verify)
+[![Resend](https://img.shields.io/badge/Email-Resend_SMTP-000000?logo=resend&logoColor=white)](https://resend.com/)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](./.github/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A580%25_enforced-brightgreen?logo=nodedotjs&logoColor=white)](#-testing)
 
 A multi-tenant API token issuance, entitlement management, validation, and analytics platform built with **Next.js App Router**, **Tailwind CSS**, **Prisma ORM**, **PostgreSQL**, and **Valkey**.
 
@@ -198,8 +202,11 @@ In production the in-memory data fallback is disabled: if PostgreSQL is unreacha
 ## 🧪 Testing
 
 ```bash
-npm test
+npm test                # run the suite
+npm run test:coverage   # same, plus a coverage report; fails under 80% line coverage
 ```
+Coverage uses Node's built-in test coverage (no extra dependencies) and writes `coverage/lcov.info`. The [CI workflow](./.github/workflows/ci.yml) runs it on every pull request and every merge to `main`, against Postgres 16 and Valkey 9 service containers.
+
 Tests run against a separate database (`auth_token_test` on the local Docker Postgres, override with `TEST_DATABASE_URL`) so they never touch your development data. Create it once with:
 ```bash
 docker exec auth-token-postgres psql -U postgres -c "CREATE DATABASE auth_token_test;"
