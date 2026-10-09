@@ -10,10 +10,13 @@ import { getClientIpConfig } from "./env";
  * can't choose is the network address its connection comes from, which our edge
  * (DigitalOcean's `do-connecting-ip`, via CLIENT_IP_HEADER) reports and overwrites.
  *
- * Hostnames are still useful, as long as DNS proves them. A caller may *claim* a hostname
- * (Origin, Referer, or X-Caller-Origin, e.g. "blah.daywalker.dev"); we resolve it and only
- * believe the claim if its A/AAAA records include the connecting IP. A verified hostname is
- * then matched against the allowlist's domain and wildcard entries.
+ * Domain and wildcard entries need a *verified* hostname. A hostname in a header is only a
+ * claim, so it counts only with proof, either:
+ *  1. a valid domain signature (X-Daywalker-* headers, see request-signature.ts): the request
+ *     is signed with a key published at https://<domain>/.well-known/daywalker-keys.json.
+ *     Works wherever the caller is hosted.
+ *  2. DNS: the claimed hostname (Origin, Referer, or X-Caller-Origin) has A/AAAA records that
+ *     include the connecting IP. Works when the caller's outbound IP is what its DNS points at.
  *
  * Entries:
  *  - IP address   (203.0.113.7, 2001:db8::1)        connecting IP is that address
@@ -42,6 +45,10 @@ const CIDR_PATTERN = /^([0-9a-f:.]+)\/(\d{1,3})$/i;
 const MAX_DOMAIN_LOOKUPS = 20;
 
 /** IPv4-mapped IPv6 ("::ffff:203.0.113.7") compares as plain IPv4. */
+export function isValidDomain(host: string): boolean {
+  return DOMAIN_PATTERN.test(host) && !net.isIP(host);
+}
+
 export function normalizeIp(ip: string): string {
   const lower = ip.trim().toLowerCase();
   const mapped = lower.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
@@ -227,8 +234,17 @@ export interface CallerCheck {
   allowed: boolean;
   /** The entry that matched, when allowed by a specific entry. */
   matched?: string;
-  /** Claimed hostname that DNS confirmed points at the connecting IP. */
+  /** Hostname proven to belong to the caller (by signature or DNS). */
   verifiedHost?: string;
+  /** What proved the match. */
+  via?: "any" | "ip" | "cidr" | "signature" | "dns";
+}
+
+export interface CallerProof {
+  /** Hostnames the caller claims in headers (see claimedHostsFrom); verified by DNS here. */
+  claimedHosts?: string[];
+  /** Domain whose published key validly signed this request (see verifyRequestSignature). */
+  signedDomain?: string | null;
 }
 
 const MAX_CLAIMED_HOSTS = 3;
@@ -240,40 +256,54 @@ function hostMatches(host: string, entry: AllowlistEntry): boolean {
 }
 
 /**
- * Is the caller at `clientIp` allowed by this allowlist? An empty list allows everyone.
+ * Is the caller allowed by this allowlist? An empty list allows everyone.
  *
- * `claimedHosts` are hostnames the caller says it is (see claimedHostsFrom). Each one only
- * counts if it resolves to `clientIp`; a verified hostname can then satisfy a domain or
- * wildcard entry. Entries that don't parse never match.
+ *  - IP / CIDR entries: compared with `clientIp`, the connecting IP from our edge.
+ *  - Domain / wildcard entries: matched against a hostname proven to be the caller's, by a
+ *    domain signature (`proof.signedDomain`) or by DNS resolving a claimed hostname (or the
+ *    entry itself) to `clientIp`.
+ *
+ * Entries that don't parse never match.
  */
 export async function isCallerAllowed(
   clientIp: string | null,
   allowlist: string[] | null | undefined,
-  claimedHosts: string[] = []
+  proof: CallerProof = {}
 ): Promise<CallerCheck> {
   const parsed = (allowlist ?? []).map(parseAllowlistEntry).filter((e): e is AllowlistEntry => e.kind !== "invalid");
-  if (!allowlist || allowlist.filter((e) => String(e).trim()).length === 0) return { allowed: true };
-  if (parsed.some((e) => e.kind === "any")) return { allowed: true, matched: "*" };
+  if (!allowlist || allowlist.filter((e) => String(e).trim()).length === 0) return { allowed: true, via: "any" };
+  if (parsed.some((e) => e.kind === "any")) return { allowed: true, matched: "*", via: "any" };
 
   const ip = clientIp ? normalizeIp(clientIp) : null;
   const family = ip ? familyOf(ip) : null;
-  if (!ip || !family) return { allowed: false };
 
   // 1. IP and CIDR entries: the connecting IP itself
-  for (const entry of parsed) {
-    if (entry.kind === "ip" && entry.address === ip) return { allowed: true, matched: entry.address };
-    if (entry.kind === "cidr" && entry.family === family) {
-      const range = new net.BlockList();
-      range.addSubnet(entry.network, entry.prefix, entry.family);
-      if (range.check(ip, family)) return { allowed: true, matched: formatEntry(entry) };
+  if (ip && family) {
+    for (const entry of parsed) {
+      if (entry.kind === "ip" && entry.address === ip) return { allowed: true, matched: entry.address, via: "ip" };
+      if (entry.kind === "cidr" && entry.family === family) {
+        const range = new net.BlockList();
+        range.addSubnet(entry.network, entry.prefix, entry.family);
+        if (range.check(ip, family)) return { allowed: true, matched: formatEntry(entry), via: "cidr" };
+      }
     }
   }
 
   const nameEntries = parsed.filter((e) => e.kind === "domain" || e.kind === "wildcard");
   if (nameEntries.length === 0) return { allowed: false };
 
-  // 2. The caller's claimed hostname, once DNS confirms it points at the connecting IP
-  const candidates = claimedHosts
+  // 2. A domain proven by signature: independent of where the caller is hosted
+  const signed = proof.signedDomain?.trim().toLowerCase();
+  if (signed) {
+    const entry = nameEntries.find((e) => hostMatches(signed, e));
+    if (entry) return { allowed: true, matched: formatEntry(entry), verifiedHost: signed, via: "signature" };
+  }
+
+  // DNS-based proofs need the connecting IP
+  if (!ip || !family) return { allowed: false };
+
+  // 3. A claimed hostname whose DNS points at the connecting IP
+  const candidates = (proof.claimedHosts ?? [])
     .map((h) => h.trim().toLowerCase())
     .filter((h, i, all) => h && all.indexOf(h) === i && nameEntries.some((e) => hostMatches(h, e)))
     .slice(0, MAX_CLAIMED_HOSTS);
@@ -281,11 +311,11 @@ export async function isCallerAllowed(
     const ips = await resolveHost(host).catch((): string[] => []);
     if (ips.includes(ip)) {
       const entry = nameEntries.find((e) => hostMatches(host, e))!;
-      return { allowed: true, matched: formatEntry(entry), verifiedHost: host };
+      return { allowed: true, matched: formatEntry(entry), verifiedHost: host, via: "dns" };
     }
   }
 
-  // 3. No (verified) claim: an allowlisted domain that itself resolves to the connecting IP
+  // 4. No claim: an allowlisted domain that itself resolves to the connecting IP
   const domains = parsed.filter((e): e is Extract<AllowlistEntry, { kind: "domain" }> => e.kind === "domain");
   const results = await Promise.all(
     domains
@@ -293,5 +323,5 @@ export async function isCallerAllowed(
       .map(async (d) => ({ host: d.host, ips: await resolveHost(d.host).catch((): string[] => []) }))
   );
   const hit = results.find((r) => r.ips.includes(ip));
-  return hit ? { allowed: true, matched: hit.host, verifiedHost: hit.host } : { allowed: false };
+  return hit ? { allowed: true, matched: hit.host, verifiedHost: hit.host, via: "dns" } : { allowed: false };
 }
