@@ -54,8 +54,6 @@ export async function PATCH(request: Request, { params }: Params) {
       scopes,
       allowedOrigins,
       status,
-      rateLimitPerMinute,
-      rateLimitPerHour,
       expiresAt,
     } = body;
 
@@ -91,8 +89,6 @@ export async function PATCH(request: Request, { params }: Params) {
       scopes: processedScopes,
       allowedOrigins: processedOrigins,
       status: status || undefined,
-      rateLimitPerMinute: rateLimitPerMinute ? parseInt(String(rateLimitPerMinute), 10) : undefined,
-      rateLimitPerHour: rateLimitPerHour ? parseInt(String(rateLimitPerHour), 10) : undefined,
       expiresAt: expiresAt !== undefined ? (expiresAt ? new Date(expiresAt) : null) : undefined,
     });
 
