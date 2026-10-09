@@ -162,22 +162,25 @@ export function CreateTokenModal({
           </div>
         )}
 
-        {/* URL / Origin Whitelisting */}
+        {/* Caller allowlist: verified against the connecting IP, never request headers */}
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-xs font-semibold text-slate-300 flex items-center space-x-1.5">
               <FontAwesomeIcon icon={faGlobe} className="h-3.5 w-3.5 text-indigo-400" />
-              <span>Whitelisted URLs / Allowed Origins (Optional)</span>
+              <span>Allowed Callers: IPs, Ranges & Domains (Optional)</span>
             </label>
-            <span className="text-[10px] text-slate-500">Leave blank for all origins</span>
+            <span className="text-[10px] text-slate-500">Leave blank to allow any caller</span>
           </div>
           <input
             type="text"
-            placeholder="e.g. https://myapp.com, http://localhost:3000, *.mysite.com"
+            placeholder="e.g. 203.0.113.7, 198.51.100.0/24, api.myapp.com"
             value={allowedOrigins}
             onChange={(e) => setAllowedOrigins(e.target.value)}
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none font-mono"
           />
+          <p className="mt-1 text-[11px] text-slate-400">
+            IP addresses, CIDR ranges (<code className="text-indigo-300 font-mono">203.0.113.0/24</code>), or domains. Checked against the caller&apos;s real connecting IP: a domain matches when it resolves (DNS) to that IP. Wildcard domains aren&apos;t supported. Leave empty to allow any caller.
+          </p>
         </div>
 
         <div>

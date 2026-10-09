@@ -126,6 +126,7 @@ Invites and password resets need SMTP. As an admin, open **Settings → Email (S
 - **Sessions** are 7-day HttpOnly JWT cookies that are re-validated against the database on every API call: deleted users, role changes, password changes/resets, MFA changes, and "Sign out of all devices" revoke existing sessions immediately.
 - **Two-factor (TOTP)** is available to every user and strongly recommended for admins. Ten single-use recovery codes are issued on enrollment; codes cannot be replayed.
 - **Brute-force protection:** sign-in, MFA, password change, and password-reset endpoints are rate limited per IP and per account. Behind a proxy, set `CLIENT_IP_HEADER` (or `TRUST_PROXY_HOPS`) so client IPs can't be spoofed.
+- **API token allowlists** are checked against the caller's real connecting IP from the edge (`CLIENT_IP_HEADER`), never against request headers like `Origin` or `X-Forwarded-Host`, which any non-browser client can forge. Entries can be IP addresses, CIDR ranges, or domains; a domain matches when its DNS records resolve to the connecting IP. Wildcard domains aren't supported because they can't be verified.
 - **Content-Security-Policy** with per-request script nonces, `frame-ancestors 'none'`, HSTS, and related headers on every page.
 - **Audit log** (**Admin → Audit Log**) records sign-ins (including failures), account security changes, billing events, and every admin mutation. Secrets are never written to it.
 - **Secrets at rest:** passwords use bcrypt; API tokens, client secrets, and reset links are stored as SHA-256 hashes; Stripe/SMTP credentials and MFA secrets are AES-256-GCM encrypted with `ENCRYPTION_SECRET`.
@@ -242,7 +243,7 @@ docker exec auth-token-postgres psql -U postgres -c "CREATE DATABASE auth_token_
 | `DELETE` | `/api/v1/entitlements` | Revoke service access | Admin |
 | `GET` | `/api/v1/tokens` | List API tokens | Authenticated |
 | `POST` | `/api/v1/tokens` | Issue new token (single-reveal secret) | Authenticated |
-| `PATCH` | `/api/v1/tokens/:id` | Update token name and whitelisted origins/IPs | Authenticated |
+| `PATCH` | `/api/v1/tokens/:id` | Update token name and allowed callers (IPs, CIDR ranges, domains) | Authenticated |
 | `DELETE` | `/api/v1/tokens/:id` | Revoke API token | Authenticated |
 | `GET` | `/api/v1/admin/analytics/overview` | Aggregated usage & metrics | Admin |
 | `POST` | `/api/v1/webhooks/stripe` | Stripe billing events | `Stripe-Signature` |

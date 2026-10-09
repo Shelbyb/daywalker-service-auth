@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { dataStore } from "@/lib/data-store";
 import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { isOriginAllowed } from "@/lib/credential";
 import { resolveClientIp } from "@/lib/auth";
+import { isCallerAllowed, resolveTrustedClientIp } from "@/lib/caller-allowlist";
 import { deriveServiceStatus } from "@/lib/service-status";
 
 export async function POST(request: Request) {
@@ -12,27 +12,16 @@ export async function POST(request: Request) {
   const userAgent = request.headers.get("user-agent") || "unknown";
   const headerOrigin = request.headers.get("origin");
   const headerReferer = request.headers.get("referer");
-  const headerCallerOrigin =
-    request.headers.get("x-caller-origin") || request.headers.get("x-origin");
-  const headerForwardedHost =
-    request.headers.get("x-forwarded-host") || request.headers.get("x-forwarded-for-host");
+  // Allowlists are checked against the connecting IP from our edge: the one value a caller can't fake
+  const trustedIp = resolveTrustedClientIp(request);
 
   try {
     const body = await request.json().catch(() => ({}));
     const { token, serviceSlug } = body;
-    const bodyOrigin = body?.origin || body?.callerOrigin || body?.domain || body?.host || null;
 
-    const candidateOrigins = [
-      bodyOrigin,
-      headerCallerOrigin,
-      headerOrigin,
-      headerReferer,
-      headerForwardedHost,
-      ip,
-    ].filter((o): o is string => typeof o === "string" && o.trim().length > 0);
-
-    const callerOrigin =
-      bodyOrigin || headerCallerOrigin || headerOrigin || headerReferer || headerForwardedHost || null;
+    // Recorded for usage analytics only. These headers are caller-controlled, so they
+    // never decide access.
+    const callerOrigin = headerOrigin || headerReferer || null;
 
     if (!token || !serviceSlug) {
       return NextResponse.json(
@@ -96,10 +85,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check Allowed Origins / Whitelist
+    // Check the token's allowlist (IPs, CIDR ranges, DNS-verified domains)
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
-      const isAllowed = isOriginAllowed(candidateOrigins, tokenRecord.allowedOrigins);
-      if (!isAllowed) {
+      const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins);
+      if (!allowed) {
         dataStore
           .recordTokenUsage(
             tokenRecord.id,
@@ -116,7 +105,9 @@ export async function POST(request: Request) {
           {
             valid: false,
             error: "Forbidden",
-            message: `Caller origin '${callerOrigin || ip}' is not whitelisted for this API token`,
+            message: trustedIp
+              ? `Caller IP '${trustedIp}' is not allowed for this API token`
+              : "Caller IP could not be verified, so this API token's allowlist can't be satisfied",
             allowedOrigins: tokenRecord.allowedOrigins,
           },
           { status: 403 }

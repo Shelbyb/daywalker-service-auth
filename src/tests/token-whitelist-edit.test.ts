@@ -5,6 +5,23 @@ import { generateApiToken } from "@/lib/token";
 import { createTestSession } from "./helpers";
 import { PATCH as updateTokenRoute, GET as getTokenRoute } from "@/app/api/v1/tokens/[id]/route";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
+import { setDnsOverridesForTests } from "@/lib/caller-allowlist";
+
+/** Validate as if connecting from `ip` (our proxy reports it as the last X-Forwarded-For hop). */
+function validateFrom(
+  ip: string | null,
+  rawToken: string,
+  serviceSlug: string,
+  extra: { headers?: Record<string, string>; body?: Record<string, unknown> } = {}
+) {
+  return validateRoute(
+    new Request("http://localhost:3000/api/v1/tokens/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(ip ? { "X-Forwarded-For": ip } : {}), ...extra.headers },
+      body: JSON.stringify({ token: rawToken, serviceSlug, ...extra.body }),
+    })
+  );
+}
 
 describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   let userSession: { user: any; token: string };
@@ -80,7 +97,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       },
       body: JSON.stringify({
         name: "Renamed User Token",
-        allowedOrigins: ["https://dashboard.company.com", "10.0.0.1", "*.api.company.com"],
+        allowedOrigins: ["https://dashboard.company.com/app", "10.0.0.1", "10.1.0.0/16", "2001:DB8::/32"],
       }),
     });
 
@@ -92,14 +109,29 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     const patchBody = await patchRes.json();
     assert.strictEqual(patchBody.success, true);
     assert.strictEqual(patchBody.token.name, "Renamed User Token");
+    // Stored in canonical form: domains lose scheme/path, IPv6 is lowercased
     assert.deepStrictEqual(patchBody.token.allowedOrigins, [
-      "https://dashboard.company.com",
+      "dashboard.company.com",
       "10.0.0.1",
-      "*.api.company.com",
+      "10.1.0.0/16",
+      "2001:db8::/32",
     ]);
+
+    // Entries that can't be verified against a connecting IP are refused
+    for (const bad of ["*.api.company.com", "not a host!", "10.0.0.0/33"]) {
+      const res = await updateTokenRoute(
+        new Request(`http://localhost:3000/api/v1/tokens/${token.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${userSession.token}` },
+          body: JSON.stringify({ allowedOrigins: [bad] }),
+        }),
+        { params: Promise.resolve({ id: token.id }) }
+      );
+      assert.strictEqual(res.status, 400, bad);
+    }
   });
 
-  it("should enforce the updated whitelist during token validation", async () => {
+  it("should enforce the updated allowlist against the connecting IP", async () => {
     const { rawToken, tokenHash, keyPrefix } = generateApiToken();
     const token = await dataStore.createToken({
       name: "Enforcement Test Token",
@@ -107,97 +139,40 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       tokenHash,
       userId: userSession.user.id,
       serviceId: testService.id,
-      allowedOrigins: ["https://allowed-v1.com"],
+      allowedOrigins: ["203.0.113.10"],
     });
 
-    // 1. Initial whitelist check: allowed-v1.com works, other.com is rejected
-    const req1 = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "https://allowed-v1.com",
-      },
-      body: JSON.stringify({ token: rawToken, serviceSlug: testService.slug }),
-    });
-    const res1 = await validateRoute(req1);
-    assert.strictEqual(res1.status, 200);
+    // 1. Exact IP: the listed address works, a neighbour doesn't
+    assert.strictEqual((await validateFrom("203.0.113.10", rawToken, testService.slug)).status, 200);
+    assert.strictEqual((await validateFrom("203.0.113.11", rawToken, testService.slug)).status, 403);
 
-    const reqReject = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "https://allowed-v2.com",
-      },
-      body: JSON.stringify({ token: rawToken, serviceSlug: testService.slug }),
-    });
-    const resReject = await validateRoute(reqReject);
-    assert.strictEqual(resReject.status, 403);
-
-    // 2. Update whitelist via PATCH to include allowed-v2.com
-    const patchReq = new Request(`http://localhost:3000/api/v1/tokens/${token.id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${userSession.token}`,
-      },
-      body: JSON.stringify({
-        allowedOrigins: ["https://allowed-v2.com", "192.168.1.50"],
+    // 2. Switch to a CIDR range
+    const patchRes = await updateTokenRoute(
+      new Request(`http://localhost:3000/api/v1/tokens/${token.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${userSession.token}` },
+        body: JSON.stringify({ allowedOrigins: ["198.51.100.0/24"] }),
       }),
-    });
-    const patchRes = await updateTokenRoute(patchReq, {
-      params: Promise.resolve({ id: token.id }),
-    });
+      { params: Promise.resolve({ id: token.id }) }
+    );
     assert.strictEqual(patchRes.status, 200);
 
-    // 3. New validation: allowed-v2.com now succeeds, allowed-v1.com is rejected
-    const req2 = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "https://allowed-v2.com",
-      },
-      body: JSON.stringify({ token: rawToken, serviceSlug: testService.slug }),
-    });
-    const res2 = await validateRoute(req2);
-    assert.strictEqual(res2.status, 200);
+    // 3. Inside the range succeeds (IPv4-mapped IPv6 counts as IPv4); the old IP no longer does
+    assert.strictEqual((await validateFrom("198.51.100.77", rawToken, testService.slug)).status, 200);
+    assert.strictEqual((await validateFrom("::ffff:198.51.100.8", rawToken, testService.slug)).status, 200);
+    assert.strictEqual((await validateFrom("203.0.113.10", rawToken, testService.slug)).status, 403);
 
-    const reqOldReject = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "https://allowed-v1.com",
-      },
-      body: JSON.stringify({ token: rawToken, serviceSlug: testService.slug }),
-    });
-    const resOldReject = await validateRoute(reqOldReject);
-    assert.strictEqual(resOldReject.status, 403);
-
-    // 4. Clear whitelist to empty list (allows all origins)
-    const clearReq = new Request(`http://localhost:3000/api/v1/tokens/${token.id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${userSession.token}`,
-      },
-      body: JSON.stringify({
-        allowedOrigins: [],
+    // 4. Clearing the allowlist allows any caller
+    const clearRes = await updateTokenRoute(
+      new Request(`http://localhost:3000/api/v1/tokens/${token.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${userSession.token}` },
+        body: JSON.stringify({ allowedOrigins: [] }),
       }),
-    });
-    const clearRes = await updateTokenRoute(clearReq, {
-      params: Promise.resolve({ id: token.id }),
-    });
+      { params: Promise.resolve({ id: token.id }) }
+    );
     assert.strictEqual(clearRes.status, 200);
-
-    const reqAny = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: "https://anywhere.org",
-      },
-      body: JSON.stringify({ token: rawToken, serviceSlug: testService.slug }),
-    });
-    const resAny = await validateRoute(reqAny);
-    assert.strictEqual(resAny.status, 200);
+    assert.strictEqual((await validateFrom("192.0.2.200", rawToken, testService.slug)).status, 200);
   });
 
   it("should prevent unauthorized users from updating tokens they do not own", async () => {
@@ -248,7 +223,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       },
       body: JSON.stringify({
         name: "Admin Updated Token",
-        allowedOrigins: ["https://admin-whitelisted.com"],
+        allowedOrigins: ["https://admin-allowed.com"],
       }),
     });
 
@@ -259,10 +234,10 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     assert.strictEqual(adminRes.status, 200);
     const body = await adminRes.json();
     assert.strictEqual(body.token.name, "Admin Updated Token");
-    assert.deepStrictEqual(body.token.allowedOrigins, ["https://admin-whitelisted.com"]);
+    assert.deepStrictEqual(body.token.allowedOrigins, ["admin-allowed.com"]);
   });
 
-  it("should validate tokens when domain is passed in request body from backend service IP", async () => {
+  it("never trusts caller-controlled headers or body fields, only the connecting IP", async () => {
     const { rawToken, tokenHash, keyPrefix } = generateApiToken();
     await dataStore.createToken({
       name: "Server-to-Server Backend Token",
@@ -270,79 +245,53 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       tokenHash,
       userId: userSession.user.id,
       serviceId: testService.id,
-      allowedOrigins: ["work.daywalker.dev", "https://gigpulse.daywalker.dev"],
+      allowedOrigins: ["work.daywalker.dev", "gigpulse.daywalker.dev"],
+    });
+    setDnsOverridesForTests({
+      "work.daywalker.dev": ["68.183.100.87"],
+      "gigpulse.daywalker.dev": ["2604:a880:400:d1::1"],
     });
 
-    // 1. Backend microservice calling from server IP (e.g. 68.183.100.87) with origin in request body
-    const reqWithBodyOrigin = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Forwarded-For": "68.183.100.87",
-      },
-      body: JSON.stringify({
-        token: rawToken,
-        serviceSlug: testService.slug,
-        origin: "https://work.daywalker.dev",
-      }),
-    });
-    const resWithBodyOrigin = await validateRoute(reqWithBodyOrigin);
-    assert.strictEqual(resWithBodyOrigin.status, 200);
-    const body1 = await resWithBodyOrigin.json();
-    assert.strictEqual(body1.valid, true);
+    try {
+      const attacker = "45.33.32.156";
 
-    // 2. Backend microservice passing callerOrigin / domain in body
-    const reqWithDomain = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Forwarded-For": "68.183.100.87",
-      },
-      body: JSON.stringify({
-        token: rawToken,
-        serviceSlug: testService.slug,
-        domain: "gigpulse.daywalker.dev",
-      }),
-    });
-    const resWithDomain = await validateRoute(reqWithDomain);
-    assert.strictEqual(resWithDomain.status, 200);
-    const body2 = await resWithDomain.json();
-    assert.strictEqual(body2.valid, true);
+      // 1. Claiming an allowed domain through any header or body key gets nowhere
+      const forgedHeaders: Record<string, string>[] = [
+        { Origin: "https://work.daywalker.dev" },
+        { Referer: "https://work.daywalker.dev/page" },
+        { "X-Caller-Origin": "https://work.daywalker.dev" },
+        { "X-Origin": "work.daywalker.dev" },
+        { "X-Forwarded-Host": "work.daywalker.dev" },
+        { "X-Real-IP": "68.183.100.87" },
+      ];
+      for (const headers of forgedHeaders) {
+        const res = await validateFrom(attacker, rawToken, testService.slug, { headers });
+        assert.strictEqual(res.status, 403, JSON.stringify(headers));
+      }
+      for (const key of ["origin", "callerOrigin", "domain", "host", "ip"]) {
+        const res = await validateFrom(attacker, rawToken, testService.slug, { body: { [key]: "work.daywalker.dev" } });
+        assert.strictEqual(res.status, 403, `body "${key}"`);
+      }
 
-    // 3. Backend microservice passing X-Caller-Origin or X-Forwarded-Host header
-    const reqWithHeader = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Forwarded-For": "68.183.100.87",
-        "X-Caller-Origin": "https://work.daywalker.dev",
-      },
-      body: JSON.stringify({
-        token: rawToken,
-        serviceSlug: testService.slug,
-      }),
-    });
-    const resWithHeader = await validateRoute(reqWithHeader);
-    assert.strictEqual(resWithHeader.status, 200);
-    const body3 = await resWithHeader.json();
-    assert.strictEqual(body3.valid, true);
+      // 2. Spoofing an earlier X-Forwarded-For hop doesn't help: only the hop our proxy added counts
+      const spoofedHop = await validateFrom(`68.183.100.87, ${attacker}`, rawToken, testService.slug);
+      assert.strictEqual(spoofedHop.status, 403);
 
-    // 4. Backend microservice calling without any origin headers/body from unwhitelisted server IP -> 403 Forbidden with helpful message
-    const reqNoOrigin = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Forwarded-For": "68.183.100.87",
-      },
-      body: JSON.stringify({
-        token: rawToken,
-        serviceSlug: testService.slug,
-      }),
-    });
-    const resNoOrigin = await validateRoute(reqNoOrigin);
-    assert.strictEqual(resNoOrigin.status, 403);
-    const body4 = await resNoOrigin.json();
-    assert.strictEqual(body4.valid, false);
-    assert.ok(body4.message.includes("68.183.100.87"));
+      // 3. Connecting from an IP the domain resolves to succeeds (IPv4 and IPv6)
+      assert.strictEqual((await validateFrom("68.183.100.87", rawToken, testService.slug)).status, 200);
+      assert.strictEqual((await validateFrom("2604:A880:400:D1::1", rawToken, testService.slug)).status, 200);
+
+      // 4. Rejections name the IP that was checked
+      const rejected = await validateFrom(attacker, rawToken, testService.slug);
+      const body = await rejected.json();
+      assert.strictEqual(body.valid, false);
+      assert.ok(body.message.includes(attacker));
+
+      // 5. No verifiable connecting IP at all: an allowlisted token is refused
+      const noIp = await validateFrom(null, rawToken, testService.slug, { headers: { Origin: "https://work.daywalker.dev" } });
+      assert.strictEqual(noIp.status, 403);
+    } finally {
+      setDnsOverridesForTests(null);
+    }
   });
 });

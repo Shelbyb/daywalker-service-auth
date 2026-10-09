@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeAllowlist } from "@/lib/caller-allowlist";
 import { requireAuth } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { generateApiToken } from "@/lib/token";
@@ -129,13 +130,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Process allowedOrigins array
-    let processedOrigins: string[] = [];
-    if (Array.isArray(allowedOrigins)) {
-      processedOrigins = allowedOrigins.map((o) => String(o).trim()).filter(Boolean);
-    } else if (typeof allowedOrigins === "string" && allowedOrigins.trim()) {
-      processedOrigins = allowedOrigins.split(/[\n,]+/).map((o) => o.trim()).filter(Boolean);
+    // Allowed callers: IPs, CIDR ranges, or domains (verified against the connecting IP)
+    const allowlist = normalizeAllowlist(allowedOrigins);
+    if (!allowlist.ok) {
+      return NextResponse.json({ error: "Bad Request", message: allowlist.message }, { status: 400 });
     }
+    const processedOrigins = allowlist.entries;
 
     // Generate cryptographic token
     const { rawToken, tokenHash, keyPrefix } = generateApiToken();
