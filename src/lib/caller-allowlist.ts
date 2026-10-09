@@ -12,8 +12,8 @@ import { getClientIpConfig } from "./env";
  *
  * Domain and wildcard entries need a *verified* hostname. A hostname in a header is only a
  * claim, so it counts only with proof, either:
- *  1. a valid domain signature (X-Daywalker-* headers, see request-signature.ts): the request
- *     is signed with a key published at https://<domain>/.well-known/daywalker-keys.json.
+ *  1. a valid RFC 9421 signature (see http-signature.ts): the request
+ *     is signed with a key registered for that domain via POST /api/v1/keys/register.
  *     Works wherever the caller is hosted.
  *  2. DNS: the claimed hostname (Origin, Referer, or X-Caller-Origin) has A/AAAA records that
  *     include the connecting IP. Works when the caller's outbound IP is what its DNS points at.

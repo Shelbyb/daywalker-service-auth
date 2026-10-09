@@ -52,6 +52,10 @@ services:
     scope: RUN_TIME
     type: SECRET
     value: EV[1:1ghLbp8LfUgOqTIJ8MdFMWCnEEJDl9xA:fXMOEil4fN0IGq8dawNpjp4r2gyg0m1fcGjqQNOkm29iwzJMUIzWeVNUXO5nM7t5+SPxzA==]
+  - key: LEASE_SIGNING_PRIVATE_KEY
+    scope: RUN_TIME
+    type: SECRET
+    value: EV[1:CFYoo8rYx1dIyBMs2A64cgtjiJhBxJdc:qZokMER3L6/t0L2E3xHhulX4fzZ/30bDjGN+P1AeMVG6auK6DLXpCGQ0wOsYcUfbFqj6t7KAMQD2Y9XhM1c+YCMggFeQJYxhwmF6xnVCV8Tb3zsv6gTfhbUb5CYaTm0qtWptqSnIdjeSsGW0slQkiNE9JB5HxSgglWALSo4J9LdxIbYxSaOxmg==]
   github:
     branch: main
     deploy_on_push: true

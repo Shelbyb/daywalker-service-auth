@@ -4,7 +4,7 @@ import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimitWindows } from "@/lib/rate-limit";
 import { resolveClientIp } from "@/lib/auth";
 import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom, parseAllowlistEntry } from "@/lib/caller-allowlist";
-import { verifyRequestSignature, SIGNATURE_HEADERS } from "@/lib/request-signature";
+import { verifyHttpSignature } from "@/lib/http-signature";
 import { deriveServiceStatus } from "@/lib/service-status";
 
 /** Does the allowlist contain entries that need a proven hostname (domains / wildcards)? */
@@ -25,14 +25,13 @@ export async function POST(request: Request) {
   // caller can't fake), and hostnames the caller proves by domain signature or DNS
   const trustedIp = resolveTrustedClientIp(request);
   const claimedHosts = claimedHostsFrom(request);
-  const signedDomainHeader = request.headers.get(SIGNATURE_HEADERS.domain);
 
   try {
-    // Keep the exact body: a domain signature covers its SHA-256
-    const rawBody = await request.text().catch(() => "");
+    // Keep the exact bytes: the RFC 9530 Content-Digest covers them
+    const rawBody = Buffer.from(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
     let body: Record<string, any> = {};
     try {
-      const parsed = JSON.parse(rawBody);
+      const parsed = JSON.parse(rawBody.toString("utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed;
     } catch {
       // handled below as missing fields
@@ -47,7 +46,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Bad Request",
+          error: "INVALID_REQUEST",
           message: "Both 'token' and 'serviceSlug' are required in request body",
         },
         { status: 400 }
@@ -58,7 +57,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Unauthorized",
+          error: "INVALID_TOKEN",
           message: "Invalid token format",
         },
         { status: 401 }
@@ -74,7 +73,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Unauthorized",
+          error: "INVALID_TOKEN",
           message: "Invalid or nonexistent API token",
         },
         { status: 401 }
@@ -86,8 +85,8 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Unauthorized",
-          message: `API token is ${tokenRecord.status.toLowerCase()}`,
+          error: tokenRecord.status === "REVOKED" ? "REVOKED" : tokenRecord.status === "EXPIRED" ? "EXPIRED" : "INVALID_TOKEN",
+          message: tokenRecord.status === "REVOKED" ? "Token has been revoked" : `API token is ${tokenRecord.status.toLowerCase()}`,
         },
         { status: 401 }
       );
@@ -98,7 +97,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Unauthorized",
+          error: "EXPIRED",
           message: "API token has expired",
         },
         { status: 401 }
@@ -107,20 +106,29 @@ export async function POST(request: Request) {
 
     // Check the token's allowlist (IPs, CIDR ranges, verified domains and wildcards)
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
-      const signature = await verifyRequestSignature(request, rawBody);
-      if (signature.status === "invalid") {
+      const signature = await verifyHttpSignature(request, rawBody);
+      const bearerMismatch =
+        signature.status === "valid" && signature.serviceId !== tokenRecord.serviceId
+          ? "Signed API key belongs to a different service than the token being validated"
+          : null;
+      if (signature.status === "invalid" || bearerMismatch) {
         dataStore
-          .recordTokenUsage(tokenRecord.id, tokenRecord.serviceId, 403, ip, userAgent, callerOrigin, headerReferer)
+          .recordTokenUsage(tokenRecord.id, tokenRecord.serviceId, 401, ip, userAgent, callerOrigin, headerReferer)
           .catch((err) => console.warn("[Log Error]", err));
         return NextResponse.json(
-          { valid: false, error: "Forbidden", message: `Invalid domain signature: ${signature.reason}` },
-          { status: 403 }
+          {
+            valid: false,
+            error: signature.status === "invalid" ? signature.code : "INVALID_SIGNATURE",
+            message: signature.status === "invalid" ? signature.message : bearerMismatch,
+          },
+          { status: signature.status === "invalid" ? signature.httpStatus : 401 }
         );
       }
 
+      const signedDomain = signature.status === "valid" ? signature.domain : null;
       const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins, {
         claimedHosts,
-        signedDomain: signature.status === "valid" ? signature.domain : null,
+        signedDomain,
       });
       if (!allowed) {
         dataStore
@@ -138,17 +146,17 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             valid: false,
-            error: "Forbidden",
-            message: signedDomainHeader
-              ? `Signed domain '${signedDomainHeader.trim().toLowerCase()}' is not on this API token's allowlist`
+            error: "DOMAIN_MISMATCH",
+            message: signedDomain
+              ? `Signed domain '${signedDomain}' is not on this API token's allowlist`
               : claimedHosts.length > 0
                 ? `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
-                  "A hostname only counts if the request is signed for that domain (X-Daywalker-* headers) or its DNS points to the calling IP."
+                  "A hostname only counts if the request is signed for that domain (RFC 9421 Signature headers) or its DNS points to the calling IP."
                 : trustedIp
                   ? `Caller IP '${trustedIp}' is not allowed for this API token` +
                     (hasDomainEntries(tokenRecord.allowedOrigins)
                       ? ". The allowlist has domain entries, but the request didn't identify its domain: " +
-                        "sign it with the X-Daywalker-* headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
+                        "sign it with RFC 9421 Signature headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
                       : "")
                   : "Caller IP could not be verified, so this API token's allowlist can't be satisfied",
             allowedOrigins: tokenRecord.allowedOrigins,
@@ -164,7 +172,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Forbidden",
+          error: "INVALID_TOKEN",
           message: `This API token is not entitled to access service '${serviceSlug}'`,
         },
         { status: 403 }
@@ -220,6 +228,9 @@ export async function POST(request: Request) {
     headers.set("X-RateLimit-Limit", minute.limit.toString());
     headers.set("X-RateLimit-Remaining", minute.remaining.toString());
     headers.set("X-RateLimit-Reset", minute.reset.toString());
+    headers.set("RateLimit-Limit", minute.limit.toString());
+    headers.set("RateLimit-Remaining", minute.remaining.toString());
+    headers.set("RateLimit-Reset", Math.max(0, minute.reset - Math.floor(Date.now() / 1000)).toString());
     headers.set("X-RateLimit-Hourly-Limit", hour.limit.toString());
     headers.set("X-RateLimit-Hourly-Remaining", hour.remaining.toString());
     headers.set("X-RateLimit-Hourly-Reset", hour.reset.toString());
@@ -248,7 +259,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           valid: false,
-          error: "Too Many Requests",
+          error: "RATE_LIMITED",
           message: `Rate limit of ${exceeded} exceeded for service '${service.name}'`,
           retryAfter: limits.retryAfter,
           rateLimit: summary(minute),
@@ -263,6 +274,7 @@ export async function POST(request: Request) {
         valid: true,
         serviceSlug: service.slug,
         tokenId: tokenRecord.id,
+        tenantId: tokenRecord.userId,
         tokenName: tokenRecord.name,
         userId: tokenRecord.userId,
         ...(isTesting ? { stage: "testing" } : {}),

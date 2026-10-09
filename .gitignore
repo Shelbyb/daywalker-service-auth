@@ -58,3 +58,15 @@ next-env.d.ts
 backups/
 *.dump
 *.sql.gz
+
+# signing / private keys
+*.key
+*.p12
+*.pfx
+id_ed25519*
+*.pem.pub
+
+# test & build artifacts
+*.tgz
+.turbo/
+junit.xml

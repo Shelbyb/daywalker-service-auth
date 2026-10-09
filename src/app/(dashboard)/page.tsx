@@ -238,12 +238,12 @@ import { daywalker } from '@shelbyb/daywalker-sdk';
 
 export async function checkAccess() {
   const result = await daywalker().validateToken();
-  if (!result.valid) throw new Error(\`Access denied: \${result.data.message}\`);
+  if (!result.ok) throw new Error(\`Access denied: \${result.message}\`);
   // result.data.rateLimit (per minute) and result.data.rateLimitHourly (per hour)
   return result.data;
 }`,
     next: `// middleware.ts: Next.js middleware with the Daywalker SDK
-// app/.well-known/daywalker-keys.json/route.ts is created by \`npx daywalker init\`
+// \`npx daywalker init\` registers your public key with Daywalker (no route handler needed)
 import { NextResponse } from 'next/server';
 import { daywalker } from '@shelbyb/daywalker-sdk';
 
@@ -256,8 +256,8 @@ export async function middleware(request: Request) {
   }
 
   const result = await daywalker().validateToken({ token });
-  if (!result.valid) {
-    return NextResponse.json({ error: result.data.message }, { status: result.status });
+  if (!result.ok) {
+    return NextResponse.json({ error: result.message }, { status: result.status });
   }
   return NextResponse.next();
 }`,

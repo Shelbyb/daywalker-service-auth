@@ -73,6 +73,8 @@ export async function middleware(request: NextRequest) {
     "/api/docs",
     "/api/v1/auth/login",
     "/api/v1/tokens/validate",
+    "/api/v1/keys/register",
+    "/api/v1/leases/issue",
     "/api/v1/webhooks",
   ];
 
