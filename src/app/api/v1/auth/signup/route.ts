@@ -6,7 +6,7 @@ import { hashPassword, validatePasswordStrength, extractCallerMetadata } from "@
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { sendVerificationEmail, sendCompleteSignupEmail } from "@/lib/account-tokens";
-import { isSignupEnabled, EMAIL_PATTERN, NAME_MAX_LENGTH } from "@/lib/signup";
+import { isSignupEnabled, resolveSignupService, EMAIL_PATTERN, NAME_MAX_LENGTH } from "@/lib/signup";
 
 // Identical for new, existing, and throttled emails so signup can't be used to discover accounts
 const GENERIC_RESPONSE = {
@@ -16,14 +16,33 @@ const GENERIC_RESPONSE = {
 
 /**
  * GET — whether public signup is enabled (the login page uses this to show the link).
+ * With `?service=<slug>`, also checks that a new account could be granted that service:
+ * `service` is `{ name, slug, description }` when it can, otherwise `serviceError` explains why.
  */
-export async function GET() {
-  return NextResponse.json({ success: true, enabled: await isSignupEnabled() });
+export async function GET(request: Request) {
+  const enabled = await isSignupEnabled();
+  const slug = new URL(request.url).searchParams.get("service");
+  if (!enabled || slug === null) {
+    return NextResponse.json({ success: true, enabled });
+  }
+
+  const result = await resolveSignupService(slug);
+  return NextResponse.json(
+    result.ok
+      ? {
+          success: true,
+          enabled,
+          service: { name: result.service.name, slug: result.service.slug, description: result.service.description },
+        }
+      : { success: true, enabled, service: null, serviceError: result.message }
+  );
 }
 
 /**
- * POST { name, email, password } — create a USER account on the default tier and
- * email a verification link. The account can't sign in until the email is verified.
+ * POST { name, email, password, serviceSlug? } — create a USER account on the default tier
+ * and email a verification link. The account can't sign in until the email is verified.
+ * With `serviceSlug` (from a service-specific signup link), the new account is also
+ * entitled to that service, provided a new account is allowed to have it.
  */
 export async function POST(request: Request) {
   if (!(await isSignupEnabled())) {
@@ -34,7 +53,12 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const { name, email, password } = body as { name?: unknown; email?: unknown; password?: unknown };
+  const { name, email, password, serviceSlug } = body as {
+    name?: unknown;
+    email?: unknown;
+    password?: unknown;
+    serviceSlug?: unknown;
+  };
 
   const cleanName = typeof name === "string" ? name.trim() : "";
   const cleanEmail = typeof email === "string" ? email.toLowerCase().trim() : "";
@@ -51,6 +75,15 @@ export async function POST(request: Request) {
   const strengthError = validatePasswordStrength(password);
   if (strengthError) {
     return NextResponse.json({ error: "Bad Request", message: strengthError }, { status: 400 });
+  }
+
+  // Checked before any account lookup, so the answer doesn't depend on whether the email exists
+  const requestedService =
+    serviceSlug === undefined || serviceSlug === null || serviceSlug === ""
+      ? null
+      : await resolveSignupService(serviceSlug);
+  if (requestedService && !requestedService.ok) {
+    return NextResponse.json({ error: "Bad Request", message: requestedService.message }, { status: 400 });
   }
 
   const { ipAddress } = extractCallerMetadata(request);
@@ -81,7 +114,8 @@ export async function POST(request: Request) {
     if (existing) {
       // Unverified accounts get a choose-your-password link (never a plain verification link,
       // which would activate whatever password the earlier signup set). Verified accounts get
-      // nothing. The response is the same either way.
+      // nothing. The response is the same either way. A requested service is NOT granted here:
+      // this request doesn't prove it came from the account's owner.
       if (!existing.emailVerifiedAt) {
         await sendCompleteSignupEmail(existing);
       }
@@ -94,13 +128,13 @@ export async function POST(request: Request) {
       return NextResponse.json(GENERIC_RESPONSE);
     }
 
-    const defaultTier = await dataStore.getDefaultTier();
+    const tierId = requestedService?.ok ? requestedService.tierId : (await dataStore.getDefaultTier())?.id ?? null;
     const user = await dataStore.createUser({
       email: cleanEmail,
       name: cleanName,
       passwordHash,
       role: Role.USER,
-      tierId: defaultTier?.id ?? null,
+      tierId,
     });
 
     await recordAudit({
@@ -108,9 +142,28 @@ export async function POST(request: Request) {
       actor: { id: user.id, email: user.email, type: "ANONYMOUS" },
       targetType: "user",
       targetId: user.id,
-      metadata: { tierId: user.tierId },
+      metadata: { tierId: user.tierId, serviceSlug: requestedService?.ok ? requestedService.service.slug : null },
       request,
     });
+
+    if (requestedService?.ok) {
+      const { service } = requestedService;
+      try {
+        // grantEntitlement re-checks the service is still active, in case it changed since the lookup
+        await dataStore.grantEntitlement(user.id, service.id);
+        await recordAudit({
+          action: "entitlement.grant",
+          actor: { id: user.id, email: user.email, type: "SYSTEM" },
+          targetType: "user",
+          targetId: user.id,
+          metadata: { serviceId: service.id, serviceName: service.name, serviceSlug: service.slug, via: "signup" },
+          request,
+        });
+      } catch (err) {
+        // The account still exists; an admin can grant the service later
+        console.error("[Signup Entitlement Error]", (err as Error).message);
+      }
+    }
 
     await sendVerificationEmail(user);
   } catch (err) {
