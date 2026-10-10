@@ -159,9 +159,11 @@ Invites, email verification, and password resets need SMTP. As an admin, open **
 
 ## 🔑 How Token Validation Works
 
-Downstream services call `POST /api/v1/tokens/validate` to check an API token before serving a request. The endpoint is public: the token itself is the credential.
+Downstream services (npm packages, microservices, and backend APIs) call `POST /api/v1/tokens/validate` to verify incoming caller API tokens before processing requests. The token itself acts as the primary credential, and caller identity/provenance is cryptographically asserted through headers.
 
 ### Request and response
+
+A downstream service receives an incoming API token from a user (e.g. in the `x-api-token` header) and verifies it against Daywalker:
 
 ```bash
 curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \
@@ -169,15 +171,16 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \
   -d '{"token": "srv_live_…", "serviceSlug": "my-service"}'
 ```
 
-The body carries **only** `token` and `serviceSlug`. Anything that identifies the caller (its domain or proof of it) comes from **headers**, never the body.
+The request body carries **only** `token` (the user's token) and `serviceSlug`. Caller provenance (domain signatures, IP, or DNS) is communicated strictly through **headers**.
 
-A successful response:
+A successful response (`200 OK`):
 
 ```json
 {
   "valid": true,
   "serviceSlug": "my-service",
   "tokenId": "cm…",
+  "tenantId": "cm…",
   "tokenName": "Production backend",
   "userId": "cm…",
   "rateLimit": { "limit": 60, "remaining": 59, "reset": 1791561867 },
@@ -185,119 +188,158 @@ A successful response:
 }
 ```
 
-`rateLimit` is the per-minute window and `rateLimitHourly` the per-hour window; `reset` is when `remaining` next goes up (Unix seconds). The same values are sent as headers: `X-RateLimit-Limit` / `-Remaining` / `-Reset` (per minute) and `X-RateLimit-Hourly-Limit` / `-Remaining` / `-Reset` (per hour), plus `X-Response-Time`. Calls against a `TESTING` service also return `"stage": "testing"` and `X-Service-Stage: testing`.
+A rejected response (e.g. `429 Too Many Requests` or `401 Unauthorized` / `403 Forbidden`):
+
+```json
+{
+  "valid": false,
+  "error": "RATE_LIMITED",
+  "message": "Rate limit of 60 req/min exceeded for service 'my-service'",
+  "retryAfter": 12,
+  "rateLimit": { "limit": 60, "remaining": 0, "reset": 1791561879 },
+  "rateLimitHourly": { "limit": 1000, "remaining": 850, "reset": 1791565407 }
+}
+```
+
+`rateLimit` is the per-minute window and `rateLimitHourly` the per-hour window; `reset` is when `remaining` next increments (Unix seconds). Standard headers are returned with every response: `X-RateLimit-Limit` / `-Remaining` / `-Reset` (per minute), `X-RateLimit-Hourly-Limit` / `-Remaining` / `-Reset` (per hour), `RateLimit-*` (IETF draft), and `X-Response-Time`. Calls against a `TESTING` service also return `"stage": "testing"` and `X-Service-Stage: testing`.
 
 ### What's checked, in order
 
-The first check that fails decides the response. Every response has `valid`, plus `error` and `message` on failure.
+The first check that fails determines the response code and error payload:
 
-| # | Check | Failure |
+| # | Check | Failure Code & Description |
 |---|---|---|
-| 1 | `token` and `serviceSlug` are present | `400` |
-| 2 | Token looks like `srv_live_…` (≥ 40 chars) | `401` Invalid token format |
-| 3 | A token with that SHA-256 hash exists | `401` Invalid or nonexistent API token |
-| 4 | Token is `ACTIVE` (not revoked) | `401` API token is revoked |
-| 5 | Token hasn't passed `expiresAt` | `401` API token has expired |
-| 6 | The caller matches the token's allowlist, if it has one (see below) | `403` |
-| 7 | The token belongs to `serviceSlug` | `403` not entitled to access service |
-| 8 | Service isn't `DRAFT`, and if `TESTING`, the token's owner is an admin | `403` |
-| 9 | Service is active | `403` Service is currently inactive |
-| 10 | Per-token, per-service sliding-window rate limits: per minute **and** per hour | `429` with `Retry-After` |
+| 1 | `token` and `serviceSlug` are present in JSON body | `400 INVALID_REQUEST` |
+| 2 | Token starts with `srv_live_` and meets minimum length (≥ 40 chars) | `401 INVALID_TOKEN` (Invalid token format) |
+| 3 | Token SHA-256 hash exists in database | `401 INVALID_TOKEN` (Invalid or nonexistent API token) |
+| 4 | Token status is `ACTIVE` (not revoked) | `401 REVOKED` (API token has been revoked) |
+| 5 | Token hasn't passed `expiresAt` | `401 EXPIRED` (API token has expired) |
+| 6 | Caller matches token's allowlist (IP, CIDR, or RFC 9421 signed domain) | `401` / `400` (Signature error) or `403 DOMAIN_MISMATCH` |
+| 7 | Token belongs to the requested `serviceSlug` | `403 INVALID_TOKEN` (Not entitled to access service) |
+| 8 | Service lifecycle is not `DRAFT`; if `TESTING`, token owner is an `ADMIN` | `403 Forbidden` |
+| 9 | Service is active (`isActive: true` and not `ARCHIVED`) | `403 Forbidden` (Service is currently inactive) |
+| 10 | Sliding-window rate limits (per minute **and** per hour) have capacity | `429 RATE_LIMITED` with `Retry-After` header |
 
-Steps 6–10 are recorded in the token's usage log (status code, IP, origin, user agent) for analytics.
+Steps 6–10 are logged asynchronously to the token's usage telemetry (status code, IP, user agent, caller origin) for analytics.
 
 ### Rate limits
 
-Each token gets two sliding windows per service, checked together in one atomic Valkey script:
+Each token gets two sliding windows per service, evaluated atomically in Valkey:
 
-| Window | Limit | Fallbacks |
+| Window | Limit Source | Fallbacks |
 |---|---|---|
-| Per minute | the service's `rateLimitPerMinute` | owner's tier, then 60 |
-| Per hour | the service's `rateLimitPerHour` | owner's tier, then 1,000 |
+| Per minute | Service `rateLimitPerMinute` | Owner's tier limit, then 60 req/min |
+| Per hour | Service `rateLimitPerHour` | Owner's tier limit, then 1,000 req/hour |
 
-- A request counts toward the windows **only if both allow it**, so retrying while over the per-minute limit doesn't use up the hourly budget.
-- A `429` names the window that was exceeded (`Rate limit of 1000 req/hour exceeded …`) and includes both windows in the body.
-- `Retry-After` is the number of seconds until the blocking window actually has room (when its oldest counted request expires), not a fixed delay.
-- Without Valkey, limits fall back to per-instance memory with the same rules (not shared across instances).
+- A request consumes capacity **only if both windows allow it**, preventing failed per-minute retries from draining hourly quotas.
+- A `429` error specifies which window was exceeded and includes remaining quota metadata in both headers and JSON body.
+- `Retry-After` indicates exact seconds until the earliest request expires from the active window.
+- In-memory fallback maintains identical sliding-window rules if Valkey is unreachable.
 
-Client credentials (`X-Client-Id` / `X-Client-Secret`) are not rate limited.
+Client credentials (`X-Client-Id` / `X-Client-Secret`) bypass standard token rate limits.
 
 ### Caller allowlists
 
-A token with an empty allowlist accepts any caller. Otherwise each entry is one of:
+A token with an empty allowlist accepts calls from any verified source. Otherwise, each allowlist rule can be:
 
-| Entry | Example | Passes when |
+| Entry | Example | Validation Requirement |
 |---|---|---|
-| IP address | `203.0.113.7`, `2001:db8::1` | the connecting IP is that address |
-| CIDR range | `198.51.100.0/24`, `2001:db8::/32` | the connecting IP is inside the range |
-| Domain | `api.myapp.com` | the caller **proves** that hostname (see below) |
-| Wildcard | `*.myapp.com` | the caller proves a subdomain (`a.myapp.com`, not `myapp.com` itself) |
-| Any | `*` | any caller |
+| IP address | `203.0.113.7`, `2001:db8::1` | Connecting IP equals the address |
+| CIDR range | `198.51.100.0/24`, `2001:db8::/32` | Connecting IP is within subnet range |
+| Domain | `api.myapp.com` | Caller proves domain ownership (Ed25519 signature or DNS) |
+| Wildcard | `*.myapp.com` | Caller proves subdomain ownership (`srv1.myapp.com`) |
+| Any | `*` | Any caller permitted |
 
-Entries are normalized when saved (`https://api.myapp.com/x` → `api.myapp.com`). Entries that can't be verified, such as `*.com` or `exa mple.com`, are rejected.
+**Connecting IP** is resolved strictly from trusted edge headers (`CLIENT_IP_HEADER` / `do-connecting-ip`) or trusted proxy hops.
 
-**The connecting IP** is read only from the trusted edge header (`CLIENT_IP_HEADER`, `do-connecting-ip` on App Platform) or the proxy-appended `X-Forwarded-For` hop, never from headers a caller sets such as `X-Real-IP`. If no trustworthy IP is available, allowlisted tokens are refused.
+**Domain verification** requires cryptographic or network proof:
+1. **Domain-Signed Requests (RFC 9421 Ed25519 — Recommended):** The downstream service signs the validation call with an Ed25519 private key whose public JWK is registered with Daywalker (`POST /api/v1/keys/register`). Works across all clouds, serverless runtimes, containers, and CDNs (App Platform, Vercel, AWS Lambda, Cloudflare Workers).
+2. **DNS Proof:** Hostname in `Origin` / `Referer` / `X-Caller-Origin` resolves via A/AAAA records to the connecting IP. Note that DNS proof fails behind CDNs, load balancers, or serverless egress proxies; use Ed25519 signing for production reliability.
 
-**A hostname in a header is only a claim**, since any server can put any domain in `Origin`. A domain or wildcard entry needs one of two proofs:
+### Signing requests with the SDK
 
-1. **Domain-signed request (recommended; works on any host).** The caller signs the request with an Ed25519 key whose public half it publishes on the domain. Because the key is fetched from the domain over HTTPS, a valid signature proves the sender controls the domain, whether it runs on App Platform, Vercel, Lambda, Cloudflare Workers, or behind any CDN or NAT.
-2. **DNS.** The hostname the caller sends in `Origin`, `Referer`, or `X-Caller-Origin` has A/AAAA records that include the connecting IP (a domain entry also passes if it resolves to the connecting IP by itself). This only works when the caller's outbound IP is what its DNS points at. It **fails behind CDNs, load balancers, and shared egress** such as DigitalOcean App Platform, so use signing there.
+**Recommended: Use [`@shelbyb/daywalker-sdk`](https://www.npmjs.com/package/@shelbyb/daywalker-sdk).** The SDK handles key generation, public key registration, request signing, digest computation, replay prevention, and token validation seamlessly.
 
-IP and CIDR entries are compared with the connecting IP only, never with other addresses a hostname resolves to, because anyone can publish DNS for their own domain listing someone else's IP.
-
-### Signing requests
-
-**The easy way: the SDK.** [`@shelbyb/daywalker-sdk`](https://github.com/Shelbyb/daywalker-sdk) ([npm](https://www.npmjs.com/package/@shelbyb/daywalker-sdk)) does all of this for you, for any service:
-
+#### 1. Install & Initialize
+In your service repository:
 ```bash
 npm install @shelbyb/daywalker-sdk
 npx daywalker init --domain myservice.daywalker.dev --service my-service-slug [--do-app <digitalocean-app>]
 ```
 
-```ts
+`npx daywalker init` automatically:
+- Generates an Ed25519 key pair.
+- Registers the public key with Daywalker (`POST /api/v1/keys/register`) authenticated via `DAYWALKER_API_KEY`.
+- Configures environment variables: `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY`.
+- Optionally provisions secrets directly to DigitalOcean App Platform when `--do-app` is supplied.
+
+Then open the Daywalker Dashboard, navigate to the token, and click **Connect** to add the domain to the token's allowed callers.
+
+#### 2. Validate Tokens in Your Service Code
+```typescript
 import { daywalker } from "@shelbyb/daywalker-sdk";
-const result = await daywalker().validateToken(); // signed, uses DAYWALKER_API_KEY + DAYWALKER_SERVICE_SLUG
+
+// Initialize Daywalker client (reads DAYWALKER_API_KEY, DAYWALKER_SERVICE_SLUG, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY from env)
+const client = daywalker();
+
+export async function handleRequest(incomingUserToken: string) {
+  // Validate incoming user token (signs request with service Ed25519 key automatically)
+  const result = await client.validateToken({ token: incomingUserToken });
+
+  if (result.valid) {
+    console.log(`Authorized user: ${result.userId}, Token: ${result.tokenName}`);
+    console.log(`Remaining quota: ${result.rateLimit.remaining}/${result.rateLimit.limit} req/min`);
+    return { ok: true, userId: result.userId, tenantId: result.tenantId };
+  } else {
+    console.warn(`Validation rejected [${result.error}]: ${result.message}`);
+    return { ok: false, error: result.error, message: result.message };
+  }
+}
 ```
 
-`init` generates an Ed25519 key, registers the public key with Daywalker (`POST /api/v1/keys/register`), and writes `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY` (and sets them on a DigitalOcean app with `--do-app`). Each service sets its own `DAYWALKER_SERVICE_SLUG`. Daywalker never fetches anything from your domain. Then click **Connect** on the token in the dashboard to add the domain to the token's allowed callers. See the [SDK README](https://github.com/Shelbyb/daywalker-sdk#readme) for Express, key rotation, and options.
+### Manual Request Signing (RFC 9421)
 
-**By hand**, for other languages or custom setups:
+For custom runtimes or non-Node.js environments:
 
-**1. Generate a key pair**: `npm run signing-key:generate -- api.myapp.com` prints a private key (store it as a **secret** env var, e.g. `DAYWALKER_SIGNING_KEY`) and the public JWK.
-
-**2. Register the public key**:
-
+**1. Generate an Ed25519 key pair:**
 ```bash
-curl -X POST https://auth.daywalker.dev/api/v1/keys/register \\
-  -H "Authorization: Bearer $DAYWALKER_API_KEY" -H "Content-Type: application/json" \\
+npm run signing-key:generate -- api.myapp.com
+```
+
+**2. Register the public JWK:**
+```bash
+curl -X POST https://auth.daywalker.dev/api/v1/keys/register \
+  -H "Authorization: Bearer $DAYWALKER_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{"keyId":"key_ed25519_2026_10","domain":"api.myapp.com","publicKey":{"kty":"OKP","crv":"Ed25519","x":"…"}}'
 ```
 
-Registering a new key for a service moves its previous key to `ROTATING`. A JWK containing a private component (`d`) is rejected. If the API key has a domain allowlist, `domain` must match it.
+**3. Send signed validation request with RFC 9421 headers:**
+```http
+POST /api/v1/tokens/validate HTTP/1.1
+Host: auth.daywalker.dev
+Authorization: Bearer <DAYWALKER_API_KEY>
+Content-Type: application/json
+Content-Digest: sha-256=:<base64-sha256-of-exact-body>:
+Signature-Input: sig1=("@method" "@path" "@authority" "content-digest");created=<unix-seconds>;keyid="key_ed25519_2026_10";alg="ed25519"
+Signature: sig1=:<base64-ed25519-signature>:
 
-**3. Sign each request** per [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) with Ed25519, covering `"@method" "@path" "@authority" "content-digest"`, and send:
+{"token":"srv_live_user_token_...","serviceSlug":"my-service"}
+```
 
-| Header | Value |
-|---|---|
-| `Authorization` | `Bearer <DAYWALKER_API_KEY>` |
-| `Content-Digest` | `sha-256=:<base64 SHA-256 of the exact body>:` ([RFC 9530](https://www.rfc-editor.org/rfc/rfc9530)) |
-| `Signature-Input` | `sig1=("@method" "@path" "@authority" "content-digest");created=<unix seconds>;keyid="<keyId>";alg="ed25519"` |
-| `Signature` | `sig1=:<base64 signature>:` |
+**Enforced security checks:**
+- `created` timestamp must be within ±300s of server clock.
+- Signatures are single-use nonces cached in Valkey for 5 minutes (`REPLAY_DETECTED` on reuse).
+- `Content-Digest` guarantees payload integrity (`DIGEST_MISMATCH` if altered).
+- Public keys are fetched strictly from local database/Valkey cache (zero outbound HTTP calls to caller domains).
 
-`@path` is the pathname only (no query string).
-
-**What the server enforces:**
-- `created` must be within 300s of the server clock, and each signature is single-use (tracked in Valkey for 5 minutes), so captured requests can't be replayed (`REPLAY_DETECTED`).
-- The body digest stops anyone swapping the token in a captured request (`DIGEST_MISMATCH`).
-- Public keys come from Valkey or the database only. There are no outbound requests to callers.
-
-A request whose signature headers are present but invalid is rejected (`401 INVALID_SIGNATURE`, `400 DIGEST_MISMATCH`, `401 REPLAY_DETECTED`), even if another proof would have passed.
-
-**Offline leases:** `POST /api/v1/leases/issue` (signed) returns an EdDSA JWT; verify it locally with the keys at `https://auth.daywalker.dev/.well-known/jwks.json`.
+**Offline Leases:** For high-throughput services wanting zero-network validation, call `POST /api/v1/leases/issue` with signature headers to obtain an EdDSA JWT lease and verify locally against Daywalker's public JWKS at `https://auth.daywalker.dev/.well-known/jwks.json`.
 
 **Browsers** can't sign, because the private key would be exposed. A browser-held token can only be restricted by IP, or left with an empty allowlist. To protect a token used from a web app, have your backend (or a proxy you control) add the token and call validate server-side.
 
 ### Troubleshooting
+
+> For a complete step-by-step diagnostic guide, error code directory, and SDK setup solutions, see [TROUBLESHOOTING.md](./TROUBLESHOOTING.md).
 
 | Message | Meaning and fix |
 |---|---|
@@ -418,48 +460,71 @@ DNS lookups, signing keys, email, and Twilio are faked in tests (`setDnsOverride
 
 ## 📡 API Endpoints Overview
 
-Full request and response schemas are in the interactive docs at `/docs`.
+Full interactive request and response documentation is available at `/docs` (Swagger UI) and `/api/docs` (OpenAPI 3.0 JSON).
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
-| `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & per-minute / per-hour rate limits ([details](#-how-token-validation-works)) | Public (token in body) |
-| `POST` | `/api/v1/auth/login` | Authenticate user / admin | Public |
-| `POST` | `/api/v1/auth/login/mfa` | Second sign-in step with TOTP, SMS, or recovery code | MFA challenge token |
-| `POST` | `/api/v1/auth/login/mfa/sms` | Text a sign-in code to the enrolled phone | MFA challenge token |
-| `GET/POST` | `/api/v1/auth/signup` | Signup status (and `?service=` lookup) / create account | Public |
-| `POST` | `/api/v1/auth/verify-email` | Confirm an email from the emailed link | Emailed token |
-| `POST` | `/api/v1/auth/verify-email/resend` | Re-send the verification link | Public |
-| `GET` | `/api/v1/auth/me` | Current profile and entitlements | Bearer / Cookie |
-| `PATCH` | `/api/v1/auth/me` | Update own display name | Authenticated |
+| `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / RFC 9421 Signed |
+| `POST` | `/api/v1/keys/register` | Register Ed25519 public key (JWK) for RFC 9421 domain signing | Bearer API Key |
+| `POST` | `/api/v1/leases/issue` | Issue short-lived asymmetric EdDSA JWT offline lease | Signed Request / Bearer |
+| `GET` | `/.well-known/jwks.json` | Public JWKS for offline JWT lease verification | Public |
+| `POST` | `/api/v1/auth/login` | Sign in with email and password | Public |
+| `POST` | `/api/v1/auth/login/mfa` | Complete sign-in with TOTP, SMS, or recovery code | MFA challenge token |
+| `POST` | `/api/v1/auth/login/mfa/sms` | Send sign-in SMS code to enrolled phone | MFA challenge token |
+| `GET/POST` | `/api/v1/auth/signup` | Public signup status / create account | Public |
+| `GET/POST` | `/api/v1/auth/verify-email` | Confirm email address via token link or JSON payload | Emailed token |
+| `POST` | `/api/v1/auth/verify-email/resend` | Re-send email verification link | Public |
+| `GET` | `/api/v1/auth/me` | Current profile, billing tier, and entitlements | Bearer / Cookie |
+| `PATCH` | `/api/v1/auth/me` | Update display name | Authenticated |
 | `POST` | `/api/v1/auth/logout` | Terminate session (`{"all": true}` for all devices) | Authenticated |
-| `POST` | `/api/v1/auth/password` | Change own password (requires current password) | Authenticated |
-| `POST` | `/api/v1/auth/password/forgot` | Email a password reset link | Public |
-| `POST` | `/api/v1/auth/password/reset` | Set password from reset / invite link | Emailed token |
-| `GET/POST` | `/api/v1/auth/mfa` | Two-factor status; authenticator setup, enable, disable, recovery codes | Authenticated |
-| `POST` | `/api/v1/auth/mfa/sms` | SMS two-factor: start, enable, send, disable, regenerate | Authenticated |
-| `POST` | `/api/v1/billing/checkout` | Start Stripe Checkout for a tier / service | User session |
+| `POST` | `/api/v1/auth/password` | Change password (requires current password) | Authenticated |
+| `POST` | `/api/v1/auth/password/forgot` | Email password reset link | Public |
+| `POST` | `/api/v1/auth/password/reset` | Reset password using emailed token | Emailed token |
+| `GET/POST/DELETE` | `/api/v1/auth/mfa` | TOTP status, QR setup, verification, disable | Authenticated |
+| `GET/POST/DELETE` | `/api/v1/auth/mfa/sms` | SMS 2FA status, phone enrollment, verify, disable | Authenticated |
+| `GET` | `/api/v1/tiers` | List active billing tiers | Authenticated |
+| `POST` | `/api/v1/tiers` | Create new billing tier | Admin |
+| `GET/PATCH/DELETE` | `/api/v1/tiers/:id` | Get, update, or archive billing tier | Admin |
+| `POST` | `/api/v1/tiers/bulk` | Bulk update service tier assignments | Admin |
+| `POST` | `/api/v1/billing/checkout` | Create Stripe Checkout session for tier or service | User session |
 | `GET` | `/api/v1/services` | List registered services (non-admins see only live ones) | Authenticated |
 | `POST` | `/api/v1/services` | Register a new service | Admin |
-| `PATCH` | `/api/v1/services/:id` | Update service per-minute / per-hour limits and status (`ACTIVE`, `INACTIVE`, `ARCHIVED`, `DRAFT`, `TESTING`) | Admin |
-| `DELETE` | `/api/v1/services/:id` | Deactivate/delete service | Admin |
+| `GET` | `/api/v1/services/:id` | Get service details by ID | Authenticated |
+| `PATCH` | `/api/v1/services/:id` | Update limits and status (`ACTIVE`, `INACTIVE`, `ARCHIVED`, `DRAFT`, `TESTING`) | Admin |
+| `DELETE` | `/api/v1/services/:id` | Deactivate/archive service | Admin |
 | `GET` | `/api/v1/entitlements` | List user entitlements | Authenticated |
 | `POST` | `/api/v1/entitlements` | Grant service access | Admin |
 | `DELETE` | `/api/v1/entitlements` | Revoke service access | Admin |
-| `GET` | `/api/v1/tokens` | List API tokens | Authenticated |
-| `POST` | `/api/v1/tokens` | Issue new token (single-reveal secret) | Authenticated |
-| `POST` | `/api/v1/tokens/:id/connect` | Verify a calling service's published key and add its domain to allowed callers | Token owner / Admin |
-| `PATCH` | `/api/v1/tokens/:id` | Update token name and allowed callers (IPs, CIDR ranges, domains, wildcards) | Authenticated |
+| `GET` | `/api/v1/tokens` | List API tokens owned by user | Authenticated |
+| `POST` | `/api/v1/tokens` | Issue new API token (single-reveal secret) | Authenticated |
+| `GET` | `/api/v1/tokens/:id` | Get API token details | Authenticated |
+| `PATCH` | `/api/v1/tokens/:id` | Update token name, allowlist, expiration, or status | Authenticated |
 | `DELETE` | `/api/v1/tokens/:id` | Revoke API token | Authenticated |
+| `POST` | `/api/v1/tokens/:id/connect` | Verify domain signing keys and add to token allowlist | Token owner / Admin |
+| `GET` | `/api/v1/user/analytics` | User API usage metrics, rate limit headroom & top origins | Authenticated |
+| `GET` | `/api/v1/admin/users` | List platform users with search and pagination | Admin |
+| `POST` | `/api/v1/admin/users` | Create user with assigned role and tier | Admin |
+| `GET` | `/api/v1/admin/users/:id` | Get user profile | Admin |
+| `PATCH` | `/api/v1/admin/users/:id` | Update user role, tier, email, name, or password | Admin |
+| `DELETE` | `/api/v1/admin/users/:id` | Delete user account | Admin |
 | `POST` | `/api/v1/admin/users/:id` | Resend verification email / mark email verified | Admin |
-| `POST` | `/api/v1/admin/users/:id/invite` | (Re)send invite or password reset email | Admin |
-| `GET` | `/api/v1/admin/audit` | Query the audit log | Admin |
-| `GET` | `/api/v1/admin/analytics/overview` | Aggregated usage & metrics | Admin |
-| `GET` | `/api/v1/admin/status` | Integration health (`?refresh=1` bypasses the 60s cache) | Admin |
+| `GET` | `/api/v1/admin/users/:id/details` | Full user details with entitlements and tokens | Admin |
+| `POST` | `/api/v1/admin/users/:id/invite` | Send invite or password reset email | Admin |
+| `GET` | `/api/v1/admin/credentials` | List client credentials | Admin |
+| `POST` | `/api/v1/admin/credentials` | Issue new client credentials | Admin |
+| `GET/PATCH/DELETE` | `/api/v1/admin/credentials/:id` | Get, update, or revoke client credential | Admin |
+| `GET` | `/api/v1/admin/analytics/overview` | Platform overview metrics & traffic trends | Admin |
+| `GET` | `/api/v1/admin/analytics/credentials` | Client credentials usage analytics | Admin |
+| `GET` | `/api/v1/admin/analytics/origins` | Caller origins and traffic metrics | Admin |
+| `GET` | `/api/v1/admin/audit` | Query audit log with filtering and pagination | Admin |
+| `GET` | `/api/v1/admin/status` | Integration health (`?refresh=1` bypasses cache) | Admin |
+| `GET/POST` | `/api/v1/admin/settings` | Payment gateway settings & connection test | Admin |
+| `GET/POST` | `/api/v1/admin/settings/signup` | Get or toggle public signup | Admin |
+| `GET/POST` | `/api/v1/admin/settings/twilio` | Twilio SMS 2FA settings & test | Admin |
 | `GET/POST` | `/api/v1/admin/settings/email` | SMTP settings & test email | Admin |
-| `GET/POST` | `/api/v1/admin/settings/signup` | Turn public signup on or off | Admin |
-| `GET/POST` | `/api/v1/admin/settings/twilio` | Twilio settings & connection test | Admin |
-| `GET/POST` | `/api/v1/admin/settings/retention` | Retention periods & manual cleanup | Admin |
-| `POST` | `/api/v1/webhooks/stripe` | Stripe billing events | `Stripe-Signature` |
+| `GET/POST` | `/api/v1/admin/settings/retention` | Retention periods & manual log cleanup | Admin |
+| `GET` | `/api/v1/scopes` | List API permission scopes | Admin |
+| `POST` | `/api/v1/webhooks/stripe` | Stripe billing webhook | `Stripe-Signature` |
 | `POST` | `/api/v1/webhooks/provision` | Generic billing entitlement webhook | `x-webhook-secret` header |
 | `GET` | `/api/health` | Liveness / DB readiness probe | Public |
 | `GET` | `/api/docs` | OpenAPI 3.0 JSON specification | Public |
