@@ -464,7 +464,7 @@ TARGET_DATABASE_URL="postgresql://doadmin:PASSWORD@db-xxxx.db.ondigitalocean.com
 The `Dockerfile` produces a minimal standalone Next.js server (non-root, health-checked at `/api/health`, runs `prisma migrate deploy` on start — set `RUN_MIGRATIONS=false` to disable).
 
 - **App Platform:** fill in `.do/app.yaml`, then `doctl apps create --spec .do/app.yaml`.
-- **Syncing App Spec:** Run `npm run do:pull-spec` to fetch the live DigitalOcean app spec into `.do/app.yaml`. A git pre-commit hook is configured to automatically pull and stage the latest `.do/app.yaml` on every commit.
+- **Syncing App Spec:** Run `npm run do:pull-spec` to fetch the live DigitalOcean app spec into `.do/app.yaml`. The pre-commit hook no longer overwrites `.do/app.yaml`; edit it in git and apply it with `doctl apps update <app-id> --spec .do/app.yaml`.
 - **Droplet / any Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy.
 
 ### Production environment variables

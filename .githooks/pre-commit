@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Git pre-commit hook to pull the latest DigitalOcean App Platform spec
-# and stage .do/app.yaml before committing.
-
-ROOT_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-
-if [ -f "${ROOT_DIR}/scripts/pull-do-spec.sh" ]; then
-  bash "${ROOT_DIR}/scripts/pull-do-spec.sh" --stage
-fi
+# Pre-commit hook: never rewrite .do/app.yaml automatically (the repo file is the
+# source of truth and is applied with `doctl apps update`). Pull the live spec
+# explicitly with `npm run do:pull-spec` when you want to sync.
+exit 0
