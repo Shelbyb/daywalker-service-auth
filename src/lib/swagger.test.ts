@@ -10,26 +10,39 @@ import {
 
 describe("OpenAPI / Swagger Servers Configuration", () => {
   const originalNodeEnv = process.env.NODE_ENV;
+  const originalAppEnv = process.env.APP_ENV;
   const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const originalSwaggerUrl = process.env.SWAGGER_SERVER_URL;
 
   afterEach(() => {
     process.env.NODE_ENV = originalNodeEnv;
+    if (originalAppEnv !== undefined) {
+      process.env.APP_ENV = originalAppEnv;
+    } else {
+      delete process.env.APP_ENV;
+    }
     if (originalAppUrl !== undefined) {
       process.env.NEXT_PUBLIC_APP_URL = originalAppUrl;
     } else {
       delete process.env.NEXT_PUBLIC_APP_URL;
     }
+    if (originalSwaggerUrl !== undefined) {
+      process.env.SWAGGER_SERVER_URL = originalSwaggerUrl;
+    } else {
+      delete process.env.SWAGGER_SERVER_URL;
+    }
   });
 
-  it("should return localhost:3000 server when running locally (development or test)", () => {
-    process.env.NODE_ENV = "development";
+  it("should return localhost:3000 server by default when APP_ENV is unset (defaults to local)", () => {
+    delete process.env.APP_ENV;
     delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.SWAGGER_SERVER_URL;
 
     const servers = getOpenApiServers();
     assert.deepStrictEqual(servers, [
       {
         url: "http://localhost:3000",
-        description: "Development Server",
+        description: "Local Server",
       },
     ]);
 
@@ -43,9 +56,24 @@ describe("OpenAPI / Swagger Servers Configuration", () => {
     assert.strictEqual(adminOpenApiSpec.servers[0].url, "http://localhost:3000");
   });
 
-  it("should return https://auth.daywalker.dev server in production", () => {
-    process.env.NODE_ENV = "production";
+  it("should return localhost:3000 server when APP_ENV=local", () => {
+    process.env.APP_ENV = "local";
     delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.SWAGGER_SERVER_URL;
+
+    const servers = getOpenApiServers();
+    assert.deepStrictEqual(servers, [
+      {
+        url: "http://localhost:3000",
+        description: "Local Server",
+      },
+    ]);
+  });
+
+  it("should return https://auth.daywalker.dev server when APP_ENV=production", () => {
+    process.env.APP_ENV = "production";
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.SWAGGER_SERVER_URL;
 
     const servers = getOpenApiServers();
     assert.deepStrictEqual(servers, [
@@ -67,9 +95,10 @@ describe("OpenAPI / Swagger Servers Configuration", () => {
     assert.strictEqual(adminOpenApiSpec.servers[0].url, "https://auth.daywalker.dev");
   });
 
-  it("should respect NEXT_PUBLIC_APP_URL in production if explicitly configured", () => {
-    process.env.NODE_ENV = "production";
+  it("should respect NEXT_PUBLIC_APP_URL when APP_ENV=production if explicitly configured", () => {
+    process.env.APP_ENV = "production";
     process.env.NEXT_PUBLIC_APP_URL = "https://custom-auth.daywalker.dev/";
+    delete process.env.SWAGGER_SERVER_URL;
 
     const servers = getOpenApiServers();
     assert.deepStrictEqual(servers, [
@@ -81,6 +110,19 @@ describe("OpenAPI / Swagger Servers Configuration", () => {
 
     const userSpec = getUserOpenApiSpec();
     assert.strictEqual(userSpec.servers[0].url, "https://custom-auth.daywalker.dev");
+  });
+
+  it("should respect SWAGGER_SERVER_URL override when specified", () => {
+    process.env.APP_ENV = "production";
+    process.env.SWAGGER_SERVER_URL = "https://custom-swagger-api.daywalker.dev/";
+
+    const servers = getOpenApiServers();
+    assert.deepStrictEqual(servers, [
+      {
+        url: "https://custom-swagger-api.daywalker.dev",
+        description: "Production Server",
+      },
+    ]);
   });
 });
 

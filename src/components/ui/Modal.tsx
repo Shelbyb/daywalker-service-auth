@@ -7,10 +7,11 @@ export interface ModalProps {
   onClose: () => void;
   title: string;
   description?: string;
+  maxWidth?: string;
   children: React.ReactNode;
 }
 
-export function Modal({ isOpen, onClose, title, description, children }: ModalProps) {
+export function Modal({ isOpen, onClose, title, description, maxWidth = "max-w-lg", children }: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -36,7 +37,7 @@ export function Modal({ isOpen, onClose, title, description, children }: ModalPr
       />
 
       {/* Modal Dialog */}
-      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+      <div className={`relative z-10 w-full ${maxWidth} rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl max-h-[90vh] overflow-y-auto`}>
         <div className="flex items-center justify-between pb-4 border-b border-slate-800">
           <div>
             <h3 className="text-lg font-semibold text-white">{title}</h3>

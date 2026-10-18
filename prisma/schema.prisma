@@ -199,17 +199,19 @@ model ApiToken {
 }
 
 model TokenUsageLog {
-  id         String   @id @default(cuid())
-  tokenId    String
-  serviceId  String
-  statusCode Int
-  origin     String?
-  referer    String?
-  ipAddress  String?
-  userAgent  String?
-  timestamp  DateTime @default(now())
-  apiToken   ApiToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
-  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  id           String   @id @default(cuid())
+  tokenId      String
+  serviceId    String
+  statusCode   Int
+  errorCode    String?
+  errorMessage String?
+  origin       String?
+  referer      String?
+  ipAddress    String?
+  userAgent    String?
+  timestamp    DateTime @default(now())
+  apiToken     ApiToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  service      Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
   @@index([serviceId, timestamp])
   @@index([tokenId, timestamp])

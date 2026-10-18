@@ -22,7 +22,13 @@ ingress:
 name: daywalker-api-service
 region: nyc
 services:
-- dockerfile_path: Dockerfile
+- autoscaling:
+    max_instance_count: 6
+    metrics:
+      requests_per_second:
+        per_instance: 100
+    min_instance_count: 2
+  dockerfile_path: Dockerfile
   envs:
   - key: DATABASE_URL
     scope: RUN_TIME
@@ -38,6 +44,9 @@ services:
     scope: RUN_TIME
     type: SECRET
     value: EV[1:N35MEWDT10qTAS/kI96gFy+qrQOu+p5E:Q2CvS/y/JdDQhKfgkgw8PhLqVT3CyKWI7w0j8Lyb1rOtBYu56qI=]
+  - key: APP_ENV
+    scope: RUN_AND_BUILD_TIME
+    value: production
   - key: NEXT_PUBLIC_APP_URL
     scope: RUN_AND_BUILD_TIME
     value: https://auth.daywalker.dev
@@ -65,6 +74,5 @@ services:
     initial_delay_seconds: 20
     period_seconds: 15
   http_port: 3000
-  instance_count: 1
   instance_size_slug: apps-s-1vcpu-1gb
   name: web

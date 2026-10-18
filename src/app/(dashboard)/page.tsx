@@ -25,11 +25,15 @@ import {
   faArrowTrendUp,
   faCreditCard,
   faBolt,
+  faListCheck,
+  faEye,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { CreateTokenModal } from "@/components/tokens/CreateTokenModal";
 import { TokenRevealDialog } from "@/components/tokens/TokenRevealDialog";
+import { TokenLogsModal } from "@/components/tokens/TokenLogsModal";
+import { TokenLogsViewer } from "@/components/tokens/TokenLogsViewer";
 import { AnalyticsChart } from "@/components/admin/AnalyticsChart";
 import { Modal } from "@/components/ui/Modal";
 import {
@@ -82,6 +86,25 @@ export default function DashboardHomePage() {
   const [upgradingTierId, setUpgradingTierId] = useState<string | null>(null);
   const [upgradeSuccessMsg, setUpgradeSuccessMsg] = useState<string | null>(null);
   const [upgradeErrorMsg, setUpgradeErrorMsg] = useState<string | null>(null);
+
+  // Logs Modal State
+  const [logsModalConfig, setLogsModalConfig] = useState<{
+    isOpen: boolean;
+    tokenId?: string;
+    origin?: string;
+    status?: string;
+    title?: string;
+  }>({ isOpen: false });
+
+  const openLogs = (config?: { tokenId?: string; origin?: string; status?: string; title?: string }) => {
+    setLogsModalConfig({
+      isOpen: true,
+      tokenId: config?.tokenId,
+      origin: config?.origin,
+      status: config?.status,
+      title: config?.title || "API Token Logs & Error Diagnostics",
+    });
+  };
 
   // Integration tab state
   const [activeSnippetTab, setActiveSnippetTab] = useState<
@@ -520,6 +543,16 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
             </div>
 
             <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openLogs({ title: "API Token Logs & Error Diagnostics" })}
+              className="h-8 px-2.5 text-xs text-indigo-300 border-indigo-900/60 hover:bg-indigo-950/40 flex items-center space-x-1.5"
+            >
+              <FontAwesomeIcon icon={faListCheck} className="h-3.5 w-3.5" />
+              <span>Inspect Logs</span>
+            </Button>
+
+            <Button
               variant="ghost"
               size="sm"
               onClick={loadAnalytics}
@@ -557,9 +590,14 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
                       {successRate}% Success Rate
                     </span>
                     {(summary.errorCalls ?? 0) > 0 && (
-                      <span className="text-rose-400 font-medium">
-                        • {summary.errorCalls} err
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openLogs({ status: "errors", title: "API Token Error Logs (4xx & 5xx)" })}
+                        className="text-rose-400 font-medium hover:underline flex items-center space-x-0.5 cursor-pointer"
+                        title="Click to inspect error logs"
+                      >
+                        <span>• {summary.errorCalls} err</span>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -616,15 +654,26 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
                   >
                     {(summary.rateLimitedCalls ?? 0).toLocaleString()}
                   </p>
-                  <div className="mt-1 text-[11px] text-slate-400">
-                    Throttle Rate:{" "}
-                    <span
-                      className={
-                        throttleRate > 0 ? "text-amber-400 font-medium" : "text-slate-400"
-                      }
-                    >
-                      {throttleRate}%
+                  <div className="mt-1 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">
+                      Throttle Rate:{" "}
+                      <span
+                        className={
+                          throttleRate > 0 ? "text-amber-400 font-medium" : "text-slate-400"
+                        }
+                      >
+                        {throttleRate}%
+                      </span>
                     </span>
+                    {(summary.rateLimitedCalls ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openLogs({ status: "rate_limited", title: "Throttled Requests (429 Logs)" })}
+                        className="text-amber-400 hover:text-amber-300 hover:underline font-medium cursor-pointer text-[10px]"
+                      >
+                        Inspect 429s &rarr;
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
@@ -703,16 +752,16 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
                   {analyticsData.topOrigins.slice(0, 5).map((o: any, idx: number) => (
                     <div
                       key={idx}
-                      className="py-2.5 flex items-center justify-between hover:bg-slate-800/20 px-1 rounded transition-colors"
+                      className="py-2.5 flex items-center justify-between hover:bg-slate-800/30 px-1 rounded transition-colors"
                     >
-                      <div className="flex items-center space-x-2 max-w-[70%]">
+                      <div className="flex items-center space-x-2 max-w-[65%]">
                         <span
-                          className={`inline-block h-2 w-2 rounded-full ${
+                          className={`inline-block h-2 w-2 rounded-full shrink-0 ${
                             o.isWhitelisted ? "bg-emerald-400" : "bg-slate-500"
                           }`}
                         />
                         <div className="truncate">
-                          <span className="font-mono text-slate-200 text-xs block truncate">
+                          <span className="font-mono text-slate-200 text-xs block truncate" title={o.origin}>
                             {o.origin}
                           </span>
                           <span className="text-[10px] text-slate-500">
@@ -720,21 +769,40 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
                           </span>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <span className="font-semibold text-white">{o.totalCalls} calls</span>
-                        <div className="flex items-center justify-end space-x-1.5 text-[10px]">
-                          {(o.rateLimitedCalls ?? 0) > 0 && (
-                            <span className="text-amber-400 font-medium">
-                              {o.rateLimitedCalls} throttled
-                            </span>
-                          )}
-                          {(o.errorCalls ?? 0) > 0 && (
-                            <span className="text-rose-400 font-medium">
-                              {o.errorCalls} err
-                            </span>
-                          )}
-                          <span className="text-slate-400">{o.percentage}%</span>
+                      <div className="flex items-center space-x-2">
+                        <div className="text-right">
+                          <span className="font-semibold text-white">{o.totalCalls} calls</span>
+                          <div className="flex items-center justify-end space-x-1.5 text-[10px]">
+                            {(o.rateLimitedCalls ?? 0) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openLogs({ origin: o.origin, status: "rate_limited", title: `429 Throttled Logs: ${o.origin}` })}
+                                className="text-amber-400 font-medium hover:underline cursor-pointer"
+                              >
+                                {o.rateLimitedCalls} throttled
+                              </button>
+                            )}
+                            {(o.errorCalls ?? 0) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openLogs({ origin: o.origin, status: "errors", title: `Error Logs: ${o.origin}` })}
+                                className="text-rose-400 font-medium hover:underline cursor-pointer"
+                              >
+                                {o.errorCalls} err
+                              </button>
+                            )}
+                            <span className="text-slate-400">{o.percentage}%</span>
+                          </div>
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openLogs({ origin: o.origin, title: `Request & Error Logs: ${o.origin}` })}
+                          className="h-7 w-7 p-0 text-slate-400 hover:text-cyan-400 hover:bg-slate-800"
+                          title={`View logs for ${o.origin}`}
+                        >
+                          <FontAwesomeIcon icon={faListCheck} className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
                     </div>
                   ))}
@@ -742,6 +810,15 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
               )}
             </div>
           </Card>
+        </div>
+
+        {/* INLINE TOKEN ERROR & REQUEST LOGS SECTION */}
+        <div className="pt-2">
+          <TokenLogsViewer
+            tokens={tokens}
+            services={services}
+            initialPeriod={selectedPeriod}
+          />
         </div>
       </div>
 
@@ -1097,6 +1174,18 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
           </div>
         </Modal>
       )}
+
+      {/* GLOBAL TOKEN LOGS MODAL */}
+      <TokenLogsModal
+        isOpen={logsModalConfig.isOpen}
+        onClose={() => setLogsModalConfig({ isOpen: false })}
+        tokens={tokens}
+        services={services}
+        initialTokenId={logsModalConfig.tokenId}
+        initialOrigin={logsModalConfig.origin}
+        initialStatus={logsModalConfig.status}
+        title={logsModalConfig.title}
+      />
     </div>
   );
 }

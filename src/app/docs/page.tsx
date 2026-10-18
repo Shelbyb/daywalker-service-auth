@@ -76,10 +76,12 @@ export default function ApiDocsPage() {
     setTimeout(() => setCopiedSnippet(null), 2000);
   };
 
-  const isProduction = process.env.NODE_ENV === "production";
-  const serverUrl = isProduction
-    ? process.env.NEXT_PUBLIC_APP_URL || "https://auth.daywalker.dev"
-    : "http://localhost:3000";
+  const appEnv = (process.env.APP_ENV || process.env.NEXT_PUBLIC_APP_ENV || "local").trim().toLowerCase();
+  const fallbackUrl =
+    appEnv === "local"
+      ? "http://localhost:3000"
+      : process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SWAGGER_SERVER_URL || "https://auth.daywalker.dev";
+  const serverUrl = spec?.servers?.[0]?.url || fallbackUrl;
 
   const sampleValidateCurl = `curl -X POST ${serverUrl}/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
