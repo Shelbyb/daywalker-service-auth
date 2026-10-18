@@ -193,6 +193,7 @@ model ApiToken {
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   service            Service           @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   usageLogs          TokenUsageLog[]
+  signingKeys        ServiceSigningKey[]
   // Extra services this one token also covers (the primary one is serviceId)
   additionalServices ApiTokenService[]
   createdAt          DateTime          @default(now())
@@ -301,17 +302,24 @@ enum SigningKeyStatus {
 model ServiceSigningKey {
   id           String           @id @default(uuid()) @db.Uuid
   serviceId    String           @map("service_id")
+  tokenId      String?          @map("token_id")
   keyId        String           @map("key_id")
   publicKeyJwk Json             @map("public_key_jwk")
   algorithm    String           @default("ed25519")
   domain       String
+  instanceId   String?          @map("instance_id")
   status       SigningKeyStatus @default(ACTIVE)
   createdAt    DateTime         @default(now()) @map("created_at")
+  expiresAt    DateTime?        @map("expires_at")
+  lastUsedAt   DateTime?        @map("last_used_at")
   revokedAt    DateTime?        @map("revoked_at")
   service      Service          @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  apiToken     ApiToken?        @relation(fields: [tokenId], references: [id], onDelete: Cascade)
 
   @@unique([serviceId, keyId])
   @@index([serviceId, keyId, status])
+  @@index([tokenId, domain])
+  @@index([tokenId, domain, instanceId])
   @@map("service_signing_keys")
 }
 

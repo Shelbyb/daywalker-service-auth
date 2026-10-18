@@ -35,6 +35,24 @@ export async function revokeFamily(familyId: string, reason: string): Promise<vo
   await setFlag(revokedFlag(familyId), ttl);
 }
 
+/** Revoke all active refresh token families associated with a specific keyId. */
+export async function revokeFamiliesForKey(keyId: string, reason: string): Promise<void> {
+  const rows = await prisma.refreshTokenFamily.findMany({
+    where: { keyId, revokedAt: null },
+    select: { id: true, expiresAt: true },
+  });
+  if (rows.length === 0) return;
+  const now = new Date();
+  await prisma.refreshTokenFamily.updateMany({
+    where: { keyId, revokedAt: null },
+    data: { revokedAt: now, revokedReason: reason },
+  });
+  for (const r of rows) {
+    const ttl = Math.max(1, Math.ceil((r.expiresAt.getTime() - Date.now()) / 1000) + 3600);
+    await setFlag(revokedFlag(r.id), ttl);
+  }
+}
+
 export type RotateResult = { ok: true } | { ok: false; reason: "unknown" | "revoked" | "expired" | "reused" };
 
 /**

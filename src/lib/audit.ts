@@ -25,8 +25,9 @@ function sanitize(value: unknown, depth = 0): unknown {
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      // Boolean flags (e.g. passwordChanged: true) cannot carry a secret, so keep them
-      out[k] = REDACTED_KEYS.test(k) && typeof v !== "boolean" ? "[redacted]" : sanitize(v, depth + 1);
+      // Identifier keys (e.g. keyId, tokenId, actorId) and boolean flags cannot carry a secret, so keep them
+      const isSecret = !/id$/i.test(k) && !/prefix/i.test(k) && REDACTED_KEYS.test(k);
+      out[k] = isSecret && typeof v !== "boolean" ? "[redacted]" : sanitize(v, depth + 1);
     }
     return out;
   }

@@ -623,6 +623,8 @@ Full interactive request and response documentation is available at `/docs` (Swa
 |---|---|---|---|
 | `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / Bearer access token / RFC 9421 Signed |
 | `POST` | `/api/v1/keys/register` | Register Ed25519 public key (JWK) for RFC 9421 domain signing | Bearer API Key |
+| `GET` | `/api/v1/keys` | List registered signing keys for a domain | Bearer API Key |
+| `DELETE` | `/api/v1/keys/:keyId` | Revoke signing key and end associated OAuth sessions | Bearer API Key |
 | `POST` | `/api/v1/oauth/token` | OAuth 2.0 token endpoint: `client_credentials` and `refresh_token` grants, returns an access token JWT listing every service the credentials cover ([details](#client-credentials-flow)) | Signed Request (client credentials) / Refresh token |
 | `GET` | `/.well-known/jwks.json` | Public JWKS for verifying access token JWTs | Public |
 | `POST` | `/api/v1/auth/login` | Sign in with email and password | Public |

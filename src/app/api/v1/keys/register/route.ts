@@ -39,18 +39,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const record = await registerSigningKey(token.serviceId, parsed);
-    try {
-      await recordAudit({
-        action: "SIGNING_KEY_REGISTERED",
-        targetType: "service",
-        targetId: token.serviceId,
-        request,
-        metadata: { keyId: parsed.keyId, domain: parsed.domain },
-      });
-    } catch {
-      // audit is best-effort
+    const result = await registerSigningKey(token.id, token.serviceId, parsed, request);
+    if ("code" in result) {
+      return err(result.status, result.code, result.message);
     }
+    const record = result.record;
     return NextResponse.json(
       {
         id: record.id,
@@ -59,9 +52,12 @@ export async function POST(request: Request) {
         domain: record.domain,
         algorithm: record.algorithm,
         status: record.status,
+        instanceId: record.instanceId ?? null,
+        expiresAt: record.expiresAt ? record.expiresAt.toISOString() : null,
+        lastUsedAt: record.lastUsedAt ? record.lastUsedAt.toISOString() : null,
         createdAt: record.createdAt,
       },
-      { status: 201 }
+      { status: result.status }
     );
   } catch (e) {
     console.error("[keys/register]", e);

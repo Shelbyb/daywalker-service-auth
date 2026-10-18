@@ -261,6 +261,9 @@ const sharedSchemas = {
           x: { type: "string", description: "Base64URL-encoded 32-byte public key", example: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" },
         },
       },
+      instanceId: { type: "string", example: "worker-1", description: "Optional instance identifier (1-64 chars of [A-Za-z0-9_.-]). Replaces previous key for the same slot with a 10-minute rotation grace period." },
+      expiresAt: { type: "string", format: "date-time", example: "2026-11-18T00:00:00.000Z", description: "Optional ISO date-time string when the key expires and becomes revoked." },
+      ttlSeconds: { type: "integer", minimum: 3600, maximum: 2592000, example: 86400, description: "Optional lifetime in seconds (1 hour to 30 days) to compute key expiration." },
     },
   },
   SigningKeyRecord: {
@@ -272,7 +275,10 @@ const sharedSchemas = {
       domain: { type: "string", example: "api.myservice.com" },
       algorithm: { type: "string", example: "ed25519" },
       status: { type: "string", enum: ["ACTIVE", "ROTATING", "REVOKED"], example: "ACTIVE" },
+      instanceId: { type: "string", nullable: true, example: "worker-1" },
       createdAt: { type: "string", format: "date-time" },
+      expiresAt: { type: "string", format: "date-time", nullable: true },
+      lastUsedAt: { type: "string", format: "date-time", nullable: true },
     },
   },
   OAuthTokenRequest: {
@@ -1332,6 +1338,85 @@ const userPaths = {
       },
     },
   },
+  "/api/v1/keys": {
+    get: {
+      tags: ["Token Validation"],
+      summary: "List registered signing keys for a domain",
+      description:
+        "Lists all signing keys (ACTIVE, ROTATING, REVOKED) registered for the specified domain. Authenticated with `Authorization: Bearer <DAYWALKER_API_KEY>`.",
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "domain",
+          in: "query",
+          required: true,
+          schema: { type: "string" },
+          description: "Domain name to filter keys by",
+          example: "api.myservice.com",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "List of signing keys for the domain",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  keys: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/SigningKeyRecord" },
+                  },
+                },
+              },
+            },
+          },
+        },
+        "400": { description: "Missing or invalid domain parameter" },
+        "401": { description: "Missing or invalid API key" },
+        "403": { description: "Domain not on API key allowlist" },
+      },
+    },
+  },
+  "/api/v1/keys/{keyId}": {
+    delete: {
+      tags: ["Token Validation"],
+      summary: "Revoke a signing key and terminate its active OAuth sessions",
+      description:
+        "Immediately revokes a signing key and revokes all active OAuth refresh token families / sessions bound to it. Authenticated with `Authorization: Bearer <DAYWALKER_API_KEY>`.",
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "keyId",
+          in: "path",
+          required: true,
+          schema: { type: "string" },
+          description: "Key identifier to revoke",
+          example: "key_ed25519_2026_10",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Signing key revoked successfully",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  success: { type: "boolean", example: true },
+                  message: { type: "string", example: "Signing key 'key_ed25519_2026_10' revoked successfully" },
+                },
+              },
+            },
+          },
+        },
+        "400": { description: "Missing or invalid keyId parameter" },
+        "401": { description: "Missing or invalid API key" },
+        "403": { description: "Domain not on API key allowlist" },
+        "404": { description: "Signing key not found" },
+      },
+    },
+  },
   "/api/v1/keys/register": {
     post: {
       tags: ["Token Validation"],
@@ -1346,13 +1431,18 @@ const userPaths = {
         },
       },
       responses: {
+        "200": {
+          description: "Key already registered with identical public key and domain (idempotent re-registration)",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/SigningKeyRecord" } } },
+        },
         "201": {
           description: "Public key registered successfully",
           content: { "application/json": { schema: { $ref: "#/components/schemas/SigningKeyRecord" } } },
         },
-        "400": { description: "Invalid key format or private key parameters supplied" },
+        "400": { description: "Invalid key format, invalid instanceId, or invalid expiration parameters supplied" },
         "401": { description: "Missing or invalid API key" },
         "403": { description: "Domain not on API key allowlist" },
+        "409": { description: "Key limit reached (KEY_LIMIT_REACHED) or keyId conflict with different public key (KEY_ID_CONFLICT)" },
       },
     },
   },
