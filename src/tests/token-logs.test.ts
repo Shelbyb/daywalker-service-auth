@@ -14,7 +14,7 @@ test("Token Error & Request Logging Telemetry", async (t) => {
     email: `telemetry-user-${Date.now()}@example.com`,
     password: "Password123!",
     name: "Telemetry User",
-    role: "DEVELOPER",
+    role: "USER",
   });
 
   const token1 = await dataStore.createToken({
