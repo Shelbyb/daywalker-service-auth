@@ -6,6 +6,7 @@ import { verifyCaller } from "@/lib/caller-allowlist";
 import { resolveSigningKey } from "@/lib/signing-keys";
 import { resolveUsableServices } from "@/lib/token-services";
 import { createFamily, rotateFamily } from "@/lib/refresh-families";
+import { verifyDpopProof } from "@/lib/dpop";
 import {
   ACCESS_TTL_DEFAULT,
   ACCESS_TTL_MAX,
@@ -81,6 +82,15 @@ export async function POST(request: Request) {
   let grantedScope: string[] | null = null;
   const nextRefreshJti = crypto.randomUUID();
 
+  // DPoP (RFC 9449) is mandatory: every grant and refresh needs a proof, and the issued tokens are bound
+  // to its key. A stolen access or refresh token is useless without the client's private key.
+  const proof = await verifyDpopProof(request);
+  if (proof.status === "absent") {
+    return err(400, "invalid_dpop_proof", "A DPoP proof header is required (RFC 9449)", { code: "DPOP_REQUIRED" });
+  }
+  if (proof.status === "invalid") return err(400, "invalid_dpop_proof", proof.message, { code: proof.code });
+  const jkt = proof.jkt;
+
   if (body.grant_type === "client_credentials") {
     const sig = await verifyHttpSignature(request, rawBody);
     if (sig.status === "absent") return err(401, "invalid_client", "A signed RFC 9421 request is required", { code: "MISSING_SIGNATURE" });
@@ -97,6 +107,10 @@ export async function POST(request: Request) {
     token = await dataStore.getTokenById(claims.tokenId);
     if (!isLive(token) || !(await resolveSigningKey(token.serviceId, claims.keyId))) {
       return err(400, "invalid_grant", "The client credentials behind this refresh token are no longer valid");
+    }
+    if (!claims.jkt) return err(400, "invalid_grant", "This refresh token is not DPoP-bound; authenticate again with your client credentials");
+    if (claims.jkt !== jkt) {
+      return err(400, "invalid_dpop_proof", "This session is DPoP-bound: send a DPoP proof from the same key", { code: "DPOP_REQUIRED" });
     }
     // Rotation: only the family's newest refresh token works. An older one means a token leaked, so the
     // rotation revokes the whole family and the client must authenticate again.
@@ -159,8 +173,9 @@ export async function POST(request: Request) {
       features: { exclusiveTier: !!s.isExclusiveTier },
     })),
     ttlSeconds,
+    jkt,
   });
-  const refresh = await issueRefreshToken({ tokenId: token.id, keyId, domain, scope: slugs, familyId, exp: refreshExp, jti: nextRefreshJti });
+  const refresh = await issueRefreshToken({ tokenId: token.id, keyId, domain, scope: slugs, familyId, exp: refreshExp, jti: nextRefreshJti, jkt });
   if (body.grant_type === "client_credentials") {
     await createFamily({ id: familyId, tokenId: token.id, keyId, domain, scope: slugs, jti: nextRefreshJti, expiresAt: new Date(refreshExp * 1000) });
   }
@@ -168,7 +183,7 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       access_token: access.jwt,
-      token_type: "Bearer",
+      token_type: "DPoP",
       expires_in: ttlSeconds,
       expires_at: access.expiresAt,
       refresh_token: refresh.jwt,

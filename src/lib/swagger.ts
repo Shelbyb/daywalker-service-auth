@@ -300,7 +300,7 @@ const sharedSchemas = {
     type: "object",
     properties: {
       access_token: { type: "string", description: "Signed EdDSA JWT (`typ: at+jwt`, RFC 9068) listing every granted service, with a `user` object (UUID v7 `id`, `name`, `email`), `jti`, `sid`, `iss`, `aud`, `iat`, `nbf` and `exp`", example: "eyJhbGciOiJFZERTQSI..." },
-      token_type: { type: "string", example: "Bearer" },
+      token_type: { type: "string", enum: ["DPoP"], example: "DPoP", description: "Always `DPoP`: both tokens are bound to the key of the request's DPoP proof (`cnf.jkt`, RFC 9449) and must be used with `Authorization: DPoP` plus a proof carrying `ath`" },
       expires_in: { type: "integer", example: 900, description: "Seconds until the access token expires" },
       expires_at: { type: "integer", example: 1791565407, description: "Unix seconds" },
       refresh_token: {
@@ -1123,7 +1123,7 @@ const userPaths = {
       tags: ["Token Validation"],
       summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
       description:
-        "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. The request names no service: the service served is the first one that both the validated token and the calling client's credentials cover. Identify the calling client with `Authorization: Bearer <access_token>` from `POST /api/v1/oauth/token` (or sign the request per call). If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH); an expired access token with 401 ACCESS_TOKEN_EXPIRED (refresh it).",
+        "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. The request names no service: the service served is the first one that both the validated token and the calling client's credentials cover. Identify the calling client with `Authorization: DPoP <access_token>` from `POST /api/v1/oauth/token` (or sign the request per call). DPoP is mandatory (RFC 9449): the access token must come with a `DPoP` proof header (`htm`, `htu`, `iat`, `jti`, `ath`); bearer or unbound tokens get 401 DPOP_REQUIRED / INVALID_DPOP_PROOF / DPOP_REPLAY. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH); an expired access token with 401 ACCESS_TOKEN_EXPIRED (refresh it).",
       parameters: SIGNATURE_HEADER_PARAMS,
       requestBody: {
         required: true,
@@ -1362,7 +1362,17 @@ const userPaths = {
       summary: "OAuth 2.0 token endpoint: client credentials and refresh",
       description:
         "`grant_type=client_credentials` exchanges the client's credentials (its API key as Bearer plus an RFC 9421 signature from its registered Ed25519 key, from an allowlisted domain/IP) for a short-lived EdDSA access token JWT that lists every service the credentials cover (`services` claim, also set as `aud`) and a rotating refresh token. One set of credentials serves all of a client's services (e.g. gigpulse and devpulse). `grant_type=refresh_token` needs no signature: it returns a new access token and a new refresh token, and ends with the session when the API key or signing key is revoked, the allowlist stops matching, a used refresh token is replayed, or after 30 days. Send JSON or `application/x-www-form-urlencoded`. Access tokens are verified locally against the JWKS, or passed to `POST /api/v1/tokens/validate` as `Authorization: Bearer`.",
-      parameters: SIGNATURE_HEADER_PARAMS,
+      parameters: [
+        ...SIGNATURE_HEADER_PARAMS,
+        {
+          name: "DPoP",
+          in: "header",
+          required: true,
+          schema: { type: "string" },
+          description:
+            "DPoP proof JWT (REQUIRED). (RFC 9449; `typ: dpop+jwt`, EdDSA or ES256, public key in `jwk`, claims `htm`, `htu`, `iat`, `jti`). Binds the issued tokens to that key (`cnf.jkt`, `token_type: DPoP`). Required on refresh when the session is bound (same key). Errors: 400 invalid_dpop_proof.",
+        },
+      ],
       requestBody: {
         required: true,
         content: {

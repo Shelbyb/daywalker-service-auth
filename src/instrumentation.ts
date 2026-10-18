@@ -4,7 +4,18 @@
  * instances at once is harmless.
  */
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  // Validate critical configuration on server boot
+  const { getAppUrl } = await import("./lib/env");
+  try {
+    getAppUrl();
+  } catch (err) {
+    console.error("[Config Error]", (err as Error).message);
+    throw err;
+  }
+
+  if (process.env.NODE_ENV !== "production") return;
   if (process.env.DISABLE_SCHEDULED_MAINTENANCE === "true") return;
 
   const { pruneOldData } = await import("./lib/maintenance");

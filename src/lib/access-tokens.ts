@@ -84,6 +84,8 @@ export async function issueAccessToken(c: {
   domain: string;
   services: GrantedService[];
   ttlSeconds: number;
+  /** DPoP key thumbprint (RFC 9449 / RFC 7800 `cnf.jkt`): the token is only usable with proofs from that key. */
+  jkt?: string;
 }): Promise<{ jwt: string; expiresAt: number }> {
   const { privateKey, kid } = await load();
   const exp = Math.floor(Date.now() / 1000) + c.ttlSeconds;
@@ -92,6 +94,7 @@ export async function issueAccessToken(c: {
   const jwt = await new SignJWT({
     client_id: c.sub,
     sid: c.sid,
+    ...(c.jkt ? { cnf: { jkt: c.jkt } } : {}),
     user: { id: c.user.id, name: c.user.name, email: c.user.email },
     scope: slugs.join(" "),
     service: primary.slug,
@@ -122,6 +125,8 @@ export interface AccessClaims {
   keyId: string;
   domain: string;
   services: string[];
+  /** Set when the token is DPoP-bound. */
+  jkt?: string;
 }
 
 export type VerifiedAccessToken = { ok: true; claims: AccessClaims } | { ok: false; expired: boolean };
@@ -140,13 +145,20 @@ export async function verifyAccessToken(jwt: string): Promise<VerifiedAccessToke
     if (!sub || typeof jti !== "string" || typeof sid !== "string" || typeof keyId !== "string" || typeof domain !== "string" || !Array.isArray(services)) {
       return { ok: false, expired: false };
     }
-    return { ok: true, claims: { tokenId: String(sub), sid, jti, keyId, domain, services: services.map(String) } };
+    return { ok: true, claims: { tokenId: String(sub), sid, jti, keyId, domain, services: services.map(String), jkt: jktOf(payload.cnf) } };
   } catch (e) {
     return { ok: false, expired: e instanceof errors.JWTExpired };
   }
 }
 
+function jktOf(cnf: unknown): string | undefined {
+  const jkt = cnf && typeof cnf === "object" ? (cnf as { jkt?: unknown }).jkt : undefined;
+  return typeof jkt === "string" && jkt ? jkt : undefined;
+}
+
 export interface RefreshClaims {
+  /** Set when the session is DPoP-bound: refreshing needs a proof from this key. */
+  jkt?: string;
   tokenId: string;
   keyId: string;
   domain: string;
@@ -162,7 +174,7 @@ export interface RefreshClaims {
 export async function issueRefreshToken(c: Omit<RefreshClaims, "jti"> & { jti: string }): Promise<{ jwt: string; jti: string }> {
   const { privateKey, kid } = await load();
   const { jti } = c;
-  const jwt = await new SignJWT({ key_id: c.keyId, domain: c.domain, scope: c.scope.join(" "), fid: c.familyId })
+  const jwt = await new SignJWT({ key_id: c.keyId, domain: c.domain, scope: c.scope.join(" "), fid: c.familyId, ...(c.jkt ? { cnf: { jkt: c.jkt } } : {}) })
     .setProtectedHeader({ alg: "EdDSA", kid, typ: REFRESH_TYP })
     .setIssuer(TOKEN_ISSUER)
     .setAudience(TOKEN_ENDPOINT)
@@ -195,6 +207,7 @@ export async function verifyRefreshToken(jwt: string): Promise<RefreshClaims | n
       familyId: fid,
       jti,
       exp,
+      jkt: jktOf(payload.cnf),
     };
   } catch {
     return null;

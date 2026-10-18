@@ -7,6 +7,7 @@ import { getJwks, issueAccessToken } from "@/lib/access-tokens";
 import { setSigningKeysForTests } from "@/lib/signing-keys";
 import { createTestSession } from "./helpers";
 import { makeSigningKey, signedRequest } from "./signing";
+import { makeDpopKey, postProof } from "./dpop-helpers";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 import { POST as tokenRoute } from "@/app/api/v1/oauth/token/route";
 import { POST as createTokenRoute } from "@/app/api/v1/tokens/route";
@@ -21,8 +22,12 @@ let created = Math.floor(Date.now() / 1000) - 200;
 /** Ed25519 signatures are deterministic: a distinct `created` keeps every signed call unique (no replay). */
 const nextCreated = () => created++;
 
+/** DPoP is mandatory: this test client holds one key and proves possession on every call. */
+const dpopKey = makeDpopKey();
+const dpopFor = async (path: string, accessToken?: string) => postProof(await dpopKey, path, accessToken);
+
 /** client_credentials grant: the client signs the request with its registered key. */
-const clientCredentials = (key: ReturnType<typeof makeSigningKey>, bearer: string, body: Record<string, unknown> = {}) =>
+const clientCredentials = async (key: ReturnType<typeof makeSigningKey>, bearer: string, body: Record<string, unknown> = {}) =>
   tokenRoute(
     signedRequest(key.privateKey, {
       kid: "k1",
@@ -30,26 +35,29 @@ const clientCredentials = (key: ReturnType<typeof makeSigningKey>, bearer: strin
       bearer,
       url: TOKEN_URL,
       created: nextCreated(),
+      headers: { DPoP: await dpopFor("/api/v1/oauth/token") },
     })
   );
 
-const refresh = (refreshToken: string, extra: Record<string, unknown> = {}) =>
+const refresh = async (refreshToken: string, extra: Record<string, unknown> = {}) =>
   tokenRoute(
     new Request(TOKEN_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.9" },
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.9", DPoP: await dpopFor("/api/v1/oauth/token") },
       body: JSON.stringify({ grant_type: "refresh_token", refresh_token: refreshToken, ...extra }),
     })
   );
 
-const validate = (rawToken: string, accessToken?: string) =>
+const validate = async (rawToken: string, accessToken?: string) =>
   validateRoute(
     new Request(VALIDATE_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Forwarded-For": "203.0.113.9",
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(accessToken
+          ? { Authorization: `DPoP ${accessToken}`, DPoP: await dpopFor("/api/v1/tokens/validate", accessToken) }
+          : {}),
       },
       body: JSON.stringify({ token: rawToken }),
     })
@@ -233,7 +241,7 @@ describe("Client credentials: one token, several services", () => {
   describe("token endpoint: client_credentials", () => {
     it("returns an access token listing every service slug, audience-bound to each", async () => {
       const body = await grant(multi.rawToken);
-      assert.strictEqual(body.token_type, "Bearer");
+      assert.strictEqual(body.token_type, "DPoP");
       assert.strictEqual(body.expires_in, 900);
       assert.deepStrictEqual(body.services, [gigpulse.slug, devpulse.slug]);
       assert.strictEqual(body.scope, `${gigpulse.slug} ${devpulse.slug}`);
@@ -269,7 +277,7 @@ describe("Client credentials: one token, several services", () => {
           bearer: multi.rawToken,
           url: TOKEN_URL,
           created: nextCreated(),
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          headers: { "Content-Type": "application/x-www-form-urlencoded", DPoP: await dpopFor("/api/v1/oauth/token") },
         })
       );
       assert.strictEqual(res.status, 200);
@@ -324,7 +332,7 @@ describe("Client credentials: one token, several services", () => {
       const res = await tokenRoute(
         new Request(TOKEN_URL, {
           method: "POST",
-          headers: { Authorization: `Bearer ${multi.rawToken}` },
+          headers: { Authorization: `Bearer ${multi.rawToken}`, DPoP: await dpopFor("/api/v1/oauth/token") },
           body: JSON.stringify({ grant_type: "client_credentials" }),
         })
       );

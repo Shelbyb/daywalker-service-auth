@@ -169,11 +169,12 @@ A downstream service receives an incoming API token from a user (e.g. in the `x-
 ```bash
 curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Authorization: DPoP $ACCESS_TOKEN" \
+  -H "DPoP: $DPOP_PROOF" \
   -d '{"token": "srv_live_…"}'
 ```
 
-The request body carries **only** `token` (the user's token). **No service slug is sent**: the calling client is identified by its client credentials (`Authorization: Bearer <access_token>` from the [token endpoint](#client-credentials-flow), or a per-request RFC 9421 signature), and the service served is the first one that both the validated token and the client's grant cover. Caller provenance (access token, domain signatures, IP, or DNS) is communicated strictly through **headers**.
+The request body carries **only** `token` (the user's token). **No service slug is sent**: the calling client is identified by its client credentials (`Authorization: DPoP <access_token>` plus a DPoP proof, from the [token endpoint](#client-credentials-flow), or a per-request RFC 9421 signature), and the service served is the first one that both the validated token and the client's grant cover. Caller provenance (access token, domain signatures, IP, or DNS) is communicated strictly through **headers**.
 
 A successful response (`200 OK`):
 
@@ -258,7 +259,7 @@ A token with an empty allowlist accepts calls from any verified source. Otherwis
 **Connecting IP** is resolved strictly from trusted edge headers (`CLIENT_IP_HEADER` / `do-connecting-ip`) or trusted proxy hops.
 
 **Domain verification** requires cryptographic or network proof:
-1. **Client credentials (Recommended):** The downstream service signs one request to the [token endpoint](#client-credentials-flow) with an Ed25519 private key whose public JWK is registered with Daywalker (`POST /api/v1/keys/register`). The access token it gets back carries the proven domain, so later calls only need `Authorization: Bearer <access_token>`. Works across all clouds, serverless runtimes, containers, and CDNs (App Platform, Vercel, AWS Lambda, Cloudflare Workers).
+1. **Client credentials (Recommended):** The downstream service signs one request to the [token endpoint](#client-credentials-flow) with an Ed25519 private key whose public JWK is registered with Daywalker (`POST /api/v1/keys/register`). The access token it gets back carries the proven domain, so later calls only need `Authorization: DPoP <access_token>` and a proof. Works across all clouds, serverless runtimes, containers, and CDNs (App Platform, Vercel, AWS Lambda, Cloudflare Workers).
 2. **Domain-Signed Requests (RFC 9421 Ed25519):** The same key can sign each validation call instead.
 3. **DNS Proof:** Hostname in `Origin` / `Referer` / `X-Caller-Origin` resolves via A/AAAA records to the connecting IP. Note that DNS proof fails behind CDNs, load balancers, or serverless egress proxies; use Ed25519 signing for production reliability.
 
@@ -348,11 +349,11 @@ Every client (your app) authenticates once with its **client credentials**: its 
 ```
 client ── signed POST /api/v1/oauth/token (grant_type=client_credentials) ──▶ Daywalker
        ◀── access_token (15 min, lists services + user) + refresh_token (single use) ──
-client ── POST /api/v1/tokens/validate  Authorization: Bearer <access_token> ──▶ Daywalker
+client ── POST /api/v1/tokens/validate  Authorization: DPoP <access_token> + DPoP proof ──▶ Daywalker
 client ── POST /api/v1/oauth/token (grant_type=refresh_token) ──▶ new access_token + new refresh_token
 ```
 
-**1. Get tokens** with a request signed per [RFC 9421](#manual-request-signing-rfc-9421) (`Authorization: Bearer <DAYWALKER_API_KEY>` plus `Signature` headers). JSON or `application/x-www-form-urlencoded`:
+**1. Get tokens** with a request signed per [RFC 9421](#manual-request-signing-rfc-9421) (`Authorization: Bearer <DAYWALKER_API_KEY>` plus `Signature` headers) and a [`DPoP` proof](#sender-constrained-tokens-with-dpop-rfc-9449). JSON or `application/x-www-form-urlencoded`:
 
 ```bash
 # body: {"grant_type":"client_credentials"}   (optional: "scope":"gigpulse", "expires_in":600; 300-900 s)
@@ -362,7 +363,7 @@ curl -X POST https://auth.daywalker.dev/api/v1/oauth/token <signed headers> -d '
 ```json
 {
   "access_token": "eyJhbGciOiJFZERTQSI…",
-  "token_type": "Bearer",
+  "token_type": "DPoP",
   "expires_in": 900,
   "expires_at": 1791562767,
   "refresh_token": "eyJhbGciOiJFZERTQSI…",
@@ -373,17 +374,18 @@ curl -X POST https://auth.daywalker.dev/api/v1/oauth/token <signed headers> -d '
 }
 ```
 
-**2. Refresh** before (or after) the access token expires. No signature is needed, only the refresh token:
+**2. Refresh** before (or after) the access token expires. No signature is needed, only the refresh token and a `DPoP` proof from the same key:
 
 ```bash
 curl -X POST https://auth.daywalker.dev/api/v1/oauth/token \
   -H "Content-Type: application/json" \
+  -H "DPoP: $DPOP_PROOF" \
   -d '{"grant_type":"refresh_token","refresh_token":"eyJhbGciOiJFZERTQSI…"}'
 ```
 
 The response has the same shape: a **new** access token and a **new** refresh token. Refresh tokens are rotated and single use. Every grant starts a *family* stored in the database; only its newest refresh token works. Re-sending an older one is treated as theft: the whole family is revoked immediately (its access tokens stop validating too) and the client must authenticate again with its client credentials. Serialize refreshes (one at a time per client). The session also ends when the API key is revoked, the signing key is removed, the token's allowlist stops matching the caller, or after 30 days, and the client signs in again with its credentials. A refresh can narrow `scope` but never widen it; the services are re-resolved on every refresh, so a revoked entitlement drops out immediately.
 
-**3. Use the access token.** Send it to Daywalker as `Authorization: Bearer <access_token>` on `POST /api/v1/tokens/validate`, or verify it locally against the [JWKS](https://auth.daywalker.dev/.well-known/jwks.json) (`typ: at+jwt`, issuer `https://auth.daywalker.dev`). An expired token returns `401 ACCESS_TOKEN_EXPIRED`: refresh and retry.
+**3. Use the access token.** Send it to Daywalker as `Authorization: DPoP <access_token>` plus a `DPoP` proof on `POST /api/v1/tokens/validate`, or verify it locally against the [JWKS](https://auth.daywalker.dev/.well-known/jwks.json) (`typ: at+jwt`, issuer `https://auth.daywalker.dev`). An expired token returns `401 ACCESS_TOKEN_EXPIRED`: refresh and retry.
 
 | Error (`error` / `code`) | Meaning |
 |---|---|
@@ -409,9 +411,27 @@ The access token identifies the human behind the client credentials in a `user` 
 | `iss`, `aud`, `typ` | Issuer `https://auth.daywalker.dev`; `aud` lists the service slugs (refresh tokens: the token endpoint only); `typ` is `at+jwt` / `rt+jwt`, so a refresh token can't be used as an access token and vice versa. |
 | `jti`, `iat`, `nbf`, `exp`, `sub`, `aud` required | Tokens missing any of them are rejected; each token has a unique `jti`. |
 | Refresh token rotation + reuse detection | Every refresh issues a new pair and invalidates the old refresh token atomically (compare-and-swap on the family's current `jti` in PostgreSQL). Reuse revokes the entire family and its access tokens. |
+| Sender-constrained (mandatory) | DPoP binds access and refresh tokens to a client key (`cnf.jkt`); see above. |
 | Live revocation | Revoked/expired API key, removed signing key, allowlist mismatch or a revoked session end the grant, even before the access token expires. |
 | Responses never cached | `Cache-Control: no-store`, `Pragma: no-cache` on the token endpoint. |
 | Key rotation | Public keys are published at `/.well-known/jwks.json` with a `kid`; set a new `LEASE_SIGNING_PRIVATE_KEY` to rotate. |
+
+#### Sender-constrained tokens with DPoP (RFC 9449)
+
+Bearer tokens work for whoever holds them, so every token here is bound to a key only your client has with **DPoP**. Generate an Ed25519 (`EdDSA`) or `ES256` key pair and send a `DPoP` proof header with the token request:
+
+```http
+POST /api/v1/oauth/token            (signed as usual, plus the required:)
+DPoP: <proof JWT>
+```
+
+The proof is a JWT with header `typ: dpop+jwt`, `alg` `EdDSA` or `ES256`, and your **public** key as `jwk`; claims `htm` (`POST`), `htu` (the endpoint URL without query), `iat`, and a unique `jti`. Daywalker then:
+
+- issues an access token and refresh token carrying `cnf: { "jkt": <key thumbprint> }` (RFC 7800) and answers `token_type: "DPoP"`;
+- requires the same key to **refresh** (`400 invalid_dpop_proof`, `code: DPOP_REQUIRED`, without consuming the refresh token), and keeps the new pair bound to it;
+- requires every `POST /api/v1/tokens/validate` call to use `Authorization: DPoP <access_token>` plus a fresh proof that adds `ath` (base64url SHA-256 of the access token). A bound token sent as plain `Bearer`, or with another key's proof, is refused (`401 DPOP_REQUIRED` / `INVALID_DPOP_PROOF`).
+
+Proofs are accepted for 60 seconds after `iat` (30 s skew), once only (`DPOP_REPLAY` on reuse), and must name the exact method and URL. A proof with a private key in `jwk` is rejected. DPoP is **mandatory**: a token request or refresh without a `DPoP` proof is refused (`400 invalid_dpop_proof`, `code: DPOP_REQUIRED`), and so is any validate call that presents a bearer or unbound access token. Plain `Bearer` access tokens no longer exist (`token_type` is always `DPoP`), and refresh tokens issued before DPoP became mandatory stop working: clients must authenticate again with their client credentials and a proof. Server-provided DPoP nonces (RFC 9449 §8) are not implemented: proofs are already single use (`jti` replay cache shared through Valkey) and expire after 60 seconds. mTLS (RFC 8705) is not implemented either.
 
 #### Storing tokens in web applications
 

@@ -401,3 +401,11 @@ async function checkAccess(userToken: string) {
 - [ ] Domain is registered and marked **Connected** on the token's allowlist.
 - [ ] Target service lifecycle status is `ACTIVE` (or `TESTING` if testing with an admin token).
 - [ ] System clock on the host server is synchronized via NTP.
+
+### DPoP errors
+
+| Code | Meaning and fix |
+|---|---|
+| `DPOP_REQUIRED` | DPoP is mandatory. Token requests and refreshes need a `DPoP` proof; access tokens must be sent as `Authorization: DPoP <token>` with a `DPoP` proof header from the key the token is bound to (refresh: a proof at the token endpoint). |
+| `INVALID_DPOP_PROOF` | The proof failed: wrong `htm`/`htu` (use the public URL, no query), missing/incorrect `ath` (base64url SHA-256 of the access token), `iat` older than 60 s, `typ` not `dpop+jwt`, unsupported `alg` (use EdDSA or ES256), a private key in `jwk`, or a different key than the one the token is bound to. |
+| `DPOP_REPLAY` | A proof was reused. Generate a new proof (fresh `jti`) per request. |
