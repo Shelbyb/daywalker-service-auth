@@ -1,6 +1,5 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { dataStore } from "./data-store";
 import { GET as getAnalyticsRoute } from "@/app/api/v1/admin/analytics/overview/route";
 import { createTestSession } from "@/tests/helpers";
 

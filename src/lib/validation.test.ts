@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { dataStore } from "./data-store";
-import { generateApiToken, hashToken } from "./token";
+import { generateApiToken } from "./token";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 
 describe("Token Lifecycle & Validation Engine", () => {
@@ -32,7 +32,6 @@ describe("Token Lifecycle & Validation Engine", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: rawToken,
-        serviceSlug: service.slug,
       }),
     });
 
@@ -72,32 +71,18 @@ describe("Token Lifecycle & Validation Engine", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: "srv_live_0000000000000000000000000000000000000000000000000000000000000000",
-        serviceSlug: service.slug,
       }),
     });
     const resInvalid = await validateRoute(invalidReq);
     assert.strictEqual(resInvalid.status, 401);
 
-    // 2. Mismatched service slug
-    const mismatchReq = new Request("http://localhost:3000/api/v1/tokens/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        token: rawToken,
-        serviceSlug: "wrong-slug",
-      }),
-    });
-    const resMismatch = await validateRoute(mismatchReq);
-    assert.strictEqual(resMismatch.status, 403);
-
-    // 3. Revoked token
+    // 2. Revoked token
     await dataStore.revokeToken(tokenRecord.id);
     const revokedReq = new Request("http://localhost:3000/api/v1/tokens/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: rawToken,
-        serviceSlug: service.slug,
       }),
     });
     const resRevoked = await validateRoute(revokedReq);
@@ -128,7 +113,7 @@ describe("Token Lifecycle & Validation Engine", () => {
       const req = new Request("http://localhost:3000/api/v1/tokens/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: rawToken, serviceSlug: service.slug }),
+        body: JSON.stringify({ token: rawToken }),
       });
       const res = await validateRoute(req);
       assert.strictEqual(res.status, 200);
@@ -138,7 +123,7 @@ describe("Token Lifecycle & Validation Engine", () => {
     const reqExceed = new Request("http://localhost:3000/api/v1/tokens/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: rawToken, serviceSlug: service.slug }),
+      body: JSON.stringify({ token: rawToken }),
     });
     const resExceed = await validateRoute(reqExceed);
     assert.strictEqual(resExceed.status, 429);
@@ -162,7 +147,7 @@ describe("Token Lifecycle & Validation Engine", () => {
         new Request("http://localhost:3000/api/v1/tokens/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: rawToken, serviceSlug: service.slug }),
+          body: JSON.stringify({ token: rawToken }),
         })
       );
 
@@ -203,7 +188,7 @@ describe("Token Lifecycle & Validation Engine", () => {
         new Request("http://localhost:3000/api/v1/tokens/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: rawToken, serviceSlug: service.slug }),
+          body: JSON.stringify({ token: rawToken }),
         })
       );
 

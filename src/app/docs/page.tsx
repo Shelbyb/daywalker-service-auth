@@ -86,8 +86,7 @@ export default function ApiDocsPage() {
   const sampleValidateCurl = `curl -X POST ${serverUrl}/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
   -d '{
-    "token": "srv_live_demo111111111111111111111111111111111111111111111111111111111111",
-    "serviceSlug": "fast-geo-ip"
+    "token": "srv_live_demo111111111111111111111111111111111111111111111111111111111111"
   }'`;
 
   return (

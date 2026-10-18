@@ -20,7 +20,7 @@ interface CreateTokenModalProps {
   onClose: () => void;
   services: ServiceOption[];
   preSelectedServiceId?: string | null;
-  onTokenCreated: (token: any, rawSecret: string, serviceSlug: string) => void;
+  onTokenCreated: (token: any, rawSecret: string) => void;
 }
 
 export function CreateTokenModal({
@@ -95,7 +95,7 @@ export function CreateTokenModal({
         throw new Error(data.message || "Failed to generate token");
       }
 
-      onTokenCreated(data.token, data.rawSecret, selectedService?.slug || "");
+      onTokenCreated(data.token, data.rawSecret);
       setName("");
       setAllowedOrigins("");
       setAdditionalServiceIds([]);

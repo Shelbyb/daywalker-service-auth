@@ -3,18 +3,10 @@ import { dataStore } from "@/lib/data-store";
 import { hashToken, isValidTokenFormat } from "@/lib/token";
 import { checkRateLimitWindows } from "@/lib/rate-limit";
 import { resolveClientIp } from "@/lib/auth";
-import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom, parseAllowlistEntry } from "@/lib/caller-allowlist";
-import { verifyHttpSignature } from "@/lib/http-signature";
+import { verifyCaller } from "@/lib/caller-allowlist";
+import { resolveCaller } from "@/lib/caller-identity";
 import { deriveServiceStatus } from "@/lib/service-status";
 import { listTokenServices, resolveUsableServices } from "@/lib/token-services";
-
-/** Does the allowlist contain entries that need a proven hostname (domains / wildcards)? */
-function hasDomainEntries(allowlist: string[]): boolean {
-  return allowlist.some((e) => {
-    const kind = parseAllowlistEntry(e).kind;
-    return kind === "domain" || kind === "wildcard";
-  });
-}
 
 export async function POST(request: Request) {
   const startTime = Date.now();
@@ -22,10 +14,6 @@ export async function POST(request: Request) {
   const userAgent = request.headers.get("user-agent") || "unknown";
   const headerOrigin = request.headers.get("origin");
   const headerReferer = request.headers.get("referer");
-  // Allowlists are verified from headers only: the connecting IP from our edge (which a
-  // caller can't fake), and hostnames the caller proves by domain signature or DNS
-  const trustedIp = resolveTrustedClientIp(request);
-  const claimedHosts = claimedHostsFrom(request);
 
   try {
     // Keep the exact bytes: the RFC 9530 Content-Digest covers them
@@ -37,18 +25,18 @@ export async function POST(request: Request) {
     } catch {
       // handled below as missing fields
     }
-    const { token, serviceSlug } = body;
+    const { token } = body;
 
     // Recorded for usage analytics only. These headers are caller-controlled, so they
     // never decide access.
     const callerOrigin = headerOrigin || headerReferer || null;
 
-    if (!token || !serviceSlug) {
+    if (!token) {
       return NextResponse.json(
         {
           valid: false,
           error: "INVALID_REQUEST",
-          message: "Both 'token' and 'serviceSlug' are required in request body",
+          message: "'token' is required in request body",
         },
         { status: 400 }
       );
@@ -105,53 +93,32 @@ export async function POST(request: Request) {
       );
     }
 
-    // One token can cover several services: pick the one being asked about
+    // Who is calling is proven by their client credentials (access token or signed request), never
+    // named in the request. The service being served is the first one both the validated token and
+    // the caller's grant cover.
+    const caller = await resolveCaller(request, rawBody);
     const tokenServices = await listTokenServices(tokenRecord);
-    const requestedSlug = String(serviceSlug).toLowerCase().trim();
-    const matchedService = tokenServices.find((s) => s.slug === requestedSlug) ?? null;
-    const logServiceId = matchedService?.id ?? tokenRecord.serviceId;
+    const candidates = caller.status === "valid" ? tokenServices.filter(caller.covers) : tokenServices;
+    let service = candidates[0] ?? null;
+    if (candidates.length > 1) {
+      const { usable } = await resolveUsableServices(tokenRecord);
+      service = candidates.find((c) => usable.some((u) => u.id === c.id)) ?? service;
+    }
+    const logServiceId = service?.id ?? tokenRecord.serviceId;
 
-    // Check the token's allowlist (IPs, CIDR ranges, verified domains and wildcards)
+    if (caller.status === "invalid") {
+      dataStore
+        .recordTokenUsage(tokenRecord.id, logServiceId, caller.httpStatus, ip, userAgent, callerOrigin, headerReferer, caller.code, caller.message)
+        .catch((err) => console.warn("[Log Error]", err));
+      return NextResponse.json({ valid: false, error: caller.code, message: caller.message }, { status: caller.httpStatus });
+    }
+
+    // Check the token's allowlist (IPs, CIDR ranges, verified domains and wildcards): verified from
+    // things a caller can't forge: the edge-reported IP, the domain their credentials prove, or DNS
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
-      const signature = await verifyHttpSignature(request, rawBody);
-      const bearerMismatch =
-        signature.status === "valid" && !signature.serviceIds.includes(logServiceId)
-          ? "Signed API key doesn't cover the service being validated"
-          : null;
-      if (signature.status === "invalid" || bearerMismatch) {
-        const sigErrorCode = signature.status === "invalid" ? signature.code : "INVALID_SIGNATURE";
-        const sigErrorMsg = signature.status === "invalid" ? signature.message : bearerMismatch;
-        dataStore
-          .recordTokenUsage(tokenRecord.id, logServiceId, 401, ip, userAgent, callerOrigin, headerReferer, sigErrorCode, sigErrorMsg)
-          .catch((err) => console.warn("[Log Error]", err));
-        return NextResponse.json(
-          {
-            valid: false,
-            error: sigErrorCode,
-            message: sigErrorMsg,
-          },
-          { status: signature.status === "invalid" ? signature.httpStatus : 401 }
-        );
-      }
-
-      const signedDomain = signature.status === "valid" ? signature.domain : null;
-      const { allowed } = await isCallerAllowed(trustedIp, tokenRecord.allowedOrigins, {
-        claimedHosts,
-        signedDomain,
-      });
-      if (!allowed) {
-        const domainErrorMsg = signedDomain
-          ? `Signed domain '${signedDomain}' is not on this API token's allowlist`
-          : claimedHosts.length > 0
-            ? `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
-              "A hostname only counts if the request is signed for that domain (RFC 9421 Signature headers) or its DNS points to the calling IP."
-            : trustedIp
-              ? `Caller IP '${trustedIp}' is not allowed for this API token` +
-                (hasDomainEntries(tokenRecord.allowedOrigins)
-                  ? ". The allowlist has domain entries, but the request didn't identify its domain: " +
-                    "sign it with RFC 9421 Signature headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
-                  : "")
-              : "Caller IP could not be verified, so this API token's allowlist can't be satisfied";
+      const verified = await verifyCaller(request, tokenRecord.allowedOrigins, caller.status === "valid" ? caller.domain : null);
+      if (!verified.allowed) {
+        const domainErrorMsg = verified.message;
 
         dataStore
           .recordTokenUsage(
@@ -179,17 +146,15 @@ export async function POST(request: Request) {
       }
     }
 
-    // Verify service match
-    const service = matchedService;
     if (!service) {
-      return NextResponse.json(
-        {
-          valid: false,
-          error: "INVALID_TOKEN",
-          message: `This API token is not entitled to access service '${serviceSlug}'`,
-        },
-        { status: 403 }
-      );
+      const message =
+        tokenServices.length === 0
+          ? "This API token doesn't cover any service"
+          : "None of the services this API token covers are included in the calling client's credentials";
+      dataStore
+        .recordTokenUsage(tokenRecord.id, logServiceId, 403, ip, userAgent, callerOrigin, headerReferer, "SERVICE_NOT_GRANTED", message)
+        .catch((err) => console.warn("[Log Error]", err));
+      return NextResponse.json({ valid: false, error: "SERVICE_NOT_GRANTED", message }, { status: 403 });
     }
 
     const serviceStatus = deriveServiceStatus(service);

@@ -59,7 +59,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Service Lifecycle Statuses:** `ACTIVE`, `INACTIVE`, `ARCHIVED`, plus two admin-only pre-release statuses: `DRAFT` (hidden from users, never validates) and `TESTING` (hidden from users, validates only admin-owned tokens).
 - **Cryptographic Token Issuance:** Generates `srv_live_<entropy>` tokens, stored as SHA-256 digests in PostgreSQL, with single-reveal secret modal display.
 - **High-Performance Validation API:** `POST /api/v1/tokens/validate` with atomic Valkey sliding-window counters (per minute and per hour), returning validation status, token and owner IDs, and rate-limit metadata. See [How Token Validation Works](#-how-token-validation-works).
-- **One Token, Several Services:** A single API token can cover multiple services (e.g. `gigpulse` and `devpulse`), so one set of client credentials and one allowlist of domains/IPs serves them all. The JWT lease lists every service slug the token covers. See [One token, multiple services](#one-token-multiple-services).
+- **One Token, Several Services:** A single API token can cover multiple services (e.g. `gigpulse` and `devpulse`), so one set of client credentials and one allowlist of domains/IPs serves them all. Its access token (JWT) lists every service slug the token covers, and no request ever names a service. See [One token, multiple services](#one-token-multiple-services).
 - **Caller Allowlists:** Restrict a token to IP addresses, CIDR ranges, domains, or wildcard domains, verified from headers that can't be forged: the connecting IP, Ed25519 domain-signed requests, or DNS.
 - **Self-Service Signup:** Admin-toggleable public signup with email verification. Service-specific signup links (`/signup?service=<slug>`) grant that service to the new account.
 - **Outage Resilience:** Seamless in-memory fallback for token caching and sliding windows if Valkey or PostgreSQL connections undergo maintenance or restart.
@@ -169,10 +169,12 @@ A downstream service receives an incoming API token from a user (e.g. in the `x-
 ```bash
 curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \
   -H "Content-Type: application/json" \
-  -d '{"token": "srv_live_…", "serviceSlug": "my-service"}'
+  -H "Authorization: DPoP $ACCESS_TOKEN" \
+  -H "DPoP: $DPOP_PROOF" \
+  -d '{"token": "srv_live_…"}'
 ```
 
-The request body carries **only** `token` (the user's token) and `serviceSlug`. Caller provenance (domain signatures, IP, or DNS) is communicated strictly through **headers**.
+The request body carries **only** `token` (the user's token). **No service slug is sent**: the calling client is identified by its client credentials (`Authorization: DPoP <access_token>` plus a DPoP proof, from the [token endpoint](#client-credentials-flow), or a per-request RFC 9421 signature), and the service served is the first one that both the validated token and the client's grant cover. Caller provenance (access token, domain signatures, IP, or DNS) is communicated strictly through **headers**.
 
 A successful response (`200 OK`):
 
@@ -189,7 +191,7 @@ A successful response (`200 OK`):
 }
 ```
 
-A token that covers several services also returns them all as `"services": ["my-service", "other-service"]` (a single-service token returns just its own slug). Rate limits are counted per token **per service**.
+`serviceSlug` is the service this call was served and rate limited as. A token that covers several services also returns them all as `"services": ["my-service", "other-service"]` (a single-service token returns just its own slug). Rate limits are counted per token **per service**.
 
 A rejected response (e.g. `429 Too Many Requests` or `401 Unauthorized` / `403 Forbidden`):
 
@@ -212,13 +214,14 @@ The first check that fails determines the response code and error payload:
 
 | # | Check | Failure Code & Description |
 |---|---|---|
-| 1 | `token` and `serviceSlug` are present in JSON body | `400 INVALID_REQUEST` |
+| 1 | `token` is present in the JSON body | `400 INVALID_REQUEST` |
 | 2 | Token starts with `srv_live_` and meets minimum length (≥ 40 chars) | `401 INVALID_TOKEN` (Invalid token format) |
 | 3 | Token SHA-256 hash exists in database | `401 INVALID_TOKEN` (Invalid or nonexistent API token) |
 | 4 | Token status is `ACTIVE` (not revoked) | `401 REVOKED` (API token has been revoked) |
 | 5 | Token hasn't passed `expiresAt` | `401 EXPIRED` (API token has expired) |
-| 6 | Caller matches token's allowlist (IP, CIDR, or RFC 9421 signed domain) | `401` / `400` (Signature error) or `403 DOMAIN_MISMATCH` |
-| 7 | Token covers the requested `serviceSlug` (its primary service or one of its additional services) | `403 INVALID_TOKEN` (Not entitled to access service) |
+| 6 | Caller's credentials are valid, if sent: access token not expired and its API key and signing key still active, or the request signature verifies | `401 ACCESS_TOKEN_EXPIRED` / `INVALID_ACCESS_TOKEN` / `INVALID_API_KEY`, or `401` / `400` (Signature error) |
+| 7 | Caller matches token's allowlist (IP, CIDR, or the domain proven by the access token / RFC 9421 signature) | `403 DOMAIN_MISMATCH` |
+| 7b | Token and the caller's grant share a service (its primary service or one of its additional services) | `403 SERVICE_NOT_GRANTED` |
 | 8 | Service lifecycle is not `DRAFT`; if `TESTING`, token owner is an `ADMIN`; for an additional service, the owner is still entitled to it | `403 Forbidden` / `403 INVALID_TOKEN` |
 | 9 | Service is active (`isActive: true` and not `ARCHIVED`) | `403 Forbidden` (Service is currently inactive) |
 | 10 | Sliding-window rate limits (per minute **and** per hour) have capacity | `429 RATE_LIMITED` with `Retry-After` header |
@@ -256,8 +259,9 @@ A token with an empty allowlist accepts calls from any verified source. Otherwis
 **Connecting IP** is resolved strictly from trusted edge headers (`CLIENT_IP_HEADER` / `do-connecting-ip`) or trusted proxy hops.
 
 **Domain verification** requires cryptographic or network proof:
-1. **Domain-Signed Requests (RFC 9421 Ed25519 — Recommended):** The downstream service signs the validation call with an Ed25519 private key whose public JWK is registered with Daywalker (`POST /api/v1/keys/register`). Works across all clouds, serverless runtimes, containers, and CDNs (App Platform, Vercel, AWS Lambda, Cloudflare Workers).
-2. **DNS Proof:** Hostname in `Origin` / `Referer` / `X-Caller-Origin` resolves via A/AAAA records to the connecting IP. Note that DNS proof fails behind CDNs, load balancers, or serverless egress proxies; use Ed25519 signing for production reliability.
+1. **Client credentials (Recommended):** The downstream service signs one request to the [token endpoint](#client-credentials-flow) with an Ed25519 private key whose public JWK is registered with Daywalker (`POST /api/v1/keys/register`). The access token it gets back carries the proven domain, so later calls only need `Authorization: DPoP <access_token>` and a proof. Works across all clouds, serverless runtimes, containers, and CDNs (App Platform, Vercel, AWS Lambda, Cloudflare Workers).
+2. **Domain-Signed Requests (RFC 9421 Ed25519):** The same key can sign each validation call instead.
+3. **DNS Proof:** Hostname in `Origin` / `Referer` / `X-Caller-Origin` resolves via A/AAAA records to the connecting IP. Note that DNS proof fails behind CDNs, load balancers, or serverless egress proxies; use Ed25519 signing for production reliability.
 
 ### Signing requests with the SDK
 
@@ -267,13 +271,13 @@ A token with an empty allowlist accepts calls from any verified source. Otherwis
 In your service repository:
 ```bash
 npm install @shelbyb/daywalker-sdk
-npx daywalker init --domain myservice.daywalker.dev --service my-service-slug [--do-app <digitalocean-app>]
+npx daywalker init --domain myservice.daywalker.dev [--do-app <digitalocean-app>]
 ```
 
 `npx daywalker init` automatically:
 - Generates an Ed25519 key pair.
 - Registers the public key with Daywalker (`POST /api/v1/keys/register`) authenticated via `DAYWALKER_API_KEY`.
-- Configures environment variables: `DAYWALKER_SERVICE_SLUG`, `DAYWALKER_DOMAIN`, and `DAYWALKER_SIGNING_KEY`.
+- Configures environment variables: `DAYWALKER_DOMAIN` and `DAYWALKER_SIGNING_KEY`.
 - Optionally provisions secrets directly to DigitalOcean App Platform when `--do-app` is supplied.
 
 Then open the Daywalker Dashboard, navigate to the token, and click **Connect** to add the domain to the token's allowed callers.
@@ -282,7 +286,7 @@ Then open the Daywalker Dashboard, navigate to the token, and click **Connect** 
 ```typescript
 import { daywalker } from "@shelbyb/daywalker-sdk";
 
-// Initialize Daywalker client (reads DAYWALKER_API_KEY, DAYWALKER_SERVICE_SLUG, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY from env)
+// Initialize Daywalker client (reads DAYWALKER_API_KEY, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY from env)
 const client = daywalker();
 
 export async function handleRequest(incomingUserToken: string) {
@@ -327,7 +331,7 @@ Content-Digest: sha-256=:<base64-sha256-of-exact-body>:
 Signature-Input: sig1=("@method" "@path" "@authority" "content-digest");created=<unix-seconds>;keyid="key_ed25519_2026_10";alg="ed25519"
 Signature: sig1=:<base64-ed25519-signature>:
 
-{"token":"srv_live_user_token_...","serviceSlug":"my-service"}
+{"token":"srv_live_user_token_..."}
 ```
 
 **Enforced security checks:**
@@ -336,7 +340,102 @@ Signature: sig1=:<base64-ed25519-signature>:
 - `Content-Digest` guarantees payload integrity (`DIGEST_MISMATCH` if altered).
 - Public keys are fetched strictly from local database/Valkey cache (zero outbound HTTP calls to caller domains).
 
-**Offline Leases:** For high-throughput services wanting zero-network validation, call `POST /api/v1/leases/issue` with signature headers to obtain an EdDSA JWT lease and verify locally against Daywalker's public JWKS at `https://auth.daywalker.dev/.well-known/jwks.json`. The lease lists every service the signing token covers: see [One token, multiple services](#one-token-multiple-services).
+<a name="client-credentials-flow"></a>
+
+### Client credentials flow
+
+Every client (your app) authenticates once with its **client credentials**: its API key plus its registered Ed25519 signing key. Daywalker answers with a short-lived JWT **access token** and a rotating **refresh token** (OAuth 2.0 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) §4.4 and §6, access tokens per [RFC 9068](https://datatracker.ietf.org/doc/html/rfc9068), refresh handling per the [OAuth 2.0 Security BCP, RFC 9700](https://datatracker.ietf.org/doc/html/rfc9700)). No request in this flow names a service; the JWT lists them.
+
+```
+client ── signed POST /api/v1/oauth/token (grant_type=client_credentials) ──▶ Daywalker
+       ◀── access_token (15 min, lists services + user) + refresh_token (single use) ──
+client ── POST /api/v1/tokens/validate  Authorization: DPoP <access_token> + DPoP proof ──▶ Daywalker
+client ── POST /api/v1/oauth/token (grant_type=refresh_token) ──▶ new access_token + new refresh_token
+```
+
+**1. Get tokens** with a request signed per [RFC 9421](#manual-request-signing-rfc-9421) (`Authorization: Bearer <DAYWALKER_API_KEY>` plus `Signature` headers) and a [`DPoP` proof](#sender-constrained-tokens-with-dpop-rfc-9449). JSON or `application/x-www-form-urlencoded`:
+
+```bash
+# body: {"grant_type":"client_credentials"}   (optional: "scope":"gigpulse", "expires_in":600; 300-900 s)
+curl -X POST https://auth.daywalker.dev/api/v1/oauth/token <signed headers> -d '{"grant_type":"client_credentials"}'
+```
+
+```json
+{
+  "access_token": "eyJhbGciOiJFZERTQSI…",
+  "token_type": "DPoP",
+  "expires_in": 900,
+  "expires_at": 1791562767,
+  "refresh_token": "eyJhbGciOiJFZERTQSI…",
+  "refresh_expires_in": 2592000,
+  "scope": "gigpulse devpulse",
+  "services": ["gigpulse", "devpulse"],
+  "jwks_uri": "https://auth.daywalker.dev/.well-known/jwks.json"
+}
+```
+
+**2. Refresh** before (or after) the access token expires. No signature is needed, only the refresh token and a `DPoP` proof from the same key:
+
+```bash
+curl -X POST https://auth.daywalker.dev/api/v1/oauth/token \
+  -H "Content-Type: application/json" \
+  -H "DPoP: $DPOP_PROOF" \
+  -d '{"grant_type":"refresh_token","refresh_token":"eyJhbGciOiJFZERTQSI…"}'
+```
+
+The response has the same shape: a **new** access token and a **new** refresh token. Refresh tokens are rotated and single use. Every grant starts a *family* stored in the database; only its newest refresh token works. Re-sending an older one is treated as theft: the whole family is revoked immediately (its access tokens stop validating too) and the client must authenticate again with its client credentials. Serialize refreshes (one at a time per client). The session also ends when the API key is revoked, the signing key is removed, the token's allowlist stops matching the caller, or after 30 days, and the client signs in again with its credentials. A refresh can narrow `scope` but never widen it; the services are re-resolved on every refresh, so a revoked entitlement drops out immediately.
+
+**3. Use the access token.** Send it to Daywalker as `Authorization: DPoP <access_token>` plus a `DPoP` proof on `POST /api/v1/tokens/validate`, or verify it locally against the [JWKS](https://auth.daywalker.dev/.well-known/jwks.json) (`typ: at+jwt`, issuer `https://auth.daywalker.dev`). An expired token returns `401 ACCESS_TOKEN_EXPIRED`: refresh and retry.
+
+| Error (`error` / `code`) | Meaning |
+|---|---|
+| `invalid_request` | Body isn't JSON/form, or `expires_in` isn't a number |
+| `unsupported_grant_type` | `grant_type` is neither `client_credentials` nor `refresh_token` |
+| `invalid_client` (401) | Missing/invalid signature or API key (`code` has the signature error) |
+| `invalid_grant` (400) | Refresh token invalid, expired, already used, or its session was revoked |
+| `invalid_scope` (400 / 403) | Malformed `scope`, or a slug the credentials can't use (`SERVICE_NOT_GRANTED`; the response lists the usable `services`) |
+| `access_denied` (403) | The client's allowlist doesn't match (`DOMAIN_MISMATCH`), or none of its services are active (`SERVICE_INACTIVE`) |
+
+#### JWT claims and `user`
+
+The access token identifies the human behind the client credentials in a `user` object: `id` is the user's **public UUID** (`users.uuid`, a UUID v7 ([RFC 9562](https://datatracker.ietf.org/doc/html/rfc9562)) that never changes and is not the internal row id), plus `name` and `email`. `sub` / `client_id` identify the API key (the OAuth client), `sid` the session (refresh token family), and `jti` is unique per token. Treat `user` as informational once verified; it reflects the account when the token was issued (at most 15 minutes ago).
+
+#### JWT hardening
+
+| Control | How it's enforced |
+|---|---|
+| Asymmetric signatures only | EdDSA (Ed25519). The verifier allow-lists `EdDSA`, so `alg: none`, HS256 and RSA/EC tokens are rejected before any signature check, which also blocks algorithm-confusion attacks (public key used as an HMAC secret). Verify with the same strict allow-list in your own code. |
+| Never decode before verifying | Daywalker only reads claims from `jwtVerify` results; the SDK does the same. |
+| Short lifetime | 5–15 minutes (default 15); `expires_in` is clamped to 300–900 s. |
+| Clock skew | At most 30 seconds tolerated on `exp` / `nbf`. |
+| `iss`, `aud`, `typ` | Issuer `https://auth.daywalker.dev`; `aud` lists the service slugs (refresh tokens: the token endpoint only); `typ` is `at+jwt` / `rt+jwt`, so a refresh token can't be used as an access token and vice versa. |
+| `jti`, `iat`, `nbf`, `exp`, `sub`, `aud` required | Tokens missing any of them are rejected; each token has a unique `jti`. |
+| Refresh token rotation + reuse detection | Every refresh issues a new pair and invalidates the old refresh token atomically (compare-and-swap on the family's current `jti` in PostgreSQL). Reuse revokes the entire family and its access tokens. |
+| Sender-constrained (mandatory) | DPoP binds access and refresh tokens to a client key (`cnf.jkt`); see above. |
+| Live revocation | Revoked/expired API key, removed signing key, allowlist mismatch or a revoked session end the grant, even before the access token expires. |
+| Responses never cached | `Cache-Control: no-store`, `Pragma: no-cache` on the token endpoint. |
+| Key rotation | Public keys are published at `/.well-known/jwks.json` with a `kid`; set a new `LEASE_SIGNING_PRIVATE_KEY` to rotate. |
+
+#### Sender-constrained tokens with DPoP (RFC 9449)
+
+Bearer tokens work for whoever holds them, so every token here is bound to a key only your client has with **DPoP**. Generate an Ed25519 (`EdDSA`) or `ES256` key pair and send a `DPoP` proof header with the token request:
+
+```http
+POST /api/v1/oauth/token            (signed as usual, plus the required:)
+DPoP: <proof JWT>
+```
+
+The proof is a JWT with header `typ: dpop+jwt`, `alg` `EdDSA` or `ES256`, and your **public** key as `jwk`; claims `htm` (`POST`), `htu` (the endpoint URL without query), `iat`, and a unique `jti`. Daywalker then:
+
+- issues an access token and refresh token carrying `cnf: { "jkt": <key thumbprint> }` (RFC 7800) and answers `token_type: "DPoP"`;
+- requires the same key to **refresh** (`400 invalid_dpop_proof`, `code: DPOP_REQUIRED`, without consuming the refresh token), and keeps the new pair bound to it;
+- requires every `POST /api/v1/tokens/validate` call to use `Authorization: DPoP <access_token>` plus a fresh proof that adds `ath` (base64url SHA-256 of the access token). A bound token sent as plain `Bearer`, or with another key's proof, is refused (`401 DPOP_REQUIRED` / `INVALID_DPOP_PROOF`).
+
+Proofs are accepted for 60 seconds after `iat` (30 s skew), once only (`DPOP_REPLAY` on reuse), and must name the exact method and URL. A proof with a private key in `jwk` is rejected. DPoP is **mandatory**: a token request or refresh without a `DPoP` proof is refused (`400 invalid_dpop_proof`, `code: DPOP_REQUIRED`), and so is any validate call that presents a bearer or unbound access token. Plain `Bearer` access tokens no longer exist (`token_type` is always `DPoP`), and refresh tokens issued before DPoP became mandatory stop working: clients must authenticate again with their client credentials and a proof. Server-provided DPoP nonces (RFC 9449 §8) are not implemented: proofs are already single use (`jti` replay cache shared through Valkey) and expire after 60 seconds. mTLS (RFC 8705) is not implemented either.
+
+#### Storing tokens in web applications
+
+Keep both tokens on your **server**, never in `localStorage` or JavaScript-readable cookies. If your web app needs to hold them in the browser, set them in an `HttpOnly; Secure; SameSite=Strict` (or `Lax`) cookie from your backend, so scripts (XSS) can't read them and cross-site requests (CSRF) don't carry them. The SDK's `buildTokenCookie()` / `daywalkerCookies()` helpers produce those headers. Keep the refresh token in a cookie scoped to your refresh route (`Path=/api/auth/refresh`) so it isn't sent anywhere else.
 
 <a name="one-token-multiple-services"></a>
 
@@ -355,37 +454,41 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens \
 
 `PATCH /api/v1/tokens/:id` with `additionalServiceIds` replaces the list (the primary service is never affected; omit the field to leave it alone). You can only add services you're entitled to (admins: any live service), and exclusive-tier rules apply as for any token.
 
-**2. Connect each app** with the same API key. Each app (domain) generates and registers its own Ed25519 key; registering one domain's key never demotes another's:
+**2. Connect each app** with the same API key. Each app (domain) generates and registers its own Ed25519 key; registering one domain's key never demotes another's. No service is named:
 
 ```bash
-DAYWALKER_API_KEY=srv_live_… npx daywalker init --service gigpulse --domain gigpulse.daywalker.dev
-DAYWALKER_API_KEY=srv_live_… npx daywalker init --service devpulse --domain devpulse.daywalker.dev
+DAYWALKER_API_KEY=srv_live_… npx daywalker init --domain gigpulse.daywalker.dev
+DAYWALKER_API_KEY=srv_live_… npx daywalker init --domain devpulse.daywalker.dev
 ```
 
-`init` fails right away (`403 service_not_covered`) if the API key doesn't cover the service you name. An app that serves several services can list them all: `--service gigpulse,devpulse` (`DAYWALKER_SERVICE_SLUG="gigpulse,devpulse"`, the first is the default). In the SDK, `client.issueLease()` returns the lease with its `services` list, `client.issueLease({ services: ["devpulse"] })` narrows it, and `validateToken()` reports `data.services`.
-
-**3. Authenticate and read the services from the JWT.** After a signed request to `POST /api/v1/leases/issue` you get a short-lived EdDSA JWT listing every service slug the token covers:
+**3. Authenticate and read the services from the JWT.** The [client credentials flow](#client-credentials-flow) returns a short-lived EdDSA access token listing every service slug the token covers:
 
 ```json
 {
   "iss": "https://auth.daywalker.dev",
   "sub": "<token id>",
   "aud": ["gigpulse", "devpulse"],
+  "scope": "gigpulse devpulse",
   "services": ["gigpulse", "devpulse"],
+  "user": { "id": "018f3c2a-7b4e-7c53-9d3b-2f6d1c7e9a10", "name": "Ada Lovelace", "email": "ada@example.com" },
+  "client_id": "<token id>",
+  "sid": "<session / refresh token family id>",
+  "jti": "5d1f…",
   "service": "gigpulse",
   "domain": "gigpulse.daywalker.dev",
   "service_limits": { "gigpulse": { "perMinute": 60, "perHour": 1000 }, "devpulse": { "perMinute": 120, "perHour": 5000 } },
   "service_features": { "gigpulse": { "exclusiveTier": false }, "devpulse": { "exclusiveTier": false } },
-  "key_id": "…", "iat": 1791561867, "exp": 1791565467
+  "key_id": "…", "iat": 1791561867, "nbf": 1791561867, "exp": 1791562767
 }
 ```
 
-- `services` (and the identical `aud`) is the authoritative list. Verifying with your own slug as the audience (`jwtVerify(jwt, jwks, { audience: "devpulse" })`) rejects a lease that doesn't include you.
+- `services` (and the identical `aud`) is the authoritative list. Verifying with your own slug as the audience (`jwtVerify(jwt, jwks, { audience: "devpulse" })`) rejects a token that doesn't include you.
 - `service`, `limits`, and `features` describe the first service, for verifiers written before multi-service tokens. `service_limits` / `service_features` hold every service's values by slug.
-- Send `{"services": ["devpulse"]}` in the lease request to narrow a lease to a subset (least privilege). A slug the token doesn't cover is refused with `403 SERVICE_NOT_GRANTED`, never silently dropped.
-- Only services that are usable *right now* are listed: not inactive/archived/`DRAFT`, not `TESTING` (unless the owner is an admin), and, for additional services, the owner must still be entitled. Revoking an entitlement removes the service from the next lease (and from validation) without touching the token.
+- Send `"scope": "devpulse"` in the token request to narrow it to a subset (least privilege). A slug the token doesn't cover is refused with `403 invalid_scope` (`SERVICE_NOT_GRANTED`), never silently dropped.
+- Only services that are usable *right now* are listed: not inactive/archived/`DRAFT`, not `TESTING` (unless the owner is an admin), and, for additional services, the owner must still be entitled. Revoking an entitlement removes the service from the next access token (and from validation) without touching the token.
+- When validating a user's token, Daywalker serves the first service both that token and the caller's access token cover; if they share none the call is refused with `403 SERVICE_NOT_GRANTED`.
 
-**Security properties:** the list is decided server-side at issue time from a signed request (RFC 9421, replay-protected), carried in a short-lived (1–24 h) Ed25519-signed JWT, audience-bound to each listed service, and revalidated on every validation call; the allowlist (IPs, CIDRs, signed domains) applies to the one token no matter which service is called; a signing key must belong to a token that covers the service being validated; and rate limits stay per token per service.
+**Security properties:** the list is decided server-side at issue time from a signed request (RFC 9421, replay-protected) from an allowlisted domain/IP, carried in a short-lived (5–15 min) Ed25519-signed JWT, audience-bound to each listed service, and re-checked on every validation call (the API key and signing key must still be active); refresh tokens are single use, rotated, audience-bound to the token endpoint, capped at 30 days, and tied to the same API key, signing key and allowlist; and rate limits stay per token per service. Refresh token families live in PostgreSQL; revocation is mirrored to Valkey (per-instance memory if Valkey is down) so access tokens of a revoked session are refused without a database lookup.
 
 **Browsers** can't sign, because the private key would be exposed. A browser-held token can only be restricted by IP, or left with an empty allowlist. To protect a token used from a web app, have your backend (or a proxy you control) add the token and call validate server-side.
 
@@ -518,10 +621,10 @@ Full interactive request and response documentation is available at `/docs` (Swa
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
-| `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / RFC 9421 Signed |
+| `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / Bearer access token / RFC 9421 Signed |
 | `POST` | `/api/v1/keys/register` | Register Ed25519 public key (JWK) for RFC 9421 domain signing | Bearer API Key |
-| `POST` | `/api/v1/leases/issue` | Issue short-lived asymmetric EdDSA JWT offline lease listing every service the token covers ([details](#one-token-multiple-services)) | Signed Request / Bearer |
-| `GET` | `/.well-known/jwks.json` | Public JWKS for offline JWT lease verification | Public |
+| `POST` | `/api/v1/oauth/token` | OAuth 2.0 token endpoint: `client_credentials` and `refresh_token` grants, returns an access token JWT listing every service the credentials cover ([details](#client-credentials-flow)) | Signed Request (client credentials) / Refresh token |
+| `GET` | `/.well-known/jwks.json` | Public JWKS for verifying access token JWTs | Public |
 | `POST` | `/api/v1/auth/login` | Sign in with email and password | Public |
 | `POST` | `/api/v1/auth/login/mfa` | Complete sign-in with TOTP, SMS, or recovery code | MFA challenge token |
 | `POST` | `/api/v1/auth/login/mfa/sms` | Send sign-in SMS code to enrolled phone | MFA challenge token |

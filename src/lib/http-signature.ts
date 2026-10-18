@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { valkey, getIsValkeyConnected } from "./valkey";
+import { claimOnce } from "./one-time";
 import { dataStore } from "./data-store";
 import { hashToken } from "./token";
 import { resolveSigningKey } from "./signing-keys";
@@ -90,28 +90,6 @@ function parseSignature(header: string, label: string): Buffer | null {
     if (m && m[1] === label) return Buffer.from(m[2], "base64");
   }
   return null;
-}
-
-const memoryNonces = new Map<string, number>();
-
-/** SET daywalker:nonce:{signature_hash} 1 EX 300 NX. False when already used. */
-async function claimSignature(signatureHash: string): Promise<boolean> {
-  const key = `daywalker:nonce:${signatureHash}`;
-  if (getIsValkeyConnected()) {
-    try {
-      return (await valkey.set(key, "1", "EX", NONCE_TTL_SECONDS, "NX")) === "OK";
-    } catch {
-      // fall back to memory
-    }
-  }
-  const now = Date.now();
-  if (memoryNonces.size > 50_000) {
-    for (const [k, exp] of memoryNonces) if (exp < now) memoryNonces.delete(k);
-  }
-  const existing = memoryNonces.get(key);
-  if (existing && existing > now) return false;
-  memoryNonces.set(key, now + NONCE_TTL_SECONDS * 1000);
-  return true;
 }
 
 function authorityOf(request: Request): string {
@@ -217,7 +195,7 @@ export async function verifyHttpSignature(request: Request, rawBody: Buffer | st
 
   // Burn the signature only once it is genuine, so junk can't block real requests
   const signatureHash = crypto.createHash("sha256").update(signature).digest("hex");
-  if (!(await claimSignature(signatureHash))) return fail(401, "REPLAY_DETECTED", "Replay detected: this signature was already used");
+  if (!(await claimOnce(`daywalker:nonce:${signatureHash}`, NONCE_TTL_SECONDS))) return fail(401, "REPLAY_DETECTED", "Replay detected: this signature was already used");
 
   return { status: "valid", serviceId: token.serviceId, serviceIds: tokenServiceIds(token), tokenId: token.id, apiKeyHash, keyId: keyid, domain: key.domain };
 }

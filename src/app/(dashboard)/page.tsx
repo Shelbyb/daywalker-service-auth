@@ -21,12 +21,9 @@ import {
   faFilter,
   faRotate,
   faTriangleExclamation,
-  faClock,
   faArrowTrendUp,
   faCreditCard,
-  faBolt,
   faListCheck,
-  faEye,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
@@ -78,7 +75,6 @@ export default function DashboardHomePage() {
   const [revealData, setRevealData] = useState<{
     tokenName: string;
     rawSecret: string;
-    serviceSlug: string;
   } | null>(null);
 
   // Upgrade Tier Modal
@@ -204,7 +200,6 @@ export default function DashboardHomePage() {
   const handleTokenCreated = (reveal: {
     tokenName: string;
     rawSecret: string;
-    serviceSlug: string;
   }) => {
     setIsCreateOpen(false);
     setPreSelectedServiceId(null);
@@ -254,8 +249,10 @@ export default function DashboardHomePage() {
     node: `// Domain-signed token validation with the Daywalker SDK (works on any host)
 // Setup once in your service's repo:
 //   npm install @shelbyb/daywalker-sdk
-//   npx daywalker init --domain YOUR_DOMAIN --service SERVICE_SLUG_HERE
-// Env: DAYWALKER_API_KEY, DAYWALKER_SERVICE_SLUG, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY
+//   npx daywalker init --domain YOUR_DOMAIN
+// Env: DAYWALKER_API_KEY, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY
+// Your client credentials (API key + signing key) are exchanged for a refreshable access token
+// (POST /api/v1/oauth/token); no service slug is sent anywhere.
 // Then click "Connect" on the token to add YOUR_DOMAIN to its allowed callers.
 import { daywalker } from '@shelbyb/daywalker-sdk';
 
@@ -301,13 +298,13 @@ export async function invokeServiceApi(endpoint) {
 
   return response.data;
 }`,
-    curl: `# Token validation via CLI (unsigned: only passes tokens whose allowlist is empty,
+    curl: `# Token validation via CLI. Add "Authorization: Bearer <access_token>" (from POST /api/v1/oauth/token)
+# to prove which client is calling; unsigned calls only pass tokens whose allowlist is empty,
 # or lists this machine's IP / a domain whose DNS points at it)
 curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
   -d '{
-    "token": "srv_live_demo111111111111111111111111111111111111111111111111111111111111",
-    "serviceSlug": "SERVICE_SLUG_HERE"
+    "token": "srv_live_demo111111111111111111111111111111111111111111111111111111111111"
   }'`,
   };
 
@@ -1051,11 +1048,10 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
           setIsCreateOpen(false);
           setPreSelectedServiceId(null);
         }}
-        onTokenCreated={(token: any, rawSecret: string, serviceSlug: string) => {
+        onTokenCreated={(token: any, rawSecret: string) => {
           handleTokenCreated({
             tokenName: token.name,
             rawSecret,
-            serviceSlug,
           });
         }}
         services={serviceOptions}
@@ -1069,7 +1065,6 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
           onClose={() => setRevealData(null)}
           tokenName={revealData.tokenName}
           rawSecret={revealData.rawSecret}
-          serviceSlug={revealData.serviceSlug}
         />
       )}
 

@@ -18,7 +18,6 @@ import {
   Skeleton,
   SkeletonMetricCard,
   SkeletonChart,
-  SkeletonTable,
 } from "@/components/ui/Skeleton";
 import { Pagination, SearchInput } from "@/components/ui/Pagination";
 

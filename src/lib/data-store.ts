@@ -1796,7 +1796,7 @@ export const dataStore = {
       // Fallback
     }
     await initMemoryDefaults();
-    for (const [key, val] of memoryEntitlements.entries()) {
+    for (const [, val] of memoryEntitlements.entries()) {
       if (val.userId === userId && val.serviceId === serviceId) {
         val.deletedAt = new Date();
       }
@@ -2929,8 +2929,6 @@ export const dataStore = {
     if (selectedServiceId) {
       relevantServices = relevantServices.filter((s) => s.id === selectedServiceId);
     }
-
-    const relevantServiceIds = new Set(relevantServices.map((s) => s.id));
 
     // Filter user tokens based on selected service
     const filteredTokens = selectedServiceId

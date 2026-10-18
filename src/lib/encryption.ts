@@ -3,7 +3,6 @@ import { getEncryptionSecret } from "./env";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 16;
-const AUTH_TAG_LENGTH = 16;
 
 /**
  * Derives a 32-byte master encryption key from environment secrets.

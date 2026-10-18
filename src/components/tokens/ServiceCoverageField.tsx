@@ -48,7 +48,7 @@ export function ServiceCoverageField({ services, primaryServiceId, selectedIds, 
       </div>
       <p className="mt-1 text-[11px] text-slate-400">
         One token and one set of credentials then work for every service you tick, from the same allowed callers. The
-        JWT lease Daywalker issues lists all of their slugs.
+        access token Daywalker issues lists all of their slugs.
       </p>
     </div>
   );
