@@ -36,24 +36,51 @@ export async function getLeaseJwks(): Promise<{ keys: JWK[] }> {
   return { keys: [(await load()).publicJwk] };
 }
 
-export interface LeaseClaims {
-  sub: string;
-  serviceSlug: string;
-  keyId: string;
+export interface LeaseService {
+  slug: string;
   limits: { perMinute: number; perHour: number };
   features: Record<string, boolean>;
+}
+
+export interface LeaseClaims {
+  /** The API token the lease was issued for. */
+  sub: string;
+  /** Every service the token covers and may use right now; the first is the token's primary one. */
+  services: LeaseService[];
+  keyId: string;
+  /** The domain the signing key is registered for. */
+  domain: string;
   ttlSeconds: number;
 }
 
 export const LEASE_ISSUER = "https://auth.daywalker.dev";
 
+/**
+ * Claims in the signed lease:
+ *  - `services`: every service slug the token covers (and may use); `aud` carries the same list so any
+ *    standard JWT library checks "is this lease for my service" with its own slug as the audience;
+ *  - `service`, `limits`, `features`: the first service, for verifiers written before multi-service tokens;
+ *  - `service_limits` / `service_features`: the limits and feature flags of each listed service, by slug.
+ */
 export async function issueLease(c: LeaseClaims): Promise<{ jwt: string; expiresAt: number }> {
   const { privateKey, kid } = await load();
   const exp = Math.floor(Date.now() / 1000) + c.ttlSeconds;
-  const jwt = await new SignJWT({ service: c.serviceSlug, key_id: c.keyId, limits: c.limits, features: c.features })
+  const slugs = c.services.map((s) => s.slug);
+  const primary = c.services[0];
+  const jwt = await new SignJWT({
+    service: primary.slug,
+    services: slugs,
+    key_id: c.keyId,
+    domain: c.domain,
+    limits: primary.limits,
+    features: primary.features,
+    service_limits: Object.fromEntries(c.services.map((s) => [s.slug, s.limits])),
+    service_features: Object.fromEntries(c.services.map((s) => [s.slug, s.features])),
+  })
     .setProtectedHeader({ alg: "EdDSA", kid, typ: "JWT" })
     .setIssuer(LEASE_ISSUER)
     .setSubject(c.sub)
+    .setAudience(slugs)
     .setIssuedAt()
     .setExpirationTime(exp)
     .sign(privateKey);

@@ -30,6 +30,8 @@ export interface TokenItem {
     name: string;
     slug: string;
   };
+  /** Other services this same token also covers. */
+  additionalServices?: { serviceId: string; service?: { id: string; name: string; slug: string } }[];
   user?: {
     id: string;
     email: string;
@@ -206,6 +208,14 @@ export function TokenTable({ tokens, onRevoke, onEdit, onConnect, onViewLogs, is
                     <span className="block text-[10px] text-indigo-400 font-mono">
                       {token.service?.slug}
                     </span>
+                    {token.additionalServices && token.additionalServices.length > 0 && (
+                      <span
+                        className="mt-1 block text-[10px] text-cyan-400 font-mono"
+                        title="This token also covers these services"
+                      >
+                        + {token.additionalServices.map((a) => a.service?.slug ?? a.serviceId).join(", ")}
+                      </span>
+                    )}
                   </td>
                   {isAdmin && (
                     <td className="py-3.5 px-4">

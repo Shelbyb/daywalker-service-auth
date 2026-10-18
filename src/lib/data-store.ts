@@ -93,6 +93,7 @@ export interface ApiTokenData {
   keyPrefix: string;
   tokenHash: string;
   userId: string;
+  /** The token's primary service (the one it was issued for). */
   serviceId: string;
   allowedOrigins: string[];
   status: TokenStatus;
@@ -102,6 +103,8 @@ export interface ApiTokenData {
   createdAt: Date;
   updatedAt: Date;
   service?: ServiceData;
+  /** Further services this same token covers, so one set of credentials serves several services. */
+  additionalServices?: { serviceId: string; service?: ServiceData }[];
   user?: {
     id: string;
     email: string;
@@ -181,6 +184,11 @@ export interface ClientCredentialUsageLogData {
   };
 }
 
+/** Extra service ids for a token: de-duplicated and never repeating the primary service. */
+function uniqueExtraServiceIds(primaryServiceId: string, ids?: string[] | null): string[] {
+  return Array.from(new Set((ids ?? []).filter((id) => typeof id === "string" && id && id !== primaryServiceId)));
+}
+
 // In-Memory Seed Storage for fallback
 let initializedMemory = false;
 const memoryTiers = new Map<string, TierData>();
@@ -188,6 +196,14 @@ const memoryServices = new Map<string, ServiceData>();
 const memoryUsers = new Map<string, { id: string; email: string; name: string | null; passwordHash: string; role: Role; tierId?: string | null; deletedAt?: Date | null; createdAt: Date }>();
 const memoryEntitlements = new Map<string, EntitlementData>();
 const memoryTokens = new Map<string, ApiTokenData>();
+
+function hydrateMemoryToken(t: ApiTokenData): ApiTokenData {
+  return {
+    ...t,
+    service: memoryServices.get(t.serviceId),
+    additionalServices: (t.additionalServices ?? []).map((a) => ({ serviceId: a.serviceId, service: memoryServices.get(a.serviceId) })),
+  };
+}
 const memoryLogs: UsageLogData[] = [];
 const memoryClientCredentials = new Map<string, ClientCredentialData>();
 const memoryCredentialLogs: ClientCredentialUsageLogData[] = [];
@@ -1798,6 +1814,7 @@ export const dataStore = {
         },
         include: {
           service: { include: { tiers: true } },
+          additionalServices: { include: { service: true } },
           user: {
             select: {
               id: true,
@@ -1820,8 +1837,7 @@ export const dataStore = {
       const u = memoryUsers.get(t.userId);
       const tier = u?.tierId ? memoryTiers.get(u.tierId) || null : null;
       return {
-        ...t,
-        service: memoryServices.get(t.serviceId),
+        ...hydrateMemoryToken(t),
         user: u
           ? {
               id: u.id,
@@ -1864,6 +1880,7 @@ export const dataStore = {
     tokenHash: string;
     userId: string;
     serviceId: string;
+    additionalServiceIds?: string[];
     allowedOrigins?: string[];
     expiresAt?: Date | null;
   }): Promise<ApiTokenData> {
@@ -1873,6 +1890,7 @@ export const dataStore = {
     }
 
     const origins = Array.isArray(data.allowedOrigins) ? data.allowedOrigins : [];
+    const extraIds = uniqueExtraServiceIds(data.serviceId, data.additionalServiceIds);
     try {
       return (await prisma.apiToken.create({
         data: {
@@ -1884,9 +1902,11 @@ export const dataStore = {
           allowedOrigins: origins,
           expiresAt: data.expiresAt,
           status: TokenStatus.ACTIVE,
+          ...(extraIds.length > 0 ? { additionalServices: { create: extraIds.map((serviceId) => ({ serviceId })) } } : {}),
         },
         include: {
           service: { include: { tiers: true } },
+          additionalServices: { include: { service: true } },
           user: { include: { tier: true } },
         },
       })) as ApiTokenData;
@@ -1904,6 +1924,7 @@ export const dataStore = {
       tokenHash: data.tokenHash,
       userId: data.userId,
       serviceId: data.serviceId,
+      additionalServices: extraIds.map((serviceId) => ({ serviceId })),
       allowedOrigins: origins,
       status: TokenStatus.ACTIVE,
       expiresAt: data.expiresAt || null,
@@ -1923,7 +1944,7 @@ export const dataStore = {
         : undefined,
     };
     memoryTokens.set(id, newToken);
-    return newToken;
+    return hydrateMemoryToken(newToken);
   },
 
   async revokeToken(id: string, userId?: string): Promise<boolean> {
@@ -1954,6 +1975,8 @@ export const dataStore = {
       allowedOrigins?: string[];
       status?: TokenStatus;
       expiresAt?: Date | null;
+      /** Replaces the token's additional services (the primary service is never affected). */
+      additionalServiceIds?: string[];
     },
     userId?: string
   ): Promise<ApiTokenData | null> {
@@ -1963,6 +1986,8 @@ export const dataStore = {
         where: { id, ...(userId ? { userId } : {}), deletedAt: null },
       });
       if (!existing) return null;
+      const extraIds =
+        data.additionalServiceIds !== undefined ? uniqueExtraServiceIds(existing.serviceId, data.additionalServiceIds) : undefined;
 
       return (await prisma.apiToken.update({
         where: { id },
@@ -1971,9 +1996,13 @@ export const dataStore = {
           ...(origins !== undefined ? { allowedOrigins: origins } : {}),
           ...(data.status !== undefined ? { status: data.status } : {}),
           ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
+          ...(extraIds !== undefined
+            ? { additionalServices: { deleteMany: {}, create: extraIds.map((serviceId) => ({ serviceId })) } }
+            : {}),
         },
         include: {
           service: { include: { tiers: true } },
+          additionalServices: { include: { service: true } },
           user: { include: { tier: true } },
         },
       })) as ApiTokenData | null;
@@ -1990,9 +2019,12 @@ export const dataStore = {
     if (origins !== undefined) token.allowedOrigins = origins;
     if (data.status !== undefined) token.status = data.status;
     if (data.expiresAt !== undefined) token.expiresAt = data.expiresAt;
+    if (data.additionalServiceIds !== undefined) {
+      token.additionalServices = uniqueExtraServiceIds(token.serviceId, data.additionalServiceIds).map((serviceId) => ({ serviceId }));
+    }
     token.updatedAt = new Date();
     memoryTokens.set(id, token);
-    return token;
+    return hydrateMemoryToken(token);
   },
 
   async getTokenById(id: string): Promise<ApiTokenData | null> {
@@ -2001,6 +2033,7 @@ export const dataStore = {
         where: { id, deletedAt: null },
         include: {
           service: { include: { tiers: true } },
+          additionalServices: { include: { service: true } },
           user: { include: { tier: true } },
         },
       })) as ApiTokenData | null;
@@ -2013,8 +2046,7 @@ export const dataStore = {
     const u = memoryUsers.get(t.userId);
     const tier = u?.tierId ? memoryTiers.get(u.tierId) || null : null;
     return {
-      ...t,
-      service: memoryServices.get(t.serviceId),
+      ...hydrateMemoryToken(t),
       user: u
         ? {
             id: u.id,
@@ -2033,6 +2065,7 @@ export const dataStore = {
         where: { tokenHash: hash, deletedAt: null },
         include: {
           service: { include: { tiers: true } },
+          additionalServices: { include: { service: true } },
           user: { include: { tier: true } },
         },
       })) as ApiTokenData | null;
@@ -2045,8 +2078,7 @@ export const dataStore = {
         const u = memoryUsers.get(t.userId);
         const tier = u?.tierId ? memoryTiers.get(u.tierId) || null : null;
         return {
-          ...t,
-          service: memoryServices.get(t.serviceId),
+          ...hydrateMemoryToken(t),
           user: u
             ? {
                 id: u.id,

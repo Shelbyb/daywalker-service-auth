@@ -59,6 +59,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Service Lifecycle Statuses:** `ACTIVE`, `INACTIVE`, `ARCHIVED`, plus two admin-only pre-release statuses: `DRAFT` (hidden from users, never validates) and `TESTING` (hidden from users, validates only admin-owned tokens).
 - **Cryptographic Token Issuance:** Generates `srv_live_<entropy>` tokens, stored as SHA-256 digests in PostgreSQL, with single-reveal secret modal display.
 - **High-Performance Validation API:** `POST /api/v1/tokens/validate` with atomic Valkey sliding-window counters (per minute and per hour), returning validation status, token and owner IDs, and rate-limit metadata. See [How Token Validation Works](#-how-token-validation-works).
+- **One Token, Several Services:** A single API token can cover multiple services (e.g. `gigpulse` and `devpulse`), so one set of client credentials and one allowlist of domains/IPs serves them all. The JWT lease lists every service slug the token covers. See [One token, multiple services](#one-token-multiple-services).
 - **Caller Allowlists:** Restrict a token to IP addresses, CIDR ranges, domains, or wildcard domains, verified from headers that can't be forged: the connecting IP, Ed25519 domain-signed requests, or DNS.
 - **Self-Service Signup:** Admin-toggleable public signup with email verification. Service-specific signup links (`/signup?service=<slug>`) grant that service to the new account.
 - **Outage Resilience:** Seamless in-memory fallback for token caching and sliding windows if Valkey or PostgreSQL connections undergo maintenance or restart.
@@ -188,6 +189,8 @@ A successful response (`200 OK`):
 }
 ```
 
+A token that covers several services also returns them all as `"services": ["my-service", "other-service"]` (a single-service token returns just its own slug). Rate limits are counted per token **per service**.
+
 A rejected response (e.g. `429 Too Many Requests` or `401 Unauthorized` / `403 Forbidden`):
 
 ```json
@@ -215,8 +218,8 @@ The first check that fails determines the response code and error payload:
 | 4 | Token status is `ACTIVE` (not revoked) | `401 REVOKED` (API token has been revoked) |
 | 5 | Token hasn't passed `expiresAt` | `401 EXPIRED` (API token has expired) |
 | 6 | Caller matches token's allowlist (IP, CIDR, or RFC 9421 signed domain) | `401` / `400` (Signature error) or `403 DOMAIN_MISMATCH` |
-| 7 | Token belongs to the requested `serviceSlug` | `403 INVALID_TOKEN` (Not entitled to access service) |
-| 8 | Service lifecycle is not `DRAFT`; if `TESTING`, token owner is an `ADMIN` | `403 Forbidden` |
+| 7 | Token covers the requested `serviceSlug` (its primary service or one of its additional services) | `403 INVALID_TOKEN` (Not entitled to access service) |
+| 8 | Service lifecycle is not `DRAFT`; if `TESTING`, token owner is an `ADMIN`; for an additional service, the owner is still entitled to it | `403 Forbidden` / `403 INVALID_TOKEN` |
 | 9 | Service is active (`isActive: true` and not `ARCHIVED`) | `403 Forbidden` (Service is currently inactive) |
 | 10 | Sliding-window rate limits (per minute **and** per hour) have capacity | `429 RATE_LIMITED` with `Retry-After` header |
 
@@ -333,7 +336,56 @@ Signature: sig1=:<base64-ed25519-signature>:
 - `Content-Digest` guarantees payload integrity (`DIGEST_MISMATCH` if altered).
 - Public keys are fetched strictly from local database/Valkey cache (zero outbound HTTP calls to caller domains).
 
-**Offline Leases:** For high-throughput services wanting zero-network validation, call `POST /api/v1/leases/issue` with signature headers to obtain an EdDSA JWT lease and verify locally against Daywalker's public JWKS at `https://auth.daywalker.dev/.well-known/jwks.json`.
+**Offline Leases:** For high-throughput services wanting zero-network validation, call `POST /api/v1/leases/issue` with signature headers to obtain an EdDSA JWT lease and verify locally against Daywalker's public JWKS at `https://auth.daywalker.dev/.well-known/jwks.json`. The lease lists every service the signing token covers: see [One token, multiple services](#one-token-multiple-services).
+
+<a name="one-token-multiple-services"></a>
+
+### One token, multiple services
+
+If you run several Daywalker services (say `gigpulse` and `devpulse`), you don't need a token, a signing setup, and an allowlist per service. Give **one** API token a *primary* service plus any number of *additional* services, whitelist your domains and IPs once, and use that single `DAYWALKER_API_KEY` everywhere.
+
+**1. Create the token** (dashboard: tick **Also cover these services** when generating or editing a token; or via the API):
+
+```bash
+curl -X POST https://auth.daywalker.dev/api/v1/tokens \
+  -H "Authorization: Bearer $SESSION_JWT" -H "Content-Type: application/json" \
+  -d '{"name":"Production","serviceId":"<gigpulse-id>","additionalServiceIds":["<devpulse-id>"],
+       "allowedOrigins":["gigpulse.daywalker.dev","devpulse.daywalker.dev"]}'
+```
+
+`PATCH /api/v1/tokens/:id` with `additionalServiceIds` replaces the list (the primary service is never affected; omit the field to leave it alone). You can only add services you're entitled to (admins: any live service), and exclusive-tier rules apply as for any token.
+
+**2. Connect each app** with the same API key. Each app (domain) generates and registers its own Ed25519 key; registering one domain's key never demotes another's:
+
+```bash
+DAYWALKER_API_KEY=srv_live_… npx daywalker init --service gigpulse --domain gigpulse.daywalker.dev
+DAYWALKER_API_KEY=srv_live_… npx daywalker init --service devpulse --domain devpulse.daywalker.dev
+```
+
+`init` fails right away (`403 service_not_covered`) if the API key doesn't cover the service you name. An app that serves several services can list them all: `--service gigpulse,devpulse` (`DAYWALKER_SERVICE_SLUG="gigpulse,devpulse"`, the first is the default). In the SDK, `client.issueLease()` returns the lease with its `services` list, `client.issueLease({ services: ["devpulse"] })` narrows it, and `validateToken()` reports `data.services`.
+
+**3. Authenticate and read the services from the JWT.** After a signed request to `POST /api/v1/leases/issue` you get a short-lived EdDSA JWT listing every service slug the token covers:
+
+```json
+{
+  "iss": "https://auth.daywalker.dev",
+  "sub": "<token id>",
+  "aud": ["gigpulse", "devpulse"],
+  "services": ["gigpulse", "devpulse"],
+  "service": "gigpulse",
+  "domain": "gigpulse.daywalker.dev",
+  "service_limits": { "gigpulse": { "perMinute": 60, "perHour": 1000 }, "devpulse": { "perMinute": 120, "perHour": 5000 } },
+  "service_features": { "gigpulse": { "exclusiveTier": false }, "devpulse": { "exclusiveTier": false } },
+  "key_id": "…", "iat": 1791561867, "exp": 1791565467
+}
+```
+
+- `services` (and the identical `aud`) is the authoritative list. Verifying with your own slug as the audience (`jwtVerify(jwt, jwks, { audience: "devpulse" })`) rejects a lease that doesn't include you.
+- `service`, `limits`, and `features` describe the first service, for verifiers written before multi-service tokens. `service_limits` / `service_features` hold every service's values by slug.
+- Send `{"services": ["devpulse"]}` in the lease request to narrow a lease to a subset (least privilege). A slug the token doesn't cover is refused with `403 SERVICE_NOT_GRANTED`, never silently dropped.
+- Only services that are usable *right now* are listed: not inactive/archived/`DRAFT`, not `TESTING` (unless the owner is an admin), and, for additional services, the owner must still be entitled. Revoking an entitlement removes the service from the next lease (and from validation) without touching the token.
+
+**Security properties:** the list is decided server-side at issue time from a signed request (RFC 9421, replay-protected), carried in a short-lived (1–24 h) Ed25519-signed JWT, audience-bound to each listed service, and revalidated on every validation call; the allowlist (IPs, CIDRs, signed domains) applies to the one token no matter which service is called; a signing key must belong to a token that covers the service being validated; and rate limits stay per token per service.
 
 **Browsers** can't sign, because the private key would be exposed. A browser-held token can only be restricted by IP, or left with an empty allowlist. To protect a token used from a web app, have your backend (or a proxy you control) add the token and call validate server-side.
 
@@ -468,7 +520,7 @@ Full interactive request and response documentation is available at `/docs` (Swa
 |---|---|---|---|
 | `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / RFC 9421 Signed |
 | `POST` | `/api/v1/keys/register` | Register Ed25519 public key (JWK) for RFC 9421 domain signing | Bearer API Key |
-| `POST` | `/api/v1/leases/issue` | Issue short-lived asymmetric EdDSA JWT offline lease | Signed Request / Bearer |
+| `POST` | `/api/v1/leases/issue` | Issue short-lived asymmetric EdDSA JWT offline lease listing every service the token covers ([details](#one-token-multiple-services)) | Signed Request / Bearer |
 | `GET` | `/.well-known/jwks.json` | Public JWKS for offline JWT lease verification | Public |
 | `POST` | `/api/v1/auth/login` | Sign in with email and password | Public |
 | `POST` | `/api/v1/auth/login/mfa` | Complete sign-in with TOTP, SMS, or recovery code | MFA challenge token |
@@ -498,9 +550,9 @@ Full interactive request and response documentation is available at `/docs` (Swa
 | `POST` | `/api/v1/entitlements` | Grant service access | Admin |
 | `DELETE` | `/api/v1/entitlements` | Revoke service access | Admin |
 | `GET` | `/api/v1/tokens` | List API tokens owned by user | Authenticated |
-| `POST` | `/api/v1/tokens` | Issue new API token (single-reveal secret) | Authenticated |
+| `POST` | `/api/v1/tokens` | Issue new API token (single-reveal secret); `additionalServiceIds` makes it cover more services | Authenticated |
 | `GET` | `/api/v1/tokens/:id` | Get API token details | Authenticated |
-| `PATCH` | `/api/v1/tokens/:id` | Update token name, allowlist, expiration, or status | Authenticated |
+| `PATCH` | `/api/v1/tokens/:id` | Update token name, allowlist, additional services (`additionalServiceIds`), expiration, or status | Authenticated |
 | `DELETE` | `/api/v1/tokens/:id` | Revoke API token | Authenticated |
 | `POST` | `/api/v1/tokens/:id/connect` | Verify domain signing keys and add to token allowlist | Token owner / Admin |
 | `GET` | `/api/v1/user/analytics` | User API usage metrics, rate limit headroom & top origins | Authenticated |

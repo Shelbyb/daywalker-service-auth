@@ -6,6 +6,7 @@ import { resolveClientIp } from "@/lib/auth";
 import { isCallerAllowed, resolveTrustedClientIp, claimedHostsFrom, parseAllowlistEntry } from "@/lib/caller-allowlist";
 import { verifyHttpSignature } from "@/lib/http-signature";
 import { deriveServiceStatus } from "@/lib/service-status";
+import { listTokenServices, resolveUsableServices } from "@/lib/token-services";
 
 /** Does the allowlist contain entries that need a proven hostname (domains / wildcards)? */
 function hasDomainEntries(allowlist: string[]): boolean {
@@ -104,18 +105,24 @@ export async function POST(request: Request) {
       );
     }
 
+    // One token can cover several services: pick the one being asked about
+    const tokenServices = await listTokenServices(tokenRecord);
+    const requestedSlug = String(serviceSlug).toLowerCase().trim();
+    const matchedService = tokenServices.find((s) => s.slug === requestedSlug) ?? null;
+    const logServiceId = matchedService?.id ?? tokenRecord.serviceId;
+
     // Check the token's allowlist (IPs, CIDR ranges, verified domains and wildcards)
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
       const signature = await verifyHttpSignature(request, rawBody);
       const bearerMismatch =
-        signature.status === "valid" && signature.serviceId !== tokenRecord.serviceId
-          ? "Signed API key belongs to a different service than the token being validated"
+        signature.status === "valid" && !signature.serviceIds.includes(logServiceId)
+          ? "Signed API key doesn't cover the service being validated"
           : null;
       if (signature.status === "invalid" || bearerMismatch) {
         const sigErrorCode = signature.status === "invalid" ? signature.code : "INVALID_SIGNATURE";
         const sigErrorMsg = signature.status === "invalid" ? signature.message : bearerMismatch;
         dataStore
-          .recordTokenUsage(tokenRecord.id, tokenRecord.serviceId, 401, ip, userAgent, callerOrigin, headerReferer, sigErrorCode, sigErrorMsg)
+          .recordTokenUsage(tokenRecord.id, logServiceId, 401, ip, userAgent, callerOrigin, headerReferer, sigErrorCode, sigErrorMsg)
           .catch((err) => console.warn("[Log Error]", err));
         return NextResponse.json(
           {
@@ -149,7 +156,7 @@ export async function POST(request: Request) {
         dataStore
           .recordTokenUsage(
             tokenRecord.id,
-            tokenRecord.serviceId,
+            logServiceId,
             403,
             ip,
             userAgent,
@@ -173,8 +180,8 @@ export async function POST(request: Request) {
     }
 
     // Verify service match
-    const service = tokenRecord.service || (await dataStore.getServiceById(tokenRecord.serviceId));
-    if (!service || service.slug !== serviceSlug.toLowerCase().trim()) {
+    const service = matchedService;
+    if (!service) {
       return NextResponse.json(
         {
           valid: false,
@@ -204,6 +211,16 @@ export async function POST(request: Request) {
       );
     }
     const isTesting = serviceStatus === "TESTING";
+
+    // Additional services follow the owner's entitlements (admins aren't limited by them)
+    if (service.id !== tokenRecord.serviceId && !tokenOwnerIsAdmin && !(await dataStore.hasEntitlement(tokenRecord.userId, service.id))) {
+      const message = `This API token's owner is no longer entitled to service '${service.name}'`;
+      dataStore
+        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer, "NOT_ENTITLED", message)
+        .catch((err) => console.warn("[Log Error]", err));
+
+      return NextResponse.json({ valid: false, error: "INVALID_TOKEN", message }, { status: 403 });
+    }
 
     if (!service.isActive) {
       dataStore
@@ -288,10 +305,15 @@ export async function POST(request: Request) {
       );
     }
 
+    // Every service this token can be used for (only worked out when it covers more than one)
+    const grantedServices =
+      tokenServices.length > 1 ? (await resolveUsableServices(tokenRecord)).usable.map((s) => s.slug) : [service.slug];
+
     return NextResponse.json(
       {
         valid: true,
         serviceSlug: service.slug,
+        services: grantedServices,
         tokenId: tokenRecord.id,
         tenantId: tokenRecord.userId,
         tokenName: tokenRecord.name,

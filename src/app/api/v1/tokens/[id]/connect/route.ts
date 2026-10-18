@@ -5,6 +5,7 @@ import { recordAudit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { normalizeAllowlist, parseAllowlistEntry } from "@/lib/caller-allowlist";
 import { listDomainKeys } from "@/lib/signing-keys";
+import { listTokenServices, tokenServiceIds } from "@/lib/token-services";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -12,6 +13,7 @@ interface Params {
 
 /** Commands a service runs to connect, shown in the dashboard. */
 function setupSteps(domain: string, serviceSlug: string) {
+  // serviceSlug may be a comma-separated list: one token and one signing key serve all of them
   return {
     install: "npm install @shelbyb/daywalker-sdk",
     init: `npx daywalker init --domain ${domain} --service ${serviceSlug}`,
@@ -66,9 +68,9 @@ export async function POST(request: Request, { params }: Params) {
   }
 
   const domain = parsed.host;
-  const service = token.service ?? (await dataStore.getServiceById(token.serviceId));
-  const steps = setupSteps(domain, service?.slug ?? "<service-slug>");
-  const keys = await listDomainKeys(token.serviceId, domain);
+  const services = await listTokenServices(token);
+  const steps = setupSteps(domain, services.length > 0 ? services.map((s) => s.slug).join(",") : "<service-slug>");
+  const keys = await listDomainKeys(tokenServiceIds(token), domain);
 
   const current = token.allowedOrigins ?? [];
   const coveredBy =
