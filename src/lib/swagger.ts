@@ -1,21 +1,37 @@
 export function getOpenApiServers() {
-  const isProduction = process.env.NODE_ENV === "production";
-  if (isProduction) {
-    const prodUrl =
-      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ||
-      process.env.APP_URL?.replace(/\/+$/, "") ||
-      "https://auth.daywalker.dev";
+  const appEnv = (process.env.APP_ENV || process.env.NEXT_PUBLIC_APP_ENV || "local").trim().toLowerCase();
+  const isLocal = appEnv === "local";
+
+  const swaggerServerUrl =
+    process.env.SWAGGER_SERVER_URL?.replace(/\/+$/, "") ||
+    process.env.NEXT_PUBLIC_SWAGGER_SERVER_URL?.replace(/\/+$/, "") ||
+    process.env.SWAGGER_URL?.replace(/\/+$/, "");
+
+  if (isLocal) {
+    const localUrl = swaggerServerUrl || "http://localhost:3000";
     return [
       {
-        url: prodUrl,
-        description: "Production Server",
+        url: localUrl,
+        description: "Local Server",
       },
     ];
   }
+
+  const serverUrl =
+    swaggerServerUrl ||
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ||
+    process.env.APP_URL?.replace(/\/+$/, "") ||
+    "https://auth.daywalker.dev";
+
+  const description =
+    appEnv === "production"
+      ? "Production Server"
+      : `${appEnv.charAt(0).toUpperCase() + appEnv.slice(1)} Server`;
+
   return [
     {
-      url: "http://localhost:3000",
-      description: "Development Server",
+      url: serverUrl,
+      description,
     },
   ];
 }

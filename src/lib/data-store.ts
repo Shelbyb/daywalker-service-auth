@@ -1,4 +1,4 @@
-import { prisma } from "./prisma";
+import { prisma, prismaReadOnly } from "./prisma";
 import { Role, TokenStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -116,11 +116,30 @@ export interface UsageLogData {
   tokenId: string;
   serviceId: string;
   statusCode: number;
+  errorCode?: string | null;
+  errorMessage?: string | null;
   origin: string | null;
   referer: string | null;
   ipAddress: string | null;
   userAgent: string | null;
   timestamp: Date;
+  apiToken?: {
+    id: string;
+    name: string;
+    keyPrefix: string;
+    userId: string;
+    allowedOrigins?: string[];
+    user?: {
+      id: string;
+      email: string;
+      name: string | null;
+    };
+  };
+  service?: {
+    id: string;
+    name: string;
+    slug: string;
+  };
 }
 
 export interface ClientCredentialData {
@@ -543,7 +562,7 @@ export const dataStore = {
   // SYSTEM SETTINGS
   async getSetting(key: string): Promise<string | null> {
     try {
-      const setting = await prisma.systemSetting.findUnique({
+      const setting = await prismaReadOnly.systemSetting.findUnique({
         where: { key },
       });
       if (setting) {
@@ -606,7 +625,7 @@ export const dataStore = {
     Record<string, { value: string; isEncrypted: boolean; description?: string | null }>
   > {
     try {
-      const all = await prisma.systemSetting.findMany();
+      const all = await prismaReadOnly.systemSetting.findMany();
       if (all.length > 0) {
         const result: Record<
           string,
@@ -676,7 +695,7 @@ export const dataStore = {
         orderBy[sortBy] = sortOrder;
       }
 
-      const tiers = await prisma.tier.findMany({
+      const tiers = await prismaReadOnly.tier.findMany({
         where,
         include: {
           services: { where: { deletedAt: null } },
@@ -756,7 +775,7 @@ export const dataStore = {
 
   async getTierById(id: string): Promise<TierData | null> {
     try {
-      const tier = await prisma.tier.findFirst({
+      const tier = await prismaReadOnly.tier.findFirst({
         where: { id, deletedAt: null },
         include: {
           services: { where: { deletedAt: null } },
@@ -800,7 +819,7 @@ export const dataStore = {
 
   async getTierBySlug(slug: string): Promise<TierData | null> {
     try {
-      const tier = await prisma.tier.findFirst({
+      const tier = await prismaReadOnly.tier.findFirst({
         where: { slug, deletedAt: null },
         include: { services: { where: { deletedAt: null } } },
       });
@@ -838,7 +857,7 @@ export const dataStore = {
 
   async getDefaultTier(): Promise<TierData | null> {
     try {
-      const defaultTier = await prisma.tier.findFirst({
+      const defaultTier = await prismaReadOnly.tier.findFirst({
         where: { isDefault: true, isActive: true, isArchived: false, deletedAt: null },
         include: { services: { where: { deletedAt: null } } },
       });
@@ -1194,7 +1213,7 @@ export const dataStore = {
         where.stage = "LIVE";
       }
 
-      const services = await prisma.service.findMany({
+      const services = await prismaReadOnly.service.findMany({
         where,
         include: { tiers: { where: { deletedAt: null } } },
         orderBy: { createdAt: sortOrder },
@@ -1222,7 +1241,7 @@ export const dataStore = {
 
   async getServiceById(id: string): Promise<ServiceData | null> {
     try {
-      const service = await prisma.service.findFirst({
+      const service = await prismaReadOnly.service.findFirst({
         where: { id, deletedAt: null },
         include: { tiers: { where: { deletedAt: null } } },
       });
@@ -1239,7 +1258,7 @@ export const dataStore = {
 
   async getServiceBySlug(slug: string): Promise<ServiceData | null> {
     try {
-      const service = await prisma.service.findFirst({
+      const service = await prismaReadOnly.service.findFirst({
         where: { slug, deletedAt: null },
         include: { tiers: { where: { deletedAt: null } } },
       });
@@ -1424,7 +1443,7 @@ export const dataStore = {
   // USERS
   async listUsers(): Promise<UserData[]> {
     try {
-      return (await prisma.user.findMany({
+      return (await prismaReadOnly.user.findMany({
         where: { deletedAt: null },
         select: {
           id: true,
@@ -1476,7 +1495,7 @@ export const dataStore = {
 
   async getUserByEmail(email: string) {
     try {
-      return await prisma.user.findFirst({
+      return await prismaReadOnly.user.findFirst({
         where: { email: email.toLowerCase().trim(), deletedAt: null },
         include: {
           tier: {
@@ -1510,7 +1529,7 @@ export const dataStore = {
     sessionVersion: number;
   } | null> {
     try {
-      return await prisma.user.findFirst({
+      return await prismaReadOnly.user.findFirst({
         where: { id, deletedAt: null },
         select: { id: true, email: true, name: true, role: true, sessionVersion: true },
       });
@@ -1525,7 +1544,7 @@ export const dataStore = {
 
   async getUserById(id: string) {
     try {
-      return await prisma.user.findFirst({
+      return await prismaReadOnly.user.findFirst({
         where: { id, deletedAt: null },
         include: {
           tier: {
@@ -1670,7 +1689,7 @@ export const dataStore = {
   // ENTITLEMENTS
   async listEntitlements(userId?: string): Promise<EntitlementData[]> {
     try {
-      return (await prisma.userEntitlement.findMany({
+      return (await prismaReadOnly.userEntitlement.findMany({
         where: {
           ...(userId ? { userId } : {}),
           deletedAt: null,
@@ -1706,7 +1725,7 @@ export const dataStore = {
 
   async hasEntitlement(userId: string, serviceId: string): Promise<boolean> {
     try {
-      const ent = await prisma.userEntitlement.findFirst({
+      const ent = await prismaReadOnly.userEntitlement.findFirst({
         where: { userId, serviceId, deletedAt: null },
       });
       return !!ent;
@@ -1772,7 +1791,7 @@ export const dataStore = {
   // API TOKENS
   async listTokens(userId?: string): Promise<ApiTokenData[]> {
     try {
-      return (await prisma.apiToken.findMany({
+      return (await prismaReadOnly.apiToken.findMany({
         where: {
           ...(userId ? { userId } : {}),
           deletedAt: null,
@@ -1818,7 +1837,7 @@ export const dataStore = {
 
   async countActiveTokens(userId: string, serviceId: string): Promise<number> {
     try {
-      return await prisma.apiToken.count({
+      return await prismaReadOnly.apiToken.count({
         where: {
           userId,
           serviceId,
@@ -1978,7 +1997,7 @@ export const dataStore = {
 
   async getTokenById(id: string): Promise<ApiTokenData | null> {
     try {
-      return (await prisma.apiToken.findFirst({
+      return (await prismaReadOnly.apiToken.findFirst({
         where: { id, deletedAt: null },
         include: {
           service: { include: { tiers: true } },
@@ -2010,7 +2029,7 @@ export const dataStore = {
 
   async findTokenByHash(hash: string): Promise<ApiTokenData | null> {
     try {
-      return (await prisma.apiToken.findFirst({
+      return (await prismaReadOnly.apiToken.findFirst({
         where: { tokenHash: hash, deletedAt: null },
         include: {
           service: { include: { tiers: true } },
@@ -2050,7 +2069,9 @@ export const dataStore = {
     ip?: string | null,
     ua?: string | null,
     origin?: string | null,
-    referer?: string | null
+    referer?: string | null,
+    errorCode?: string | null,
+    errorMessage?: string | null
   ) {
     try {
       await prisma.tokenUsageLog.create({
@@ -2058,6 +2079,8 @@ export const dataStore = {
           tokenId,
           serviceId,
           statusCode,
+          errorCode: errorCode || null,
+          errorMessage: errorMessage || null,
           origin: origin || null,
           referer: referer || null,
           ipAddress: ip || null,
@@ -2078,6 +2101,8 @@ export const dataStore = {
       tokenId,
       serviceId,
       statusCode,
+      errorCode: errorCode || null,
+      errorMessage: errorMessage || null,
       origin: origin || null,
       referer: referer || null,
       ipAddress: ip || null,
@@ -2090,12 +2115,219 @@ export const dataStore = {
     }
   },
 
+  async getTokenUsageLogs(filters?: {
+    userId?: string;
+    tokenId?: string;
+    serviceId?: string;
+    origin?: string;
+    statusCode?: number | "errors" | "rate_limited" | "success";
+    search?: string;
+    period?: "24h" | "7d" | "30d" | "all";
+    limit?: number;
+    offset?: number;
+  }): Promise<{ logs: UsageLogData[]; total: number }> {
+    const limit = Math.min(200, Math.max(1, filters?.limit || 50));
+    const offset = Math.max(0, filters?.offset || 0);
+
+    // Calculate time filter
+    let windowStart: Date | undefined = undefined;
+    if (filters?.period && filters.period !== "all") {
+      const now = Date.now();
+      let windowMs = 7 * 24 * 60 * 60 * 1000;
+      if (filters.period === "24h") windowMs = 24 * 60 * 60 * 1000;
+      else if (filters.period === "30d") windowMs = 30 * 24 * 60 * 60 * 1000;
+      windowStart = new Date(now - windowMs);
+    }
+
+    try {
+      const where: any = {};
+      if (filters?.userId) {
+        where.apiToken = { userId: filters.userId };
+      }
+      if (filters?.tokenId) {
+        where.tokenId = filters.tokenId;
+      }
+      if (filters?.serviceId) {
+        where.serviceId = filters.serviceId;
+      }
+      if (filters?.origin) {
+        where.origin = { contains: filters.origin, mode: "insensitive" };
+      }
+      if (filters?.statusCode === "errors") {
+        where.statusCode = { gte: 400 };
+      } else if (filters?.statusCode === "rate_limited") {
+        where.statusCode = 429;
+      } else if (filters?.statusCode === "success") {
+        where.statusCode = { gte: 200, lt: 300 };
+      } else if (typeof filters?.statusCode === "number") {
+        where.statusCode = filters.statusCode;
+      }
+      if (windowStart) {
+        where.timestamp = { gte: windowStart };
+      }
+      if (filters?.search && filters.search.trim()) {
+        const query = filters.search.trim();
+        where.AND = [
+          ...(where.AND || []),
+          {
+            OR: [
+              { origin: { contains: query, mode: "insensitive" } },
+              { referer: { contains: query, mode: "insensitive" } },
+              { ipAddress: { contains: query, mode: "insensitive" } },
+              { userAgent: { contains: query, mode: "insensitive" } },
+              { errorCode: { contains: query, mode: "insensitive" } },
+              { errorMessage: { contains: query, mode: "insensitive" } },
+              { apiToken: { name: { contains: query, mode: "insensitive" } } },
+              { service: { name: { contains: query, mode: "insensitive" } } },
+              { service: { slug: { contains: query, mode: "insensitive" } } },
+            ],
+          },
+        ];
+      }
+
+      const [records, total] = await Promise.all([
+        prismaReadOnly.tokenUsageLog.findMany({
+          where,
+          include: {
+            apiToken: {
+              select: {
+                id: true,
+                name: true,
+                keyPrefix: true,
+                userId: true,
+                allowedOrigins: true,
+                user: {
+                  select: { id: true, email: true, name: true },
+                },
+              },
+            },
+            service: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
+          },
+          orderBy: { timestamp: "desc" },
+          take: limit,
+          skip: offset,
+        }),
+        prismaReadOnly.tokenUsageLog.count({ where }),
+      ]);
+
+      if (records.length > 0 || !isMemoryFallbackEnabled()) {
+        return {
+          logs: records as UsageLogData[],
+          total,
+        };
+      }
+    } catch {
+      // Fallback
+    }
+
+    await initMemoryDefaults();
+    let filtered = [...memoryLogs];
+    if (filters?.userId) {
+      filtered = filtered.filter((l) => {
+        const tok = memoryTokens.get(l.tokenId);
+        return tok?.userId === filters.userId;
+      });
+    }
+    if (filters?.tokenId) {
+      filtered = filtered.filter((l) => l.tokenId === filters.tokenId);
+    }
+    if (filters?.serviceId) {
+      filtered = filtered.filter((l) => l.serviceId === filters.serviceId);
+    }
+    if (filters?.origin) {
+      filtered = filtered.filter((l) => (l.origin || "").toLowerCase().includes(filters.origin!.toLowerCase()));
+    }
+    if (filters?.statusCode === "errors") {
+      filtered = filtered.filter((l) => l.statusCode >= 400);
+    } else if (filters?.statusCode === "rate_limited") {
+      filtered = filtered.filter((l) => l.statusCode === 429);
+    } else if (filters?.statusCode === "success") {
+      filtered = filtered.filter((l) => l.statusCode >= 200 && l.statusCode < 300);
+    } else if (typeof filters?.statusCode === "number") {
+      filtered = filtered.filter((l) => l.statusCode === filters.statusCode);
+    }
+    if (windowStart) {
+      filtered = filtered.filter((l) => new Date(l.timestamp).getTime() >= windowStart!.getTime());
+    }
+    if (filters?.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      filtered = filtered.filter((l) => {
+        const tok = memoryTokens.get(l.tokenId);
+        const svc = memoryServices.get(l.serviceId);
+        return (
+          (l.origin && l.origin.toLowerCase().includes(q)) ||
+          (l.referer && l.referer.toLowerCase().includes(q)) ||
+          (l.ipAddress && l.ipAddress.toLowerCase().includes(q)) ||
+          (l.userAgent && l.userAgent.toLowerCase().includes(q)) ||
+          (l.errorCode && l.errorCode.toLowerCase().includes(q)) ||
+          (l.errorMessage && l.errorMessage.toLowerCase().includes(q)) ||
+          (tok && tok.name.toLowerCase().includes(q)) ||
+          (svc && (svc.name.toLowerCase().includes(q) || svc.slug.toLowerCase().includes(q)))
+        );
+      });
+    }
+
+    filtered.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    const total = filtered.length;
+    const paged = filtered.slice(offset, offset + limit).map((l) => {
+      const tok = memoryTokens.get(l.tokenId);
+      const svc = memoryServices.get(l.serviceId);
+      const usr = tok ? memoryUsers.get(tok.userId) : null;
+      return {
+        ...l,
+        apiToken: tok
+          ? {
+              id: tok.id,
+              name: tok.name,
+              keyPrefix: tok.keyPrefix,
+              userId: tok.userId,
+              allowedOrigins: tok.allowedOrigins,
+              user: usr ? { id: usr.id, email: usr.email, name: usr.name } : undefined,
+            }
+          : undefined,
+        service: svc
+          ? {
+              id: svc.id,
+              name: svc.name,
+              slug: svc.slug,
+            }
+          : undefined,
+      };
+    });
+
+    return { logs: paged, total };
+  },
+
   async getLogs(): Promise<UsageLogData[]> {
     try {
-      return await prisma.tokenUsageLog.findMany({
+      return (await prisma.tokenUsageLog.findMany({
         orderBy: { timestamp: "desc" },
         take: 1000,
-      });
+        include: {
+          apiToken: {
+            select: {
+              id: true,
+              name: true,
+              keyPrefix: true,
+              userId: true,
+              allowedOrigins: true,
+            },
+          },
+          service: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
+        },
+      })) as UsageLogData[];
     } catch {
       // Fallback
     }
@@ -2106,7 +2338,7 @@ export const dataStore = {
   // CLIENT CREDENTIALS
   async listClientCredentials(): Promise<ClientCredentialData[]> {
     try {
-      const records = await prisma.clientCredential.findMany({
+      const records = await prismaReadOnly.clientCredential.findMany({
         where: { deletedAt: null },
         include: {
           _count: {
@@ -2132,7 +2364,7 @@ export const dataStore = {
 
   async getClientCredentialById(id: string): Promise<ClientCredentialData | null> {
     try {
-      return (await prisma.clientCredential.findFirst({
+      return (await prismaReadOnly.clientCredential.findFirst({
         where: { id, deletedAt: null },
         include: {
           _count: {
@@ -2156,7 +2388,7 @@ export const dataStore = {
 
   async findClientCredentialByClientId(clientId: string): Promise<ClientCredentialData | null> {
     try {
-      return (await prisma.clientCredential.findFirst({
+      return (await prismaReadOnly.clientCredential.findFirst({
         where: { clientId, deletedAt: null },
         include: {
           _count: {
@@ -2370,7 +2602,7 @@ export const dataStore = {
 
   async getClientCredentialLogs(credentialId?: string): Promise<ClientCredentialUsageLogData[]> {
     try {
-      return (await prisma.clientCredentialUsageLog.findMany({
+      return (await prismaReadOnly.clientCredentialUsageLog.findMany({
         where: credentialId ? { credentialId } : undefined,
         include: {
           credential: {
@@ -2694,7 +2926,7 @@ export const dataStore = {
     // Fetch logs for user's tokens
     let userLogs: UsageLogData[] = [];
     try {
-      const dbLogs = await prisma.tokenUsageLog.findMany({
+      const dbLogs = await prismaReadOnly.tokenUsageLog.findMany({
         where: {
           tokenId: { in: Array.from(userTokenIds) },
           timestamp: { gte: windowStart },

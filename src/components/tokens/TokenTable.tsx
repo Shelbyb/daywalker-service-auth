@@ -13,6 +13,7 @@ import {
   faFilter,
   faPenToSquare,
   faPlug,
+  faListCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { useState } from "react";
 import { Button } from "../ui/Button";
@@ -45,10 +46,11 @@ interface TokenTableProps {
   onRevoke: (id: string, name: string) => void;
   onEdit?: (token: TokenItem) => void;
   onConnect?: (token: TokenItem) => void;
+  onViewLogs?: (token: TokenItem) => void;
   isAdmin?: boolean;
 }
 
-export function TokenTable({ tokens, onRevoke, onEdit, onConnect, isAdmin = false }: TokenTableProps) {
+export function TokenTable({ tokens, onRevoke, onEdit, onConnect, onViewLogs, isAdmin = false }: TokenTableProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -263,41 +265,55 @@ export function TokenTable({ tokens, onRevoke, onEdit, onConnect, isAdmin = fals
                     )}
                   </td>
                   <td className="py-3.5 px-4 text-right">
-                    {token.status === "ACTIVE" && (
-                      <div className="flex items-center justify-end space-x-1">
-                        {onConnect && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onConnect(token)}
-                            className="text-slate-400 hover:text-emerald-400 text-xs px-2 py-1"
-                          >
-                            <FontAwesomeIcon icon={faPlug} className="h-3.5 w-3.5 mr-1" />
-                            Connect
-                          </Button>
-                        )}
-                        {onEdit && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onEdit(token)}
-                            className="text-slate-400 hover:text-indigo-400 text-xs px-2 py-1"
-                          >
-                            <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5 mr-1" />
-                            Edit
-                          </Button>
-                        )}
+                    <div className="flex items-center justify-end space-x-1">
+                      {onViewLogs && (
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => onRevoke(token.id, token.name)}
-                          className="text-slate-400 hover:text-rose-400 text-xs px-2 py-1"
+                          onClick={() => onViewLogs(token)}
+                          className="text-slate-400 hover:text-cyan-400 text-xs px-2 py-1"
+                          title="View Token Logs & Diagnostics"
                         >
-                          <FontAwesomeIcon icon={faTrashCan} className="h-3.5 w-3.5 mr-1" />
-                          Revoke
+                          <FontAwesomeIcon icon={faListCheck} className="h-3.5 w-3.5 mr-1" />
+                          Logs
                         </Button>
-                      </div>
-                    )}
+                      )}
+                      {token.status === "ACTIVE" && (
+                        <>
+                          {onConnect && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onConnect(token)}
+                              className="text-slate-400 hover:text-emerald-400 text-xs px-2 py-1"
+                            >
+                              <FontAwesomeIcon icon={faPlug} className="h-3.5 w-3.5 mr-1" />
+                              Connect
+                            </Button>
+                          )}
+                          {onEdit && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onEdit(token)}
+                              className="text-slate-400 hover:text-indigo-400 text-xs px-2 py-1"
+                            >
+                              <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5 mr-1" />
+                              Edit
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onRevoke(token.id, token.name)}
+                            className="text-slate-400 hover:text-rose-400 text-xs px-2 py-1"
+                          >
+                            <FontAwesomeIcon icon={faTrashCan} className="h-3.5 w-3.5 mr-1" />
+                            Revoke
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))

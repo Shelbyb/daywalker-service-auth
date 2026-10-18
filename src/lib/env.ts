@@ -59,6 +59,18 @@ export function isMemoryFallbackEnabled(): boolean {
   return !isProduction;
 }
 
+export function getAppEnv(): string {
+  return (process.env.APP_ENV || process.env.NEXT_PUBLIC_APP_ENV || "local").trim().toLowerCase();
+}
+
+export function isLocalEnv(): boolean {
+  return getAppEnv() === "local";
+}
+
+export function isProductionEnv(): boolean {
+  return getAppEnv() === "production";
+}
+
 /**
  * Public base URL used to build links in emails and Stripe redirects.
  * Never derived from the request Host header (which callers control).

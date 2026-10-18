@@ -112,14 +112,16 @@ export async function POST(request: Request) {
           ? "Signed API key belongs to a different service than the token being validated"
           : null;
       if (signature.status === "invalid" || bearerMismatch) {
+        const sigErrorCode = signature.status === "invalid" ? signature.code : "INVALID_SIGNATURE";
+        const sigErrorMsg = signature.status === "invalid" ? signature.message : bearerMismatch;
         dataStore
-          .recordTokenUsage(tokenRecord.id, tokenRecord.serviceId, 401, ip, userAgent, callerOrigin, headerReferer)
+          .recordTokenUsage(tokenRecord.id, tokenRecord.serviceId, 401, ip, userAgent, callerOrigin, headerReferer, sigErrorCode, sigErrorMsg)
           .catch((err) => console.warn("[Log Error]", err));
         return NextResponse.json(
           {
             valid: false,
-            error: signature.status === "invalid" ? signature.code : "INVALID_SIGNATURE",
-            message: signature.status === "invalid" ? signature.message : bearerMismatch,
+            error: sigErrorCode,
+            message: sigErrorMsg,
           },
           { status: signature.status === "invalid" ? signature.httpStatus : 401 }
         );
@@ -131,6 +133,19 @@ export async function POST(request: Request) {
         signedDomain,
       });
       if (!allowed) {
+        const domainErrorMsg = signedDomain
+          ? `Signed domain '${signedDomain}' is not on this API token's allowlist`
+          : claimedHosts.length > 0
+            ? `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
+              "A hostname only counts if the request is signed for that domain (RFC 9421 Signature headers) or its DNS points to the calling IP."
+            : trustedIp
+              ? `Caller IP '${trustedIp}' is not allowed for this API token` +
+                (hasDomainEntries(tokenRecord.allowedOrigins)
+                  ? ". The allowlist has domain entries, but the request didn't identify its domain: " +
+                    "sign it with RFC 9421 Signature headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
+                  : "")
+              : "Caller IP could not be verified, so this API token's allowlist can't be satisfied";
+
         dataStore
           .recordTokenUsage(
             tokenRecord.id,
@@ -139,7 +154,9 @@ export async function POST(request: Request) {
             ip,
             userAgent,
             callerOrigin,
-            headerReferer
+            headerReferer,
+            "DOMAIN_MISMATCH",
+            domainErrorMsg
           )
           .catch((err) => console.warn("[Log Error]", err));
 
@@ -147,18 +164,7 @@ export async function POST(request: Request) {
           {
             valid: false,
             error: "DOMAIN_MISMATCH",
-            message: signedDomain
-              ? `Signed domain '${signedDomain}' is not on this API token's allowlist`
-              : claimedHosts.length > 0
-                ? `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
-                  "A hostname only counts if the request is signed for that domain (RFC 9421 Signature headers) or its DNS points to the calling IP."
-                : trustedIp
-                  ? `Caller IP '${trustedIp}' is not allowed for this API token` +
-                    (hasDomainEntries(tokenRecord.allowedOrigins)
-                      ? ". The allowlist has domain entries, but the request didn't identify its domain: " +
-                        "sign it with RFC 9421 Signature headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
-                      : "")
-                  : "Caller IP could not be verified, so this API token's allowlist can't be satisfied",
+            message: domainErrorMsg,
             allowedOrigins: tokenRecord.allowedOrigins,
           },
           { status: 403 }
@@ -189,7 +195,7 @@ export async function POST(request: Request) {
           : null;
     if (stageRejection) {
       dataStore
-        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer)
+        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer, "STAGE_REJECTION", stageRejection)
         .catch((err) => console.warn("[Log Error]", err));
 
       return NextResponse.json(
@@ -200,6 +206,10 @@ export async function POST(request: Request) {
     const isTesting = serviceStatus === "TESTING";
 
     if (!service.isActive) {
+      dataStore
+        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer, "SERVICE_INACTIVE", `Service '${service.name}' is currently inactive`)
+        .catch((err) => console.warn("[Log Error]", err));
+
       return NextResponse.json(
         {
           valid: false,
@@ -237,6 +247,13 @@ export async function POST(request: Request) {
     headers.set("X-Response-Time", `${Date.now() - startTime}ms`);
     if (isTesting) headers.set("X-Service-Stage", "testing");
 
+    const rateLimitExceededMsg = !limits.allowed
+      ? `Rate limit of ${limits.windows
+          .filter((w) => w.exceeded)
+          .map((w) => `${w.limit} req/${w.name === "hour" ? "hour" : "min"}`)
+          .join(" and ")} exceeded for service '${service.name}'`
+      : null;
+
     // Async record usage log without blocking response
     dataStore
       .recordTokenUsage(
@@ -246,7 +263,9 @@ export async function POST(request: Request) {
         ip,
         userAgent,
         callerOrigin,
-        headerReferer
+        headerReferer,
+        limits.allowed ? null : "RATE_LIMITED",
+        rateLimitExceededMsg
       )
       .catch((err) => console.warn("[Log Error]", err));
 

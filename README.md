@@ -419,11 +419,13 @@ The `Dockerfile` produces a minimal standalone Next.js server (non-root, health-
 | Variable | Required | Notes |
 |---|---|---|
 | `DATABASE_URL` | ✅ | Include `sslmode=require` for DigitalOcean |
+| `APP_ENV` | Optional | Deployment environment (`local`, `production`, `staging`). Default: `local` |
 | `JWT_SECRET` | ✅ | ≥ 32 random chars. The app refuses to issue/verify sessions without it |
 | `ENCRYPTION_SECRET` | Recommended | Encrypts stored Stripe/SMTP/Twilio secrets; falls back to `JWT_SECRET`. Never rotate without re-saving settings |
 | `WEBHOOK_SECRET` | ✅ for billing | Callers must send it as `x-webhook-secret`; the webhook is disabled when unset |
 | `VALKEY_URL` | Recommended | `rediss://` TLS URL of DigitalOcean Managed Valkey (bound automatically in `.do/app.yaml`). `REDIS_URL` is accepted as a fallback |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links and Stripe redirects |
+| `SWAGGER_SERVER_URL` | Optional | Explicit Swagger/OpenAPI server base URL override |
 | `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header from your edge (`do-connecting-ip` on App Platform). Token allowlists depend on it |
 | `TRUST_PROXY_HOPS` | Optional | Proxies appending to `X-Forwarded-For` when no header is set (default `1`) |
 | `DISABLE_SCHEDULED_MAINTENANCE` | Optional | `true` to turn off the built-in 6-hourly retention cleanup |

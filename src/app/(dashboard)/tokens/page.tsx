@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPlus, faKey, faShieldHalved } from "@fortawesome/free-solid-svg-icons";
+import { faPlus, faKey, faShieldHalved, faListCheck } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { TokenTable, TokenItem } from "@/components/tokens/TokenTable";
@@ -10,6 +10,7 @@ import { CreateTokenModal } from "@/components/tokens/CreateTokenModal";
 import { EditTokenModal } from "@/components/tokens/EditTokenModal";
 import { ConnectServiceModal } from "@/components/tokens/ConnectServiceModal";
 import { TokenRevealDialog } from "@/components/tokens/TokenRevealDialog";
+import { TokenLogsModal } from "@/components/tokens/TokenLogsModal";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 
 export default function TokensPage() {
@@ -23,6 +24,8 @@ export default function TokensPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingToken, setEditingToken] = useState<TokenItem | null>(null);
   const [connectingToken, setConnectingToken] = useState<TokenItem | null>(null);
+  const [viewingLogsToken, setViewingLogsToken] = useState<TokenItem | null>(null);
+  const [isGlobalLogsOpen, setIsGlobalLogsOpen] = useState(false);
   const [revealData, setRevealData] = useState<{
     tokenName: string;
     rawSecret: string;
@@ -98,14 +101,24 @@ export default function TokensPage() {
             Create, manage, and revoke high-security API tokens for your entitled services.
           </p>
         </div>
-        <Button
-          onClick={() => setIsCreateOpen(true)}
-          disabled={services.length === 0}
-          className="flex items-center space-x-2"
-        >
-          <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
-          <span>Generate API Token</span>
-        </Button>
+        <div className="flex items-center space-x-2">
+          <Button
+            variant="outline"
+            onClick={() => setIsGlobalLogsOpen(true)}
+            className="flex items-center space-x-2 text-slate-300 border-slate-700 hover:text-white"
+          >
+            <FontAwesomeIcon icon={faListCheck} className="h-4 w-4 text-indigo-400" />
+            <span>View Token Logs</span>
+          </Button>
+          <Button
+            onClick={() => setIsCreateOpen(true)}
+            disabled={services.length === 0}
+            className="flex items-center space-x-2"
+          >
+            <FontAwesomeIcon icon={faPlus} className="h-4 w-4" />
+            <span>Generate API Token</span>
+          </Button>
+        </div>
       </div>
 
       {services.length === 0 && !loading && (
@@ -144,10 +157,40 @@ export default function TokensPage() {
             onRevoke={handleRevokeToken}
             onEdit={(token) => setEditingToken(token)}
             onConnect={(token) => setConnectingToken(token)}
+            onViewLogs={(token) => setViewingLogsToken(token)}
             isAdmin={isAdmin}
           />
         )}
       </Card>
+
+      {/* TOKEN LOGS MODAL (FILTERED TO TOKEN) */}
+      <TokenLogsModal
+        isOpen={!!viewingLogsToken}
+        onClose={() => setViewingLogsToken(null)}
+        tokens={tokens}
+        services={services}
+        initialTokenId={viewingLogsToken?.id}
+        title={`Request & Error Logs: ${viewingLogsToken?.name || ""}`}
+        description={`Live and historical usage logs, rate limiting status, and error telemetry for ${viewingLogsToken?.name || "this token"}.`}
+        onEditToken={(token) => {
+          setViewingLogsToken(null);
+          setEditingToken(token);
+        }}
+      />
+
+      {/* GLOBAL TOKEN LOGS MODAL */}
+      <TokenLogsModal
+        isOpen={isGlobalLogsOpen}
+        onClose={() => setIsGlobalLogsOpen(false)}
+        tokens={tokens}
+        services={services}
+        title="API Token Error & Request Logs"
+        description="Filter and analyze request failures, error codes, and caller telemetry across all your API tokens."
+        onEditToken={(token) => {
+          setIsGlobalLogsOpen(false);
+          setEditingToken(token);
+        }}
+      />
 
       {/* CREATE TOKEN MODAL */}
       <CreateTokenModal
