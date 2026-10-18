@@ -26,7 +26,10 @@ export type Caller =
 const invalid = (code: string, message: string): Caller => ({ status: "invalid", httpStatus: 401, code, message });
 
 export async function resolveCaller(request: Request, rawBody: Buffer): Promise<Caller> {
-  const sig = await verifyHttpSignature(request, rawBody);
+  // The SDK signs every request, including ones that carry a DPoP access token. A DPoP token is the
+  // credential then (the API key is not sent), so the signature check, which needs the Bearer API key, is skipped.
+  const dpopAuth = /^dpop /i.test(request.headers.get("authorization") || "");
+  const sig = dpopAuth ? ({ status: "absent" } as const) : await verifyHttpSignature(request, rawBody);
   if (sig.status === "invalid") return sig;
   if (sig.status === "valid") {
     return { status: "valid", via: "signature", keyId: sig.keyId, domain: sig.domain, covers: (s) => sig.serviceIds.includes(s.id) };

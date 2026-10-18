@@ -90,6 +90,8 @@ export async function middleware(request: NextRequest) {
   const hasClientCredentials =
     request.headers.get("x-client-id") ||
     (request.headers.get("authorization")?.toLowerCase().startsWith("basic ")) ||
+    // OAuth access tokens are DPoP-bound (RFC 9449); the route verifies token and proof itself
+    (request.headers.get("authorization")?.toLowerCase().startsWith("dpop ")) ||
     (request.headers.get("authorization")?.toLowerCase().startsWith("bearer ") &&
       (request.headers.get("authorization")?.includes("client_") ||
         request.headers.get("authorization")?.includes("sec_")));

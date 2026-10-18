@@ -9,7 +9,6 @@ import { POST as adminRevokeRoute } from "@/app/api/v1/admin/revoke/route";
 import { POST as adminRotateSecretRoute } from "@/app/api/v1/admin/services/[id]/rotate-secret/route";
 import { setSigningKeysForTests } from "@/lib/signing-keys";
 import { makeSigningKey, signedRequest } from "./signing";
-import { makeDpopKey, dpopProofHeader } from "./dpop-helpers";
 import { generateApiToken } from "@/lib/token";
 import {
   deriveLicenseKey,
@@ -30,7 +29,6 @@ describe("Service Licensing, Sealed Config Bundle, & Revocation Pipeline", () =>
   let tokenA: { token: string; id: string };
   let signingKeyA: ReturnType<typeof makeSigningKey>;
   let signingKeyB: ReturnType<typeof makeSigningKey>;
-  let dpopA: ReturnType<typeof makeDpopKey>;
 
   const DOMAIN_A = "api.service-a.com";
   const DOMAIN_B = "api.service-b.com";
@@ -87,7 +85,6 @@ describe("Service Licensing, Sealed Config Bundle, & Revocation Pipeline", () =>
 
     signingKeyA = makeSigningKey("key-a-1");
     signingKeyB = makeSigningKey("key-b-1");
-    dpopA = makeDpopKey();
 
     setSigningKeysForTests({
       "key-a-1": { domain: DOMAIN_A, jwk: signingKeyA.jwk },
