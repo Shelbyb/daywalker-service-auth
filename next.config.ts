@@ -21,8 +21,6 @@ const nextConfig: NextConfig = {
     // Import only the icons / helpers that are used instead of whole barrel files.
     optimizePackageImports: [
       "@fortawesome/free-solid-svg-icons",
-      "@fortawesome/free-regular-svg-icons",
-      "@fortawesome/free-brands-svg-icons",
       "@fortawesome/react-fontawesome",
       "jose",
     ],

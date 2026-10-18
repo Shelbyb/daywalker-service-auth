@@ -331,14 +331,16 @@ Your service authenticates once with its client credentials (API key + registere
 
 1. **Get tokens**:
    ```bash
-   POST /api/v1/oauth/token
+   POST https://auth.daywalker.dev/api/v1/oauth/token
    Authorization: Bearer <DAYWALKER_API_KEY>
+   DPoP: <proof_jwt>
    # + RFC 9421 Signature headers; body: {"grant_type":"client_credentials"}
    ```
-   Returns `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in`, `services`.
-2. **Refresh** (no signature needed):
+   Returns `access_token`, `token_type: "DPoP"`, `refresh_token`, `expires_in`, `refresh_expires_in`, `services`.
+2. **Refresh** (no signature needed, but DPoP proof from the same key is required):
    ```bash
-   POST /api/v1/oauth/token
+   POST https://auth.daywalker.dev/api/v1/oauth/token
+   DPoP: <proof_jwt>
    {"grant_type":"refresh_token","refresh_token":"<refresh_token>"}
    ```
    Returns a new access token **and a new refresh token**; always store the new one. A refresh token works once: sending an old one again is treated as theft and revokes the whole session family (`invalid_grant`, and access tokens then return `SESSION_REVOKED`), so never refresh from two places at the same time.

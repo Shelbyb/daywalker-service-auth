@@ -51,9 +51,6 @@ next-env.d.ts
 .claude/settings.local.json
 .claude/worktrees/
 
-# Needed Certificates for local dev
-/certificates/
-
 # database dumps (may contain user data and password hashes)
 backups/
 *.dump

@@ -17,7 +17,6 @@ npm-debug.log*
 .githooks
 .do
 .env.local
-certificates
 out
 .turbo
 *.tsbuildinfo
