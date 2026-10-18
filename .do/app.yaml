@@ -33,6 +33,9 @@ services:
   - key: DATABASE_URL
     scope: RUN_TIME
     value: ${db.DATABASE_URL}
+  - key: DATABASE_READ_URL
+    scope: RUN_TIME
+    value: postgresql://${db.USERNAME}:${db.PASSWORD}@daywalker-prod-db-cluster-ro1-do-user-2702369-0.a.db.ondigitalocean.com:${db.PORT}/${db.DATABASE}?sslmode=require
   - key: VALKEY_URL
     scope: RUN_TIME
     value: ${cache.DATABASE_URL}
