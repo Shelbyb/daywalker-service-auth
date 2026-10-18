@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { dataStore, type ServiceData, type UserData } from "@/lib/data-store";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
-import { POST as bundleRoute } from "@/app/api/v1/services/[slug]/bundle/route";
+import { POST as bundleRoute } from "@/app/api/v1/services/[id]/bundle/route";
 import { POST as tokenRoute } from "@/app/api/v1/oauth/token/route";
 import { POST as adminRevokeRoute } from "@/app/api/v1/admin/revoke/route";
 import { POST as adminRotateSecretRoute } from "@/app/api/v1/admin/services/[id]/rotate-secret/route";
@@ -192,7 +192,7 @@ describe("Service Licensing, Sealed Config Bundle, & Revocation Pipeline", () =>
       created: nextCreated(),
     });
 
-    const res = await bundleRoute(bundleReq, { params: Promise.resolve({ slug: serviceA.slug }) });
+    const res = await bundleRoute(bundleReq, { params: Promise.resolve({ id: serviceA.slug }) });
     assert.equal(res.status, 200);
     const body = await res.json();
 
@@ -249,7 +249,7 @@ describe("Service Licensing, Sealed Config Bundle, & Revocation Pipeline", () =>
       body: JSON.stringify({}),
       created: nextCreated(),
     });
-    const bundleRes = await bundleRoute(bundleReq, { params: Promise.resolve({ slug: revokedSrv.slug }) });
+    const bundleRes = await bundleRoute(bundleReq, { params: Promise.resolve({ id: revokedSrv.slug }) });
     assert.equal(bundleRes.status, 403);
     const bundleData = await bundleRes.json();
     assert.equal(bundleData.error, "SERVICE_REVOKED");

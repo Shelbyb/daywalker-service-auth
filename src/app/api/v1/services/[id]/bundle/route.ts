@@ -9,16 +9,17 @@ import { getOrGenerateServiceSecret, deriveLicenseKey, sealConfigBundle } from "
 
 export async function POST(
   request: Request,
-  context: { params: Promise<{ slug: string }> }
+  context: { params: Promise<{ id: string }> }
 ) {
   const ip = resolveClientIp(request);
   const rawBody = Buffer.from(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
   const params = await context.params;
-  const slug = params.slug?.trim().toLowerCase();
+  const rawParam = params.id?.trim();
+  const slug = rawParam?.toLowerCase();
 
   if (!slug) {
     return NextResponse.json(
-      { error: "INVALID_REQUEST", message: "Service slug is required" },
+      { error: "INVALID_REQUEST", message: "Service identifier or slug is required" },
       { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
@@ -31,7 +32,7 @@ export async function POST(
     );
   }
 
-  const service = await dataStore.getServiceBySlug(slug);
+  const service = (await dataStore.getServiceBySlug(slug)) || (await dataStore.getServiceById(rawParam));
   if (!service) {
     return NextResponse.json(
       { error: "SERVICE_NOT_FOUND", message: `Service '${slug}' not found` },
