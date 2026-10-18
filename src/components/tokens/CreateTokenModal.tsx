@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { ServiceCoverageField } from "./ServiceCoverageField";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faShieldHalved, faGlobe } from "@fortawesome/free-solid-svg-icons";
 
@@ -34,6 +35,7 @@ export function CreateTokenModal({
   const [expiryDays, setExpiryDays] = useState("never");
   const [customExpiry, setCustomExpiry] = useState("");
   const [allowedOrigins, setAllowedOrigins] = useState("");
+  const [additionalServiceIds, setAdditionalServiceIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -84,6 +86,7 @@ export function CreateTokenModal({
           serviceId: currentSelectedServiceId,
           expiresAt,
           allowedOrigins: originsList,
+          additionalServiceIds: additionalServiceIds.filter((id) => id !== currentSelectedServiceId),
         }),
       });
 
@@ -95,6 +98,7 @@ export function CreateTokenModal({
       onTokenCreated(data.token, data.rawSecret, selectedService?.slug || "");
       setName("");
       setAllowedOrigins("");
+      setAdditionalServiceIds([]);
       setExpiryDays("never");
       setCustomExpiry("");
       onClose();
@@ -152,6 +156,13 @@ export function CreateTokenModal({
             ))}
           </select>
         </div>
+
+        <ServiceCoverageField
+          services={services}
+          primaryServiceId={currentSelectedServiceId}
+          selectedIds={additionalServiceIds}
+          onChange={setAdditionalServiceIds}
+        />
 
         {isLimitReached && (
           <div className="flex items-center space-x-2 rounded-lg bg-amber-950/60 border border-amber-800/80 p-3 text-xs text-amber-200">

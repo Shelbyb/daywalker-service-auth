@@ -212,6 +212,7 @@ export default function TokensPage() {
         isOpen={!!editingToken}
         onClose={() => setEditingToken(null)}
         token={editingToken}
+        services={services}
         onTokenUpdated={() => {
           setEditingToken(null);
           loadData();

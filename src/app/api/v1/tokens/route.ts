@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { generateApiToken } from "@/lib/token";
 import { isServiceVisibleTo } from "@/lib/service-status";
+import { checkAdditionalServices } from "@/lib/token-services";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request, "tokens:read");
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
 
     let tokens = await dataStore.listTokens(queryUserId);
     if (serviceId) {
-      tokens = tokens.filter((t) => t.serviceId === serviceId);
+      tokens = tokens.filter((t) => t.serviceId === serviceId || (t.additionalServices ?? []).some((a) => a.serviceId === serviceId));
     }
 
     return NextResponse.json({
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { name, serviceId, expiresAt, allowedOrigins } = body;
+    const { name, serviceId, expiresAt, allowedOrigins, additionalServiceIds } = body;
 
     if (!name || !serviceId) {
       return NextResponse.json(
@@ -130,6 +131,16 @@ export async function POST(request: Request) {
       );
     }
 
+    // Further services this same token should cover (one set of credentials for several services)
+    let extraServiceIds: string[] = [];
+    if (additionalServiceIds !== undefined) {
+      const extras = await checkAdditionalServices(additionalServiceIds, serviceId, auth.user);
+      if (!extras.ok) {
+        return NextResponse.json({ error: extras.error, message: extras.message }, { status: extras.status });
+      }
+      extraServiceIds = extras.serviceIds;
+    }
+
     // Allowed callers: IPs, CIDR ranges, or domains (verified against the connecting IP)
     const allowlist = normalizeAllowlist(allowedOrigins);
     if (!allowlist.ok) {
@@ -146,6 +157,7 @@ export async function POST(request: Request) {
       tokenHash,
       userId: auth.user.id,
       serviceId,
+      additionalServiceIds: extraServiceIds,
       allowedOrigins: processedOrigins,
       expiresAt: expiryDate,
     });

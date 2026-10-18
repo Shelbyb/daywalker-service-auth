@@ -3,6 +3,7 @@ import { normalizeAllowlist } from "@/lib/caller-allowlist";
 import { requireAuth } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
+import { checkAdditionalServices } from "@/lib/token-services";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -46,7 +47,7 @@ export async function PATCH(request: Request, { params }: Params) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, allowedOrigins } = body;
+    const { name, allowedOrigins, additionalServiceIds } = body;
 
     const existing = await dataStore.getTokenById(id);
     if (!existing) {
@@ -81,11 +82,22 @@ export async function PATCH(request: Request, { params }: Params) {
       processedOrigins = allowlist.entries;
     }
 
+    // Services this token covers besides its primary one (replaces the current list)
+    let extraServiceIds: string[] | undefined = undefined;
+    if (additionalServiceIds !== undefined) {
+      const extras = await checkAdditionalServices(additionalServiceIds, existing.serviceId, auth.user);
+      if (!extras.ok) {
+        return NextResponse.json({ error: extras.error, message: extras.message }, { status: extras.status });
+      }
+      extraServiceIds = extras.serviceIds;
+    }
+
     const updated = await dataStore.updateToken(
       id,
       {
         name: name !== undefined ? String(name).trim() : undefined,
         allowedOrigins: processedOrigins,
+        additionalServiceIds: extraServiceIds,
       },
       auth.user.role === "ADMIN" ? undefined : auth.user.id
     );
@@ -106,6 +118,7 @@ export async function PATCH(request: Request, { params }: Params) {
         serviceId: updated.serviceId,
         changedFields: Object.keys(body ?? {}).filter((k) => body[k] !== undefined),
         ...(processedOrigins !== undefined ? { allowedOrigins: processedOrigins } : {}),
+        ...(extraServiceIds !== undefined ? { additionalServiceIds: extraServiceIds } : {}),
       },
       auth: auth.auth,
       request,

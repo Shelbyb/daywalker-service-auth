@@ -3,6 +3,7 @@ import { valkey, getIsValkeyConnected } from "./valkey";
 import { dataStore } from "./data-store";
 import { hashToken } from "./token";
 import { resolveSigningKey } from "./signing-keys";
+import { tokenServiceIds } from "./token-services";
 
 /**
  * Inbound service-to-service request verification: RFC 9421 (HTTP Message Signatures) with
@@ -34,7 +35,10 @@ export type HttpSignatureResult =
   | { status: "absent" }
   | {
       status: "valid";
+      /** The signing API key's primary service (where its public keys are registered). */
       serviceId: string;
+      /** Every service the signing API key covers, primary first. */
+      serviceIds: string[];
       tokenId: string;
       apiKeyHash: string;
       keyId: string;
@@ -215,5 +219,5 @@ export async function verifyHttpSignature(request: Request, rawBody: Buffer | st
   const signatureHash = crypto.createHash("sha256").update(signature).digest("hex");
   if (!(await claimSignature(signatureHash))) return fail(401, "REPLAY_DETECTED", "Replay detected: this signature was already used");
 
-  return { status: "valid", serviceId: token.serviceId, tokenId: token.id, apiKeyHash, keyId: keyid, domain: key.domain };
+  return { status: "valid", serviceId: token.serviceId, serviceIds: tokenServiceIds(token), tokenId: token.id, apiKeyHash, keyId: keyid, domain: key.domain };
 }

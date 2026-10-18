@@ -71,13 +71,14 @@ async function invalidate(serviceId: string, keyId: string) {
 }
 
 /**
- * Store (or rotate) a service's public key. Existing ACTIVE keys with other ids move to
- * ROTATING so in-flight signed requests keep verifying during the rotation window.
+ * Store (or rotate) a service's public key. Existing ACTIVE keys for the same domain with other
+ * ids move to ROTATING so in-flight signed requests keep verifying during the rotation window.
  */
 export async function registerSigningKey(serviceId: string, reg: Extract<ParsedRegistration, { ok: true }>) {
   const [, record] = await prisma.$transaction([
     prisma.serviceSigningKey.updateMany({
-      where: { serviceId, status: "ACTIVE", keyId: { not: reg.keyId } },
+      // Per domain: registering a key for one of a token's domains must not demote another domain's key
+      where: { serviceId, domain: reg.domain, status: "ACTIVE", keyId: { not: reg.keyId } },
       data: { status: "ROTATING" },
     }),
     prisma.serviceSigningKey.upsert({
@@ -153,17 +154,18 @@ export interface DomainKeysCheck {
   error?: string;
 }
 
-/** Which registered keys (ACTIVE/ROTATING) a service has for a domain. DB only. */
-export async function listDomainKeys(serviceId: string, domain: string): Promise<DomainKeysCheck> {
+/** Which registered keys (ACTIVE/ROTATING) a service (or any of several) has for a domain. DB only. */
+export async function listDomainKeys(serviceId: string | string[], domain: string): Promise<DomainKeysCheck> {
   const host = domain.trim().toLowerCase();
+  const serviceIds = Array.isArray(serviceId) ? serviceId : [serviceId];
   const rows = await prisma.serviceSigningKey.findMany({
-    where: { serviceId, domain: host, status: { in: ["ACTIVE", "ROTATING"] } },
+    where: { serviceId: { in: serviceIds }, domain: host, status: { in: ["ACTIVE", "ROTATING"] } },
     select: { keyId: true },
   });
   return {
     ok: rows.length > 0,
     domain: host,
-    keyIds: rows.map((r) => r.keyId),
+    keyIds: Array.from(new Set(rows.map((r) => r.keyId))),
     ...(rows.length ? {} : { error: "No public key has been registered for this domain (run `npx daywalker init`)" }),
   };
 }
