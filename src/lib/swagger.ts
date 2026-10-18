@@ -225,6 +225,8 @@ const sharedSchemas = {
       tokenId: { type: "string", example: "tok_12345" },
       tokenName: { type: "string", example: "Production Geo Backend" },
       userId: { type: "string", example: "usr_abc123" },
+      licenseKey: { type: "string", example: "4f9d2b1a8c3e...", description: "Derived hourly HKDF-SHA256 license key for the service. Absent on failed validation." },
+      licenseExpiresAt: { type: "string", format: "date-time", example: "2026-10-18T08:00:00.000Z" },
       stage: { type: "string", enum: ["draft", "testing", "live"], example: "live" },
       rateLimit: {
         type: "object",
@@ -1530,6 +1532,45 @@ const userPaths = {
       },
     },
   },
+  "/api/v1/services/{slug}/bundle": {
+    post: {
+      tags: ["Service Catalog"],
+      summary: "Fetch encrypted sealed config bundle for a service",
+      description:
+        "Returns an AES-256-GCM encrypted JSON config bundle sealed under the derived hourly licenseKey for the calling client credentials and service. Requires DPoP access token or signed RFC 9421 request covering the service.",
+      parameters: [
+        { name: "slug", in: "path", required: true, schema: { type: "string" }, description: "Service slug", example: "fast-geo-ip" },
+      ],
+      responses: {
+        "200": {
+          description: "Sealed config bundle returned",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  serviceSlug: { type: "string", example: "fast-geo-ip" },
+                  bundle: {
+                    type: "object",
+                    properties: {
+                      iv: { type: "string", description: "Base64 AES-GCM IV" },
+                      tag: { type: "string", description: "Base64 AES-GCM auth tag" },
+                      ciphertext: { type: "string", description: "Base64 ciphertext" },
+                    },
+                  },
+                  issuedAt: { type: "string", format: "date-time" },
+                  expiresAt: { type: "string", format: "date-time" },
+                },
+              },
+            },
+          },
+        },
+        "401": { description: "Unauthorized (invalid or missing credentials)" },
+        "403": { description: "Forbidden (service revoked/suspended, or caller not granted)" },
+        "404": { description: "Service not found" },
+      },
+    },
+  },
   "/api/v1/tiers": {
     get: {
       tags: ["Billing Tiers"],
@@ -1645,6 +1686,76 @@ const userPaths = {
 
 const adminPaths = {
   ...userPaths,
+  "/api/v1/admin/revoke": {
+    post: {
+      tags: ["Administration"],
+      summary: "Revoke a service, key, token, or domain (Admin only)",
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["type", "target"],
+              properties: {
+                type: { type: "string", enum: ["service", "key", "token", "domain"], example: "service" },
+                target: { type: "string", example: "fast-geo-ip", description: "Service slug/id, keyId, tokenId/hash, or domain" },
+                reason: { type: "string", example: "Compromised credential", nullable: true },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": { description: "Revocation processed and active sessions invalidated" },
+        "400": { description: "Invalid revocation type or parameters" },
+        "403": { description: "Forbidden (Admin permission required)" },
+        "404": { description: "Target entity not found" },
+      },
+    },
+  },
+  "/api/v1/admin/services/{id}/rotate-secret": {
+    post: {
+      tags: ["Administration"],
+      summary: "Rotate encrypted service secret (Admin only)",
+      security: [{ BearerAuth: [] }],
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      responses: {
+        "200": { description: "Service secret rotated successfully" },
+        "403": { description: "Forbidden" },
+        "404": { description: "Service not found" },
+      },
+    },
+  },
+  "/api/v1/admin/services/{id}/status": {
+    post: {
+      tags: ["Administration"],
+      summary: "Update service lifecycle status (ACTIVE, SUSPENDED, REVOKED) (Admin only)",
+      security: [{ BearerAuth: [] }],
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["status"],
+              properties: {
+                status: { type: "string", enum: ["ACTIVE", "SUSPENDED", "REVOKED"], example: "SUSPENDED" },
+                reason: { type: "string", nullable: true, example: "Temporary suspension for audit" },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": { description: "Status updated successfully" },
+        "400": { description: "Invalid status value" },
+        "404": { description: "Service not found" },
+      },
+    },
+  },
   "/api/v1/entitlements": {
     get: userPaths["/api/v1/entitlements"].get,
     post: {

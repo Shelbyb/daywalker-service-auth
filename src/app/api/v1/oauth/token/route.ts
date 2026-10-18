@@ -7,6 +7,9 @@ import { resolveSigningKey } from "@/lib/signing-keys";
 import { resolveUsableServices } from "@/lib/token-services";
 import { createFamily, rotateFamily } from "@/lib/refresh-families";
 import { verifyDpopProof } from "@/lib/dpop";
+import { resolveClientIp } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
+import { getOrGenerateServiceSecret, deriveLicenseKey } from "@/lib/service-license";
 import {
   ACCESS_TTL_DEFAULT,
   ACCESS_TTL_MAX,
@@ -131,6 +134,11 @@ export async function POST(request: Request) {
     return err(400, "unsupported_grant_type", "grant_type must be 'client_credentials' or 'refresh_token'");
   }
 
+  // Check if domain is revoked
+  if (await dataStore.isDomainRevoked(domain)) {
+    return err(403, "access_denied", `Domain '${domain}' has been revoked`, { code: "DOMAIN_REVOKED" });
+  }
+
   // The client's own allowlist (IPs, CIDRs, domains) applies to every grant and every refresh
   if (token.allowedOrigins.length > 0) {
     const caller = await verifyCaller(request, token.allowedOrigins, domain);
@@ -144,6 +152,12 @@ export async function POST(request: Request) {
     const availableSlugs = new Set(available.map((s) => s.slug));
     const denied = requestedScope.filter((slug) => !availableSlugs.has(slug));
     if (denied.length > 0) {
+      const revokedExclusions = excluded.filter((e) => e.reason === "revoked" && denied.includes(e.slug));
+      if (revokedExclusions.length > 0) {
+        return err(403, "access_denied", `Service has been revoked: ${revokedExclusions.map((e) => e.slug).join(", ")}`, {
+          code: "SERVICE_REVOKED",
+        });
+      }
       return err(403, "invalid_scope", `These credentials can't be used for: ${denied.join(", ")}`, {
         code: "SERVICE_NOT_GRANTED",
         services: available.map((s) => s.slug),
@@ -152,6 +166,12 @@ export async function POST(request: Request) {
     granted = available.filter((s) => requestedScope.includes(s.slug));
   }
   if (granted.length === 0) {
+    const allRevoked = excluded.length > 0 && excluded.every((e) => e.reason === "revoked");
+    if (allRevoked) {
+      return err(403, "access_denied", "All services covered by these credentials have been revoked", {
+        code: "SERVICE_REVOKED",
+      });
+    }
     return err(403, "access_denied", "None of these credentials' services are active", {
       code: "SERVICE_INACTIVE",
       unavailable: excluded.map((e) => ({ service: e.slug, reason: e.reason })),
@@ -180,6 +200,43 @@ export async function POST(request: Request) {
     await createFamily({ id: familyId, tokenId: token.id, keyId, domain, scope: slugs, jti: nextRefreshJti, expiresAt: new Date(refreshExp * 1000) });
   }
 
+  // Derive per-service license keys for each granted service
+  const licenses: Record<string, { licenseKey: string; expiresAt: string }> = {};
+  let primaryLicenseKey: string | undefined = undefined;
+  let primaryExpiresAt: string | undefined = undefined;
+
+  for (const s of granted) {
+    try {
+      const { secret } = await getOrGenerateServiceSecret(s);
+      const derived = deriveLicenseKey({
+        serviceSecret: secret,
+        serviceSlug: s.slug,
+        keyId,
+      });
+      licenses[s.slug] = { licenseKey: derived.licenseKey, expiresAt: derived.expiresAt };
+      if (!primaryLicenseKey) {
+        primaryLicenseKey = derived.licenseKey;
+        primaryExpiresAt = derived.expiresAt;
+      }
+    } catch (licenseErr) {
+      console.warn("[OAuth License Derivation Warning]", licenseErr);
+    }
+  }
+
+  await recordAudit({
+    action: body.grant_type === "client_credentials" ? "oauth.token_grant" : "oauth.token_refresh",
+    targetType: "TOKEN",
+    targetId: token.id,
+    metadata: {
+      serviceSlug: slugs[0],
+      services: slugs,
+      keyId,
+      domain,
+      ip: resolveClientIp(request),
+    },
+    request,
+  }).catch(() => {});
+
   return NextResponse.json(
     {
       access_token: access.jwt,
@@ -190,6 +247,7 @@ export async function POST(request: Request) {
       refresh_expires_in: Math.max(0, refreshExp - Math.floor(Date.now() / 1000)),
       scope: slugs.join(" "),
       services: slugs,
+      ...(primaryLicenseKey ? { licenseKey: primaryLicenseKey, licenseExpiresAt: primaryExpiresAt, license_key: primaryLicenseKey, license_expires_at: primaryExpiresAt, licenses } : {}),
       jwks_uri: "https://auth.daywalker.dev/.well-known/jwks.json",
     },
     { status: 200, headers: { "Cache-Control": "no-store", Pragma: "no-cache" } }

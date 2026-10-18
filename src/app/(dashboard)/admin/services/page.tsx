@@ -24,6 +24,8 @@ const STATUS_BADGES: Record<ServiceStatus, { label: string; className: string }>
   ACTIVE: { label: "Active", className: "bg-emerald-950/80 text-emerald-400 border-emerald-800" },
   TESTING: { label: "Testing", className: "bg-amber-950/80 text-amber-300 border-amber-800" },
   DRAFT: { label: "Draft", className: "bg-slate-800/80 text-slate-300 border-slate-600" },
+  SUSPENDED: { label: "Suspended", className: "bg-yellow-950/80 text-yellow-400 border-yellow-800" },
+  REVOKED: { label: "Revoked", className: "bg-rose-950/80 text-rose-400 border-rose-800" },
   INACTIVE: { label: "Inactive", className: "bg-orange-950/80 text-orange-300 border-orange-800" },
   ARCHIVED: { label: "Archived", className: "bg-purple-950/80 text-purple-300 border-purple-800" },
 };
@@ -33,6 +35,8 @@ const STATUS_TABS: { key: "ALL" | ServiceStatus; label: string; activeClass: str
   { key: "ACTIVE", label: "Active", activeClass: "bg-emerald-600" },
   { key: "TESTING", label: "Testing", activeClass: "bg-amber-600" },
   { key: "DRAFT", label: "Draft", activeClass: "bg-slate-600" },
+  { key: "SUSPENDED", label: "Suspended", activeClass: "bg-yellow-600" },
+  { key: "REVOKED", label: "Revoked", activeClass: "bg-rose-600" },
   { key: "INACTIVE", label: "Inactive / Deactivated", activeClass: "bg-orange-600" },
   { key: "ARCHIVED", label: "Archived", activeClass: "bg-purple-600" },
 ];
@@ -41,6 +45,8 @@ const STATUS_OPTIONS: { value: ServiceStatus; label: string }[] = [
   { value: "DRAFT", label: "DRAFT (Admin-only, never validates through the API)" },
   { value: "TESTING", label: "TESTING (Admin-only, validates for admin-owned tokens only)" },
   { value: "ACTIVE", label: "ACTIVE (Live: visible to users, purchasable, validates)" },
+  { value: "SUSPENDED", label: "SUSPENDED (Temporarily paused, returns 403 SERVICE_SUSPENDED)" },
+  { value: "REVOKED", label: "REVOKED (Permanently disabled, returns 403 SERVICE_REVOKED)" },
   { value: "INACTIVE", label: "INACTIVE / DEACTIVATED (Viewable, cannot be purchased, updated, or added to new tiers)" },
   { value: "ARCHIVED", label: "ARCHIVED (Restricted to admin archives view)" },
 ];
@@ -328,6 +334,8 @@ export default function AdminServicesPage() {
       ACTIVE: 0,
       TESTING: 0,
       DRAFT: 0,
+      SUSPENDED: 0,
+      REVOKED: 0,
       INACTIVE: 0,
       ARCHIVED: 0,
     };

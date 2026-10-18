@@ -26,6 +26,11 @@ const nextConfig: NextConfig = {
     ],
     webpackMemoryOptimizations: true,
   },
+  async rewrites() {
+    return [
+      { source: "/v1/:path*", destination: "/api/v1/:path*" },
+    ];
+  },
   async headers() {
     return [
       {

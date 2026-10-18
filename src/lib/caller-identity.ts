@@ -14,6 +14,8 @@ export type Caller =
   | {
       status: "valid";
       via: "access_token" | "signature";
+      /** Key ID used to sign the request or bound to the access token. */
+      keyId: string;
       /** The domain the client's signing key is registered for. */
       domain: string;
       /** Does the client's grant include this service? */
@@ -27,7 +29,7 @@ export async function resolveCaller(request: Request, rawBody: Buffer): Promise<
   const sig = await verifyHttpSignature(request, rawBody);
   if (sig.status === "invalid") return sig;
   if (sig.status === "valid") {
-    return { status: "valid", via: "signature", domain: sig.domain, covers: (s) => sig.serviceIds.includes(s.id) };
+    return { status: "valid", via: "signature", keyId: sig.keyId, domain: sig.domain, covers: (s) => sig.serviceIds.includes(s.id) };
   }
 
   const auth = request.headers.get("authorization") || "";
@@ -63,5 +65,5 @@ export async function resolveCaller(request: Request, rawBody: Buffer): Promise<
   if (!live || !(await resolveSigningKey(apiKey.serviceId, claims.keyId))) {
     return invalid("INVALID_API_KEY", "The client credentials behind this access token are no longer valid");
   }
-  return { status: "valid", via: "access_token", domain: claims.domain, covers: (s) => claims.services.includes(s.slug) };
+  return { status: "valid", via: "access_token", keyId: claims.keyId, domain: claims.domain, covers: (s) => claims.services.includes(s.slug) };
 }

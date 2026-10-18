@@ -50,7 +50,11 @@ export async function resolveUsableServices(token: ApiTokenData): Promise<Usable
 
   for (const service of services) {
     const status = deriveServiceStatus(service);
-    if (status === "ARCHIVED" || !service.isActive) {
+    if (status === "REVOKED") {
+      excluded.push({ slug: service.slug, reason: "revoked" });
+    } else if (status === "SUSPENDED") {
+      excluded.push({ slug: service.slug, reason: "suspended" });
+    } else if (status === "ARCHIVED" || !service.isActive) {
       excluded.push({ slug: service.slug, reason: "inactive" });
     } else if (status === "DRAFT") {
       excluded.push({ slug: service.slug, reason: "draft" });

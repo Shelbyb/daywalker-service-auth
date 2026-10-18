@@ -50,6 +50,9 @@ export interface ServiceData {
   isArchived: boolean;
   deletedAt?: Date | null;
   status?: ServiceStatus;
+  serviceSecret?: string | null;
+  revokedAt?: Date | null;
+  revokedReason?: string | null;
   createdAt: Date;
   updatedAt: Date;
   tiers?: TierData[];
@@ -196,6 +199,7 @@ const memoryServices = new Map<string, ServiceData>();
 const memoryUsers = new Map<string, { id: string; email: string; name: string | null; passwordHash: string; role: Role; tierId?: string | null; deletedAt?: Date | null; createdAt: Date }>();
 const memoryEntitlements = new Map<string, EntitlementData>();
 const memoryTokens = new Map<string, ApiTokenData>();
+const memoryRevokedDomains = new Map<string, { reason?: string | null; revokedAt: Date; revokedBy?: string | null }>();
 
 function hydrateMemoryToken(t: ApiTokenData): ApiTokenData {
   return {
@@ -222,6 +226,9 @@ function withServiceStatus<T extends Omit<ServiceData, "status">>(s: T): T & Ser
     isActive: s.isActive ?? true,
     isArchived: s.isArchived ?? false,
     stage: (s.stage ?? "LIVE") as ServiceStage,
+    serviceSecret: (s as any).serviceSecret ?? null,
+    revokedAt: (s as any).revokedAt ?? null,
+    revokedReason: (s as any).revokedReason ?? null,
   };
   return { ...normalized, status: deriveServiceStatus(normalized) };
 }
@@ -1454,6 +1461,101 @@ export const dataStore = {
       return true;
     }
     return false;
+  },
+
+  async updateServiceSecret(id: string, encryptedSecret: string): Promise<ServiceData | null> {
+    try {
+      const updated = await prisma.service.update({
+        where: { id },
+        data: { serviceSecret: encryptedSecret },
+        include: { tiers: true },
+      });
+      return withServiceStatus(updated as any);
+    } catch {
+      // Fallback
+    }
+    await initMemoryDefaults();
+    const mem = memoryServices.get(id);
+    if (!mem) return null;
+    const updated: ServiceData = withServiceStatus({
+      ...mem,
+      serviceSecret: encryptedSecret,
+      updatedAt: new Date(),
+    });
+    memoryServices.set(id, updated);
+    return updated;
+  },
+
+  async updateServiceStatus(id: string, status: ServiceStatus, reason?: string | null): Promise<ServiceData | null> {
+    const fields = statusToFields(status);
+    try {
+      const updated = await prisma.service.update({
+        where: { id },
+        data: {
+          ...fields,
+          revokedAt: status === "REVOKED" ? new Date() : null,
+          revokedReason: status === "REVOKED" ? (reason ?? null) : null,
+        },
+        include: { tiers: true },
+      });
+      return withServiceStatus(updated as any);
+    } catch {
+      // Fallback
+    }
+    await initMemoryDefaults();
+    const mem = memoryServices.get(id);
+    if (!mem) return null;
+    const updated: ServiceData = withServiceStatus({
+      ...mem,
+      ...fields,
+      revokedAt: status === "REVOKED" ? new Date() : null,
+      revokedReason: status === "REVOKED" ? (reason ?? null) : null,
+      updatedAt: new Date(),
+    });
+    memoryServices.set(id, updated);
+    return updated;
+  },
+
+  async isDomainRevoked(domain: string): Promise<boolean> {
+    const d = domain.trim().toLowerCase();
+    try {
+      const row = await prismaReadOnly.revokedDomain.findFirst({
+        where: { domain: d },
+      });
+      return !!row;
+    } catch {
+      // Fallback
+    }
+    await initMemoryDefaults();
+    return memoryRevokedDomains.has(d);
+  },
+
+  async revokeDomain(domain: string, reason?: string, revokedBy?: string): Promise<void> {
+    const d = domain.trim().toLowerCase();
+    try {
+      await prisma.revokedDomain.upsert({
+        where: { domain: d },
+        create: { domain: d, reason: reason ?? null, revokedBy: revokedBy ?? null },
+        update: { reason: reason ?? null, revokedBy: revokedBy ?? null, revokedAt: new Date() },
+      });
+    } catch {
+      // Fallback
+    }
+    await initMemoryDefaults();
+    memoryRevokedDomains.set(d, { reason: reason ?? null, revokedAt: new Date(), revokedBy: revokedBy ?? null });
+  },
+
+  async findRegisteredDomainsForService(serviceId: string): Promise<string[]> {
+    try {
+      const keys = await prismaReadOnly.serviceSigningKey.findMany({
+        where: { serviceId, status: { in: ["ACTIVE", "ROTATING"] } },
+        select: { domain: true },
+      });
+      return Array.from(new Set(keys.map((k) => k.domain.toLowerCase())));
+    } catch {
+      // Fallback
+    }
+    return [];
   },
 
   // USERS

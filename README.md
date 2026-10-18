@@ -56,7 +56,10 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 
 - **Role-Based Access Control (RBAC):** `ADMIN` (system configuration, rate limits, user entitlements, analytics) and `USER` (token management for entitled services).
 - **Service Registry & Entitlements:** Register services with per-minute and per-hour rate limits and token caps. Users cannot issue tokens for services they are not explicitly entitled to.
-- **Service Lifecycle Statuses:** `ACTIVE`, `INACTIVE`, `ARCHIVED`, plus two admin-only pre-release statuses: `DRAFT` (hidden from users, never validates) and `TESTING` (hidden from users, validates only admin-owned tokens).
+- **Service Lifecycle Statuses:** `ACTIVE`, `INACTIVE`, `ARCHIVED`, `SUSPENDED` (temporarily disabled, 403 `SERVICE_SUSPENDED`), `REVOKED` (permanently disabled, 403 `SERVICE_REVOKED`), plus two admin-only pre-release statuses: `DRAFT` (hidden from users, never validates) and `TESTING` (hidden from users, validates only admin-owned tokens).
+- **Per-Service License Keys & Tamper Resistance:** Successful validations and token grants derive an hourly `licenseKey` via HKDF-SHA256(`serviceSecret`, salt = `serviceSlug` + `keyId` + hourly window index, info = `"daywalker-license-v1"`). Omits `licenseKey` on any validation failure or revoked service.
+- **Sealed Config Bundles:** `POST /api/v1/services/:slug/bundle` returns an AES-256-GCM encrypted JSON payload sealed under the derived `licenseKey`. Consumer applications cannot unseal their configuration or run without calling the SDK.
+- **Revocation & Audit Logging:** Unified admin revocation endpoint `POST /api/v1/admin/revoke` (and secret rotation `POST /api/v1/admin/services/:id/rotate-secret`) instantly invalidates services, keys, tokens, or domains across the cluster with full audit trails.
 - **Cryptographic Token Issuance:** Generates `srv_live_<entropy>` tokens, stored as SHA-256 digests in PostgreSQL, with single-reveal secret modal display.
 - **High-Performance Validation API:** `POST /api/v1/tokens/validate` with atomic Valkey sliding-window counters (per minute and per hour), returning validation status, token and owner IDs, and rate-limit metadata. See [How Token Validation Works](#-how-token-validation-works).
 - **One Token, Several Services:** A single API token can cover multiple services (e.g. `gigpulse` and `devpulse`), so one set of client credentials and one allowlist of domains/IPs serves them all. Its access token (JWT) lists every service slug the token covers, and no request ever names a service. See [One token, multiple services](#one-token-multiple-services).
@@ -649,8 +652,12 @@ Full interactive request and response documentation is available at `/docs` (Swa
 | `GET` | `/api/v1/services` | List registered services (non-admins see only live ones) | Authenticated |
 | `POST` | `/api/v1/services` | Register a new service | Admin |
 | `GET` | `/api/v1/services/:id` | Get service details by ID | Authenticated |
-| `PATCH` | `/api/v1/services/:id` | Update limits and status (`ACTIVE`, `INACTIVE`, `ARCHIVED`, `DRAFT`, `TESTING`) | Admin |
+| `PATCH` | `/api/v1/services/:id` | Update limits and status (`ACTIVE`, `INACTIVE`, `ARCHIVED`, `DRAFT`, `TESTING`, `SUSPENDED`, `REVOKED`) | Admin |
 | `DELETE` | `/api/v1/services/:id` | Deactivate/archive service | Admin |
+| `POST` | `/api/v1/services/:slug/bundle` | Fetch encrypted config bundle sealed under derived `licenseKey` | Signed Request / DPoP Token |
+| `POST` | `/api/v1/admin/revoke` | Revoke a service, key, token, or domain | Admin |
+| `POST` | `/api/v1/admin/services/:id/rotate-secret` | Rotate encrypted service secret | Admin |
+| `POST` | `/api/v1/admin/services/:id/status` | Update service status (`ACTIVE`, `SUSPENDED`, `REVOKED`) | Admin |
 | `GET` | `/api/v1/entitlements` | List user entitlements | Authenticated |
 | `POST` | `/api/v1/entitlements` | Grant service access | Admin |
 | `DELETE` | `/api/v1/entitlements` | Revoke service access | Admin |

@@ -7,6 +7,8 @@ import { verifyCaller } from "@/lib/caller-allowlist";
 import { resolveCaller } from "@/lib/caller-identity";
 import { deriveServiceStatus } from "@/lib/service-status";
 import { listTokenServices, resolveUsableServices } from "@/lib/token-services";
+import { getOrGenerateServiceSecret, deriveLicenseKey } from "@/lib/service-license";
+import { recordAudit } from "@/lib/audit";
 
 export async function POST(request: Request) {
   const startTime = Date.now();
@@ -113,6 +115,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ valid: false, error: caller.code, message: caller.message }, { status: caller.httpStatus });
     }
 
+    // Check if caller's proven domain is revoked
+    if (caller.status === "valid" && caller.domain) {
+      const isDomainRevoked = await dataStore.isDomainRevoked(caller.domain);
+      if (isDomainRevoked) {
+        const domainMsg = `Domain '${caller.domain}' has been revoked`;
+        dataStore
+          .recordTokenUsage(tokenRecord.id, logServiceId, 403, ip, userAgent, callerOrigin, headerReferer, "DOMAIN_REVOKED", domainMsg)
+          .catch((err) => console.warn("[Log Error]", err));
+        return NextResponse.json({ valid: false, error: "DOMAIN_REVOKED", message: domainMsg }, { status: 403 });
+      }
+    }
+
     // Check the token's allowlist (IPs, CIDR ranges, verified domains and wildcards): verified from
     // things a caller can't forge: the edge-reported IP, the domain their credentials prove, or DNS
     if (tokenRecord.allowedOrigins && tokenRecord.allowedOrigins.length > 0) {
@@ -157,7 +171,42 @@ export async function POST(request: Request) {
       return NextResponse.json({ valid: false, error: "SERVICE_NOT_GRANTED", message }, { status: 403 });
     }
 
+    // Check domain binding: if registered domains exist for this service, the caller's proven domain must match
+    if (caller.status === "valid" && caller.domain) {
+      const registeredDomains = await dataStore.findRegisteredDomainsForService(service.id);
+      if (registeredDomains.length > 0 && !registeredDomains.includes(caller.domain.toLowerCase())) {
+        const msg = `Signed domain '${caller.domain}' is not registered for service '${service.name}'`;
+        dataStore
+          .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer, "DOMAIN_MISMATCH", msg)
+          .catch((err) => console.warn("[Log Error]", err));
+        return NextResponse.json({ valid: false, error: "DOMAIN_MISMATCH", message: msg }, { status: 403 });
+      }
+    }
+
     const serviceStatus = deriveServiceStatus(service);
+    if (serviceStatus === "REVOKED") {
+      const message = `Service '${service.name}' has been revoked`;
+      dataStore
+        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer, "SERVICE_REVOKED", message)
+        .catch((err) => console.warn("[Log Error]", err));
+      await recordAudit({
+        action: "token.validate_rejected",
+        targetType: "SERVICE",
+        targetId: service.id,
+        metadata: { serviceSlug: service.slug, keyId: (caller as any).keyId ?? null, domain: caller.status === "valid" ? caller.domain : null, ip, reason: "SERVICE_REVOKED" },
+        request,
+      }).catch(() => {});
+      return NextResponse.json({ valid: false, error: "SERVICE_REVOKED", message }, { status: 403 });
+    }
+
+    if (serviceStatus === "SUSPENDED") {
+      const message = `Service '${service.name}' is currently suspended`;
+      dataStore
+        .recordTokenUsage(tokenRecord.id, service.id, 403, ip, userAgent, callerOrigin, headerReferer, "SERVICE_SUSPENDED", message)
+        .catch((err) => console.warn("[Log Error]", err));
+      return NextResponse.json({ valid: false, error: "SERVICE_SUSPENDED", message }, { status: 403 });
+    }
+
     const tokenOwnerIsAdmin = tokenRecord.user?.role === "ADMIN";
     const stageRejection =
       serviceStatus === "DRAFT"
@@ -274,6 +323,39 @@ export async function POST(request: Request) {
     const grantedServices =
       tokenServices.length > 1 ? (await resolveUsableServices(tokenRecord)).usable.map((s) => s.slug) : [service.slug];
 
+    // Derive hourly license key for this service and caller's keyId
+    let licenseKey: string | undefined = undefined;
+    let licenseExpiresAt: string | undefined = undefined;
+    const callerKeyId = caller.status === "valid" ? (caller as any).keyId : null;
+    if (callerKeyId) {
+      try {
+        const { secret } = await getOrGenerateServiceSecret(service);
+        const derived = deriveLicenseKey({
+          serviceSecret: secret,
+          serviceSlug: service.slug,
+          keyId: callerKeyId,
+        });
+        licenseKey = derived.licenseKey;
+        licenseExpiresAt = derived.expiresAt;
+      } catch (err) {
+        console.warn("[License Derivation Error]", err);
+      }
+    }
+
+    await recordAudit({
+      action: "token.validate_success",
+      targetType: "SERVICE",
+      targetId: service.id,
+      metadata: {
+        serviceSlug: service.slug,
+        keyId: callerKeyId,
+        domain: caller.status === "valid" ? caller.domain : null,
+        ip,
+        tokenId: tokenRecord.id,
+      },
+      request,
+    }).catch(() => {});
+
     return NextResponse.json(
       {
         valid: true,
@@ -283,6 +365,7 @@ export async function POST(request: Request) {
         tenantId: tokenRecord.userId,
         tokenName: tokenRecord.name,
         userId: tokenRecord.userId,
+        ...(licenseKey ? { licenseKey, licenseExpiresAt } : {}),
         ...(isTesting ? { stage: "testing" } : {}),
         rateLimit: summary(minute),
         rateLimitHourly: summary(hour),

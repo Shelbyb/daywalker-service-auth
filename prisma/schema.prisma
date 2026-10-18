@@ -140,6 +140,12 @@ enum ServiceStage {
   LIVE
 }
 
+enum ServiceStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
 model Service {
   id                 String              @id @default(cuid())
   name               String
@@ -150,6 +156,10 @@ model Service {
   maxTokensPerUser   Int                 @default(5)
   isExclusiveTier    Boolean             @default(false)
   stage              ServiceStage        @default(LIVE)
+  status             ServiceStatus       @default(ACTIVE)
+  serviceSecret      String?             @map("service_secret")
+  revokedAt          DateTime?           @map("revoked_at")
+  revokedReason      String?             @map("revoked_reason")
   isActive           Boolean             @default(true)
   isArchived         Boolean             @default(false)
   deletedAt          DateTime?
@@ -343,4 +353,14 @@ model RefreshTokenFamily {
   @@index([tokenId])
   @@index([expiresAt])
   @@map("refresh_token_families")
+}
+
+model RevokedDomain {
+  id        String   @id @default(cuid())
+  domain    String   @unique
+  reason    String?
+  revokedAt DateTime @default(now()) @map("revoked_at")
+  revokedBy String?  @map("revoked_by")
+
+  @@map("revoked_domains")
 }
