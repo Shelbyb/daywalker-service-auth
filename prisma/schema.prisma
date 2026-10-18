@@ -20,6 +20,8 @@ enum TokenStatus {
 
 model User {
   id            String            @id @default(cuid())
+  // Stable public identifier (RFC 9562 UUID v7) put in the JWT `user.id` claim; never the internal id
+  uuid          String            @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
   email         String            @unique
   name          String?
   passwordHash  String
@@ -311,4 +313,26 @@ model ServiceSigningKey {
   @@unique([serviceId, keyId])
   @@index([serviceId, keyId, status])
   @@map("service_signing_keys")
+}
+
+// One row per client-credentials grant: the "family" of refresh tokens rotated out of it.
+// Only the newest refresh token (currentJti) is valid. Presenting any older one means it leaked,
+// so the whole family is revoked and the client must authenticate again.
+model RefreshTokenFamily {
+  id            String    @id @default(uuid())
+  tokenId       String
+  keyId         String
+  domain        String
+  scope         String[]
+  currentJti    String
+  rotations     Int       @default(0)
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  revokedReason String?
+  createdAt     DateTime  @default(now())
+  lastUsedAt    DateTime  @default(now())
+
+  @@index([tokenId])
+  @@index([expiresAt])
+  @@map("refresh_token_families")
 }

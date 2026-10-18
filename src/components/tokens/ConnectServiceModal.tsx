@@ -71,7 +71,6 @@ export function ConnectServiceModal({ isOpen, onClose, token, onTokenUpdated }: 
   }, [isOpen, token?.id]);
 
   if (!token) return null;
-  const serviceSlug = token.service?.slug ?? "<service-slug>";
   const host = domain.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
 
   const run = async (action: "verify" | "connect") => {
@@ -96,8 +95,8 @@ export function ConnectServiceModal({ isOpen, onClose, token, onTokenUpdated }: 
 
   const setup = result?.setup ?? {
     install: "npm install @shelbyb/daywalker-sdk",
-    init: `npx daywalker init --domain ${host || "<your-domain>"} --service ${serviceSlug}`,
-    initDigitalOcean: `npx daywalker init --domain ${host || "<your-domain>"} --service ${serviceSlug} --do-app <your-app-name>`,
+    init: `npx daywalker init --domain ${host || "<your-domain>"}`,
+    initDigitalOcean: `npx daywalker init --domain ${host || "<your-domain>"} --do-app <your-app-name>`,
     check: "npx daywalker check",
     env: [],
   };

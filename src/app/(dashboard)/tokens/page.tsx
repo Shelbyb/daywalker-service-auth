@@ -29,7 +29,6 @@ export default function TokensPage() {
   const [revealData, setRevealData] = useState<{
     tokenName: string;
     rawSecret: string;
-    serviceSlug: string;
   } | null>(null);
 
   const loadData = async () => {
@@ -83,11 +82,10 @@ export default function TokensPage() {
     }
   };
 
-  const handleTokenCreated = (token: any, rawSecret: string, serviceSlug: string) => {
+  const handleTokenCreated = (token: any, rawSecret: string) => {
     setRevealData({
       tokenName: token.name,
       rawSecret,
-      serviceSlug,
     });
     loadData();
   };
@@ -236,7 +234,6 @@ export default function TokensPage() {
           onClose={() => setRevealData(null)}
           tokenName={revealData.tokenName}
           rawSecret={revealData.rawSecret}
-          serviceSlug={revealData.serviceSlug}
         />
       )}
     </div>

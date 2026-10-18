@@ -14,7 +14,7 @@ import {
   faRotate,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
-import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
+import { Card, CardTitle, CardDescription } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Pagination, SearchInput } from "@/components/ui/Pagination";

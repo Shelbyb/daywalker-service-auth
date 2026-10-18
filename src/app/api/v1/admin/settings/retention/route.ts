@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     [RETENTION_SETTING_KEYS.usageLogs, body.usage_log_retention_days],
     [RETENTION_SETTING_KEYS.auditLogs, body.audit_log_retention_days],
   ];
-  for (const [key, value] of updates) {
+  for (const [, value] of updates) {
     if (value === undefined) continue;
     const days = Number(value);
     if (!Number.isInteger(days) || days < RETENTION_LIMITS.min || days > RETENTION_LIMITS.max) {

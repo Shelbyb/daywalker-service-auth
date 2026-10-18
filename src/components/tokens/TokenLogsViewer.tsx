@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback, useTransition } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faFilter,
   faRotate,
   faTriangleExclamation,
   faCircleCheck,
@@ -15,19 +14,13 @@ import {
   faEye,
   faCopy,
   faCheck,
-  faSearch,
   faXmark,
   faShieldHalved,
   faTerminal,
-  faWandMagicSparkles,
-  faArrowRight,
   faListCheck,
-  faGauge,
-  faCircleInfo,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "../ui/Button";
 import { Pagination, SearchInput } from "../ui/Pagination";
-import { Card } from "../ui/Card";
 import { TokenItem } from "./TokenTable";
 
 export interface TokenUsageLogItem {
@@ -87,7 +80,7 @@ export function TokenLogsViewer({
   const [logs, setLogs] = useState<TokenUsageLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   // Filters
   const [selectedTokenId, setSelectedTokenId] = useState<string>(initialTokenId || "all");

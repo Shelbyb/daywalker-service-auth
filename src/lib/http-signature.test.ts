@@ -1,4 +1,4 @@
-import { describe, it, afterEach } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { parseSignatureInput, buildSignatureBase, contentDigest } from "./http-signature";
 import { signedRequest, makeSigningKey } from "../tests/signing";

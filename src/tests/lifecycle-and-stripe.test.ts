@@ -4,7 +4,6 @@ import { dataStore } from "../lib/data-store";
 
 describe("Tier & Service Lifecycles, Soft Deletes & Stripe Settings", () => {
   let createdServiceId: string;
-  let createdTierId: string;
 
   before(async () => {
     // Create an active test service
@@ -19,7 +18,7 @@ describe("Tier & Service Lifecycles, Soft Deletes & Stripe Settings", () => {
     createdServiceId = svc.id;
 
     // Create an active test tier
-    const tier = await dataStore.createTier({
+    await dataStore.createTier({
       name: "Lifecycle Test Tier",
       slug: `lifecycle-tier-${Date.now()}`,
       price: 49.0,
@@ -28,7 +27,6 @@ describe("Tier & Service Lifecycles, Soft Deletes & Stripe Settings", () => {
       status: "ACTIVE",
       serviceIds: [createdServiceId],
     });
-    createdTierId = tier.id;
   });
 
   test("should sort tiers by price and status, and filter archived items by default", async () => {

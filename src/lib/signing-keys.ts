@@ -61,15 +61,6 @@ async function cacheKeyJwk(serviceId: string, keyId: string, domain: string, jwk
   }
 }
 
-async function invalidate(serviceId: string, keyId: string) {
-  if (!getIsValkeyConnected()) return;
-  try {
-    await valkey.del(cacheKey(serviceId, keyId));
-  } catch {
-    // cache is best-effort
-  }
-}
-
 /**
  * Store (or rotate) a service's public key. Existing ACTIVE keys for the same domain with other
  * ids move to ROTATING so in-flight signed requests keep verifying during the rotation window.
@@ -139,13 +130,6 @@ export async function resolveSigningKey(serviceId: string, keyId: string): Promi
   };
 }
 
-export async function revokeSigningKey(serviceId: string, keyId: string) {
-  await prisma.serviceSigningKey.updateMany({
-    where: { serviceId, keyId, status: { not: "REVOKED" } },
-    data: { status: "REVOKED", revokedAt: new Date() },
-  });
-  await invalidate(serviceId, keyId);
-}
 
 export interface DomainKeysCheck {
   ok: boolean;

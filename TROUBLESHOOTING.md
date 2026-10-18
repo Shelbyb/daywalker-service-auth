@@ -22,7 +22,7 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
    - [CLI Setup (`init` & `check`) Issues](#cli-setup-init--check-issues)
    - [Next.js, Serverless & Container Pitfalls](#nextjs-serverless--container-pitfalls)
    - [Browser vs. Server-Side Validation](#browser-vs-server-side-validation)
-8. [Offline Leases & Local JWT Verification](#8-offline-leases--local-jwt-verification)
+8. [Client Credentials, Access Tokens & Refresh](#8-client-credentials-access-tokens--refresh)
 9. [Diagnostic Tools & Testing Recipes](#9-diagnostic-tools--testing-recipes)
 
 ---
@@ -33,8 +33,8 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
 [Incoming Validation Request]
            │
            ▼
-1. Is JSON payload valid with `token` and `serviceSlug`?
-   ├── NO  ─► 400 INVALID_REQUEST ("Both 'token' and 'serviceSlug' are required...")
+1. Is JSON payload valid with `token`? (no service slug is sent)
+   ├── NO  ─► 400 INVALID_REQUEST ("'token' is required...")
    └── YES
            ▼
 2. Is token format valid (`srv_live_<entropy>`, ≥40 chars)?
@@ -49,15 +49,20 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
    ├── NO  ─► 401 REVOKED / EXPIRED ("Token has been revoked" / "API token has expired")
    └── YES
            ▼
-5. Does token have an Allowlist?
-   ├── YES ─► Verify Signature (RFC 9421) or Connecting IP / DNS Proof
-   │          ├── Invalid Signature ──► 401 / 400 (STALE, REPLAY, DIGEST_MISMATCH, etc.)
+5. Caller credentials sent (access token or signature)?
+   ├── Expired access token ──► 401 ACCESS_TOKEN_EXPIRED (refresh it)
+   ├── Bad access token / revoked API or signing key ──► 401 INVALID_ACCESS_TOKEN / INVALID_API_KEY
+   ├── Invalid Signature ──► 401 / 400 (STALE, REPLAY, DIGEST_MISMATCH, etc.)
+   └── OK / none (Pass)
+           ▼
+6. Does token have an Allowlist?
+   ├── YES ─► Domain proven by the access token / signature, or Connecting IP / DNS Proof
    │          └── Host/IP Mismatch  ──► 403 DOMAIN_MISMATCH ("Signed domain not on allowlist...")
    └── NO (Pass)
            ▼
-6. Does token belong to the requested `serviceSlug`?
-   ├── NO  ─► 403 INVALID_TOKEN ("Not entitled to access service...")
-   └── YES
+6b. Do the token and the caller's grant share a service?
+   ├── NO  ─► 403 SERVICE_NOT_GRANTED
+   └── YES (first shared service is served)
            ▼
 7. Service Stage & Lifecycle checks:
    ├── DRAFT   ─► 403 Forbidden ("Service is in draft and cannot be used")
@@ -78,7 +83,7 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
 
 | Error Code / Message | Root Cause | Solution |
 |---|---|---|
-| `INVALID_REQUEST`: *"Both 'token' and 'serviceSlug' are required in request body"* | Request body is missing `token` or `serviceSlug`, or body was not sent as `application/json`. | Ensure `Content-Type: application/json` is sent with a JSON body: `{"token": "srv_live_...", "serviceSlug": "my-service"}`. |
+| `INVALID_REQUEST`: *"'token' is required in request body"* | Request body is missing `token`, or body was not sent as `application/json`. | Ensure `Content-Type: application/json` is sent with a JSON body: `{"token": "srv_live_..."}`. No service slug is needed. |
 | `DIGEST_MISMATCH`: *"Content-Digest header is required when the request has a body"* | Request has a body and `Signature-Input` includes `content-digest`, but the `Content-Digest` header is missing. | Send `Content-Digest: sha-256=:<base64-sha256-hash>:` matching RFC 9530. |
 | `DIGEST_MISMATCH`: *"Content-Digest does not match the request body"* | The body sent differs from the body used to compute the `Content-Digest` (e.g. middleware serialized JSON with extra spaces, or changed encoding). | Compute SHA-256 digest on the exact raw request bytes before sending. Ensure intermediate proxies do not mutate the body. |
 | `MALFORMED_SIGNATURE`: *"Signature-Input is malformed"* | The `Signature-Input` or `Signature` header does not conform to RFC 9421 dictionary format. | Use `@shelbyb/daywalker-sdk` or verify RFC 9421 formatting: `sig1=("@method" "@path" "@authority" "content-digest");created=...;keyid="...";alg="ed25519"`. |
@@ -93,6 +98,11 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
 | `EXPIRED`: *"API token has expired"* | The token's `expiresAt` date is in the past. | Create a new token with an extended expiration or no expiration. |
 | `MISSING_AUTHORIZATION`: *"Authorization: Bearer <API key> is required"* | Request has HTTP signature headers, but the `Authorization` header with the Bearer API key is absent. | Provide `Authorization: Bearer <DAYWALKER_API_KEY>` in the request headers. |
 | `INVALID_API_KEY`: *"API key is invalid, revoked, or expired"* | The Bearer token in the `Authorization` header is invalid or inactive. | Update your `DAYWALKER_API_KEY` with a valid, active token. |
+| `ACCESS_TOKEN_EXPIRED`: *"The access token has expired..."* | The Bearer access token's `exp` passed. | Call `POST /api/v1/oauth/token` with `grant_type=refresh_token` and retry. |
+| `INVALID_ACCESS_TOKEN`: *"The access token is invalid"* | The Bearer value isn't an access token Daywalker issued (wrong signature, a refresh token, or garbage). | Use the `access_token` from the token endpoint, not the `refresh_token` or your API key. |
+| `INVALID_API_KEY`: *"The client credentials behind this access token are no longer valid"* | The API key was revoked/expired or the signing key was removed since the access token was issued. | Fix the credentials, then get a new access token with `grant_type=client_credentials`. |
+| `invalid_grant` (token endpoint) | The refresh token is invalid, expired, was already used (this revokes the whole session), or its API key/signing key is gone. | Sign in again with `grant_type=client_credentials`. Refresh one request at a time: parallel refreshes look like a replay. |
+| `invalid_client` (token endpoint) | The `client_credentials` request is missing or has an invalid RFC 9421 signature or API key; `code` says which. | Sign the request as in [section 3](#3-rfc-9421-http-message-signatures--key-registration). |
 | `STALE_SIGNATURE`: *"created must be within 300 seconds of the server clock"* | The client machine's clock has drifted more than 5 minutes (±300s) from UTC, or `created` was formatted in milliseconds instead of seconds. | Synchronize system clock via NTP (`ntpdate`, `timedatectl`). Ensure `created` is Unix seconds (`Math.floor(Date.now() / 1000)`). |
 | `REPLAY_DETECTED`: *"Replay detected: this signature was already used"* | A signature was reused within the 5-minute replay cache window. | Each HTTP request must be signed freshly with a unique signature and timestamp. Never cache signed headers across multiple requests. |
 | `UNKNOWN_KEY`: *"No active key '<keyId>' is registered for this service"* | The `keyid` specified in `Signature-Input` has not been registered or was revoked. | Register the Ed25519 public key using `npx daywalker init` or `POST /api/v1/keys/register`. |
@@ -102,23 +112,22 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
 
 | Error Code / Message | Root Cause | Solution |
 |---|---|---|
-| `INVALID_TOKEN`: *"This API token is not entitled to access service '<slug>'"* | The token covers neither that service as its primary nor as one of its additional services, or the owner's entitlement to an additional service was revoked. | Check for typos in `serviceSlug`. To use one token for several services, edit the token (**Also cover these services**) or send `additionalServiceIds` to `PATCH /api/v1/tokens/:id`. |
-| `service_not_covered`: *"This API key doesn't cover service '<slug>'"* (key registration) | `npx daywalker init`/`rotate` named a service the API key doesn't cover. The message lists the ones it does. | Fix `--service`, or add the service to the token. |
-| `SERVICE_NOT_GRANTED`: *"This API key can't be used for: <slug>"* (lease request) | The lease request named a service (`services: [...]`) the API key doesn't cover, or that isn't usable right now (inactive, draft, testing, entitlement revoked). The response lists the usable `services`. | Request only listed services, or omit `services` to get all of them. |
+| `SERVICE_NOT_GRANTED`: *"None of the services this API token covers are included in the calling client's credentials"* | The validated token and the caller's access token (or signing API key) share no service. | Add the service to the caller's API key, or to the validated token (**Also cover these services**, or `additionalServiceIds` on `PATCH /api/v1/tokens/:id`). |
+| `invalid_scope` / `SERVICE_NOT_GRANTED` (token endpoint) | `scope` named a service the credentials don't cover, or that isn't usable right now (inactive, draft, testing, entitlement revoked), or a refresh tried to widen its scope. The response lists the usable `services`. | Request only listed services, or omit `scope` to get all of them. |
+| `access_denied` / `DOMAIN_MISMATCH` (token endpoint) | The client's own allowlist doesn't match the signing domain or connecting IP. | Add the domain/IP to the client API key's allowlist. |
 | `DOMAIN_MISMATCH`: *"Signed domain '<domain>' is not on this API token's allowlist"* | The request signature was verified for `<domain>`, but that domain is not listed in the token's allowed callers. | In Daywalker Dashboard, navigate to the token, click **Connect**, or edit the token allowlist to include `<domain>` or a matching wildcard `*.<root-domain>`. |
 | `DOMAIN_MISMATCH`: *"Caller '<host>' (IP '<ip>') is not allowed for this API token..."* | The caller claimed a hostname in `Origin`/`Referer`/`X-Caller-Origin`, but DNS A/AAAA records do not point to the connecting IP. | Behind CDNs, proxies, or shared clouds (App Platform, Vercel, AWS Lambda), DNS proof fails because egress IP differs from DNS. **Use Ed25519 domain signing with the SDK instead.** |
 | `DOMAIN_MISMATCH`: *"Caller IP '<ip>' is not allowed for this API token. The allowlist has domain entries, but the request didn't identify its domain..."* | The token requires specific domains or IPs, but the request sent neither a valid signature nor domain headers. | Sign requests using `@shelbyb/daywalker-sdk`, or add the caller's static IP / CIDR block to the token's allowlist. |
 | `Forbidden`: *"Service '<name>' is in draft and cannot be used"* | The target service stage is set to `DRAFT`. | An admin must update the service stage to `TESTING` or `ACTIVE` (`PATCH /api/v1/services/:id`). |
 | `Forbidden`: *"Service '<name>' is in testing and only accepts administrator tokens"* | The service stage is `TESTING`, but the token belongs to a standard `USER` account. | Use an API token generated by an `ADMIN` account, or promote the service to `ACTIVE`. |
 | `Forbidden`: *"Service '<name>' is currently inactive"* | The service `isActive` flag is `false` or the service is `ARCHIVED`. | An admin must reactivate the service in **Admin → Services**. |
-| `INVALID_SIGNATURE`: *"Signed API key doesn't cover the service being validated"* | The Bearer API key in the `Authorization` header covers neither the service being validated nor lists it as an additional service. | Use an API key that covers that service (one key can cover several). |
 
 ### 429 Too Many Requests
 
 | Header / Response Property | Meaning | Resolution |
 |---|---|---|
 | `Retry-After: <seconds>` | The number of seconds until the sliding window has room. | Pause outbound requests until the delay elapsed. |
-| `X-RateLimit-Remaining: 0` | The per-minute sliding window is exhausted. | Back off requests. In high-concurrency environments, implement token caching or [Offline Leases](#8-offline-leases--local-jwt-verification). |
+| `X-RateLimit-Remaining: 0` | The per-minute sliding window is exhausted. | Back off requests. In high-concurrency environments, implement token caching, or verify access tokens locally ([section 8](#8-client-credentials-access-tokens--refresh)). |
 | `X-RateLimit-Hourly-Remaining: 0` | The per-hour sliding window is exhausted. | Upgrade account tier or request an increase to `rateLimitPerHour` for the service. |
 
 ### 500 / 503 Server & Infrastructure Errors
@@ -139,7 +148,7 @@ Daywalker uses **RFC 9421** (HTTP Message Signatures) and **RFC 9530** (Content-
 
 1. **Generate Ed25519 Key Pair**:
    ```bash
-   npx daywalker init --domain api.myservice.com --service my-service-slug
+   npx daywalker init --domain api.myservice.com
    ```
    This generates a private key (held in `DAYWALKER_SIGNING_KEY`) and publishes the public key to Daywalker:
    ```bash
@@ -251,7 +260,7 @@ Daywalker uses atomic sliding-window rate limiting backed by Valkey (with in-mem
 
 If your service experiences 429 errors:
 1. **Cache Validations**: Cache valid token responses in your application memory for 30–60 seconds.
-2. **Use Offline Leases**: Call `POST /api/v1/leases/issue` to obtain a signed JWT lease and verify requests locally without making network calls for every request.
+2. **Verify access tokens locally**: Get an access token from `POST /api/v1/oauth/token` and verify it against the JWKS without making a network call for every request.
 3. **Respect `Retry-After`**: Parse the `Retry-After` header and delay retries using exponential backoff with jitter.
 
 ---
@@ -265,7 +274,6 @@ Ensure your service environment has all required variables set:
 ```env
 # Required for token validation and signing:
 DAYWALKER_API_KEY="srv_live_..."
-DAYWALKER_SERVICE_SLUG="my-service-slug"
 DAYWALKER_DOMAIN="api.myservice.com"
 DAYWALKER_SIGNING_KEY='{"kty":"OKP","crv":"Ed25519","d":"...","x":"..."}'
 
@@ -280,7 +288,7 @@ DAYWALKER_API_URL="https://auth.daywalker.dev"
 - **Fix**: Create a token in Daywalker Dashboard, then run:
   ```bash
   export DAYWALKER_API_KEY="srv_live_..."
-  npx daywalker init --domain myservice.com --service my-service
+  npx daywalker init --domain myservice.com
   ```
 
 #### 2. `npx daywalker check` Reports Domain Not Connected
@@ -293,7 +301,7 @@ DAYWALKER_API_URL="https://auth.daywalker.dev"
 #### 3. Setting DigitalOcean App Platform Variables
 - Use the built-in flag to automatically set environment variables on your DigitalOcean App:
   ```bash
-  npx daywalker init --domain myservice.daywalker.dev --service my-service --do-app <do-app-id-or-name>
+  npx daywalker init --domain myservice.daywalker.dev --do-app <do-app-id-or-name>
   ```
 
 ### Next.js, Serverless & Container Pitfalls
@@ -317,21 +325,26 @@ Containers running on Docker Desktop (especially on macOS/Windows after machine 
 
 ---
 
-## 8. Offline Leases & Local JWT Verification
+## 8. Client Credentials, Access Tokens & Refresh
 
-For ultra-low latency or offline environments, use Daywalker Leases:
+Your service authenticates once with its client credentials (API key + registered signing key) and works from a short-lived access token that it refreshes. See the [README](./README.md#client-credentials-flow) for the full flow.
 
-1. **Issue Lease**:
+1. **Get tokens**:
    ```bash
-   POST /api/v1/leases/issue
+   POST /api/v1/oauth/token
    Authorization: Bearer <DAYWALKER_API_KEY>
+   # + RFC 9421 Signature headers; body: {"grant_type":"client_credentials"}
    ```
-   (Must include RFC 9421 signature headers).
-2. **Verify Offline**:
-   - Fetch Daywalker's public JWKS from `https://auth.daywalker.dev/.well-known/jwks.json`.
-   - Verify the EdDSA JWT locally using standard libraries (such as `jose` in Node.js).
-   - Check the `exp` claim in the lease token.
-3. **Which services does the lease cover?** The lease's `services` claim (also `aud`, and the `services` field of the issue response) lists every service slug the API key covers and may use. Verify with your own slug as the audience; a lease that doesn't list your service is rejected (`aud` mismatch). Services that are inactive, `DRAFT`, `TESTING` (non-admin owner), or no longer entitled are left out of the list. To narrow a lease, send `{"services": ["my-service"]}`.
+   Returns `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in`, `services`.
+2. **Refresh** (no signature needed):
+   ```bash
+   POST /api/v1/oauth/token
+   {"grant_type":"refresh_token","refresh_token":"<refresh_token>"}
+   ```
+   Returns a new access token **and a new refresh token**; always store the new one. A refresh token works once: sending an old one again is treated as theft and revokes the whole session family (`invalid_grant`, and access tokens then return `SESSION_REVOKED`), so never refresh from two places at the same time.
+3. **Verify offline**: fetch the JWKS from `https://auth.daywalker.dev/.well-known/jwks.json` and verify the EdDSA JWT with a standard library (such as `jose`) using a strict algorithm allow-list (`["EdDSA"]`), `issuer: "https://auth.daywalker.dev"`, `typ: "at+jwt"`, your own slug as the `audience`, and `clockTolerance` of at most 30 seconds. Never decode a token without verifying it. The `user` claim holds the user's public UUID (`user.id`), `name` and `email`. Access tokens last 5–15 minutes.
+4. **Which services does the access token cover?** Its `services` claim (also `aud`, and the `services` field of the response) lists every service slug the API key covers and may use. A token that doesn't list your service is rejected (`aud` mismatch). Services that are inactive, `DRAFT`, `TESTING` (non-admin owner), or no longer entitled are left out of the list. To narrow it, send `"scope": "my-service"`.
+5. **Session ends** when the API key is revoked, the signing key is removed, the allowlist stops matching, a refresh token is replayed, or after 30 days. Then sign in again with `grant_type=client_credentials`.
 
 ---
 
@@ -342,10 +355,7 @@ For ultra-low latency or offline environments, use Daywalker Leases:
 ```bash
 curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \
   -H "Content-Type: application/json" \
-  -d '{
-    "token": "srv_live_your_token_here",
-    "serviceSlug": "your-service-slug"
-  }'
+  -d '{"token": "srv_live_your_token_here"}'
 ```
 
 ### Checking Integration Status & Connectivity
@@ -366,7 +376,6 @@ async function checkAccess(userToken: string) {
     const client = daywalker();
     const result = await client.validateToken({
       token: userToken,
-      // serviceSlug is read from process.env.DAYWALKER_SERVICE_SLUG
     });
 
     if (result.valid) {
@@ -387,7 +396,6 @@ async function checkAccess(userToken: string) {
 ### Quick Verification Checklist Before Deploying
 
 - [ ] `DAYWALKER_API_KEY` is set and active.
-- [ ] `DAYWALKER_SERVICE_SLUG` matches the slug configured in Daywalker.
 - [ ] `DAYWALKER_SIGNING_KEY` is set as a secure environment variable.
 - [ ] `DAYWALKER_DOMAIN` matches the public hostname of the service.
 - [ ] Domain is registered and marked **Connected** on the token's allowlist.

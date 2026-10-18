@@ -12,7 +12,6 @@ import {
   faCheck,
   faGear,
   faWandMagicSparkles,
-  faUserCheck,
   faEnvelopeCircleCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";

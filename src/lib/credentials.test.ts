@@ -10,7 +10,7 @@ import {
 import { GET as getServicesRoute, POST as createServiceRoute } from "@/app/api/v1/services/route";
 import { POST as createTokenRoute } from "@/app/api/v1/tokens/route";
 import { POST as validateTokenRoute } from "@/app/api/v1/tokens/validate/route";
-import { GET as listCredentialsRoute, POST as createCredentialRoute } from "@/app/api/v1/admin/credentials/route";
+import { POST as createCredentialRoute } from "@/app/api/v1/admin/credentials/route";
 import { GET as getCredentialsAnalyticsRoute } from "@/app/api/v1/admin/analytics/credentials/route";
 import { GET as getOriginsAnalyticsRoute } from "@/app/api/v1/admin/analytics/origins/route";
 import { signToken } from "./auth";
@@ -210,7 +210,6 @@ describe("Client Credentials, Scope Authorization & URL Whitelisting", () => {
       },
       body: JSON.stringify({
         token: rawSecret,
-        serviceSlug: slug,
       }),
     });
 
@@ -229,7 +228,6 @@ describe("Client Credentials, Scope Authorization & URL Whitelisting", () => {
       },
       body: JSON.stringify({
         token: rawSecret,
-        serviceSlug: slug,
       }),
     });
 

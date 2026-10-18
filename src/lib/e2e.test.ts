@@ -177,7 +177,6 @@ describe("End-to-End System Integration Tests", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: tokenData.rawSecret,
-        serviceSlug: billingService.slug,
       }),
     });
 

@@ -3,7 +3,7 @@ import assert from "node:assert";
 import { dataStore } from "@/lib/data-store";
 import { generateApiToken } from "@/lib/token";
 import { createTestSession } from "./helpers";
-import { PATCH as updateTokenRoute, GET as getTokenRoute } from "@/app/api/v1/tokens/[id]/route";
+import { PATCH as updateTokenRoute } from "@/app/api/v1/tokens/[id]/route";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 import { setDnsOverridesForTests } from "@/lib/caller-allowlist";
 import { setSigningKeysForTests } from "@/lib/signing-keys";
@@ -13,14 +13,13 @@ import { makeSigningKey, signedRequest } from "./signing";
 function validateFrom(
   ip: string | null,
   rawToken: string,
-  serviceSlug: string,
   extra: { headers?: Record<string, string>; body?: Record<string, unknown> } = {}
 ) {
   return validateRoute(
     new Request("http://localhost:3000/api/v1/tokens/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(ip ? { "X-Forwarded-For": ip } : {}), ...extra.headers },
-      body: JSON.stringify({ token: rawToken, serviceSlug, ...extra.body }),
+      body: JSON.stringify({ token: rawToken, ...extra.body }),
     })
   );
 }
@@ -45,7 +44,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should update token allowed origins via dataStore.updateToken", async () => {
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { tokenHash, keyPrefix } = generateApiToken();
     const token = await dataStore.createToken({
       name: "Initial Token Name",
       keyPrefix,
@@ -81,7 +80,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should allow a user to update their own token whitelist via PATCH /api/v1/tokens/[id]", async () => {
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { tokenHash, keyPrefix } = generateApiToken();
     const token = await dataStore.createToken({
       name: "User Whitelist Token",
       keyPrefix,
@@ -145,8 +144,8 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     });
 
     // 1. Exact IP: the listed address works, a neighbour doesn't
-    assert.strictEqual((await validateFrom("203.0.113.10", rawToken, testService.slug)).status, 200);
-    assert.strictEqual((await validateFrom("203.0.113.11", rawToken, testService.slug)).status, 403);
+    assert.strictEqual((await validateFrom("203.0.113.10", rawToken)).status, 200);
+    assert.strictEqual((await validateFrom("203.0.113.11", rawToken)).status, 403);
 
     // 2. Switch to a CIDR range
     const patchRes = await updateTokenRoute(
@@ -160,9 +159,9 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     assert.strictEqual(patchRes.status, 200);
 
     // 3. Inside the range succeeds (IPv4-mapped IPv6 counts as IPv4); the old IP no longer does
-    assert.strictEqual((await validateFrom("198.51.100.77", rawToken, testService.slug)).status, 200);
-    assert.strictEqual((await validateFrom("::ffff:198.51.100.8", rawToken, testService.slug)).status, 200);
-    assert.strictEqual((await validateFrom("203.0.113.10", rawToken, testService.slug)).status, 403);
+    assert.strictEqual((await validateFrom("198.51.100.77", rawToken)).status, 200);
+    assert.strictEqual((await validateFrom("::ffff:198.51.100.8", rawToken)).status, 200);
+    assert.strictEqual((await validateFrom("203.0.113.10", rawToken)).status, 403);
 
     // 4. Clearing the allowlist allows any caller
     const clearRes = await updateTokenRoute(
@@ -174,7 +173,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       { params: Promise.resolve({ id: token.id }) }
     );
     assert.strictEqual(clearRes.status, 200);
-    assert.strictEqual((await validateFrom("192.0.2.200", rawToken, testService.slug)).status, 200);
+    assert.strictEqual((await validateFrom("192.0.2.200", rawToken)).status, 200);
   });
 
   it("should prevent unauthorized users from updating tokens they do not own", async () => {
@@ -267,11 +266,11 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
         { "X-Real-IP": "68.183.100.87" },
       ];
       for (const headers of forgedHeaders) {
-        const res = await validateFrom(attacker, rawToken, testService.slug, { headers });
+        const res = await validateFrom(attacker, rawToken, { headers });
         assert.strictEqual(res.status, 403, JSON.stringify(headers));
       }
       for (const key of ["origin", "callerOrigin", "domain", "host", "ip"]) {
-        const res = await validateFrom(attacker, rawToken, testService.slug, { body: { [key]: "work.daywalker.dev" } });
+        const res = await validateFrom(attacker, rawToken, { body: { [key]: "work.daywalker.dev" } });
         assert.strictEqual(res.status, 403, `body "${key}"`);
       }
 
@@ -280,23 +279,23 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       assert.strictEqual(spoofedHop.status, 403);
 
       // 3. Connecting from an IP the domain resolves to succeeds (IPv4 and IPv6)
-      assert.strictEqual((await validateFrom("68.183.100.87", rawToken, testService.slug)).status, 200);
-      assert.strictEqual((await validateFrom("2604:A880:400:D1::1", rawToken, testService.slug)).status, 200);
+      assert.strictEqual((await validateFrom("68.183.100.87", rawToken)).status, 200);
+      assert.strictEqual((await validateFrom("2604:A880:400:D1::1", rawToken)).status, 200);
 
       // 4. Rejections name the IP that was checked
-      const rejected = await validateFrom(attacker, rawToken, testService.slug);
+      const rejected = await validateFrom(attacker, rawToken);
       const body = await rejected.json();
       assert.strictEqual(body.valid, false);
       assert.ok(body.message.includes(attacker));
 
       // 5. A server naming itself is accepted once DNS confirms the name points at its IP
-      const named = await validateFrom("68.183.100.87", rawToken, testService.slug, {
+      const named = await validateFrom("68.183.100.87", rawToken, {
         headers: { "X-Caller-Origin": "work.daywalker.dev" },
       });
       assert.strictEqual(named.status, 200);
 
       // 6. No verifiable connecting IP at all: an allowlisted token is refused
-      const noIp = await validateFrom(null, rawToken, testService.slug, { headers: { Origin: "https://work.daywalker.dev" } });
+      const noIp = await validateFrom(null, rawToken, { headers: { Origin: "https://work.daywalker.dev" } });
       assert.strictEqual(noIp.status, 403);
     } finally {
       setDnsOverridesForTests(null);
@@ -317,14 +316,14 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     try {
       const fromBlah = { headers: { Origin: "https://blah.daywalker.dev" } };
       // Request really comes from blah.daywalker.dev's IP
-      assert.strictEqual((await validateFrom("159.203.10.20", rawToken, testService.slug, fromBlah)).status, 200);
+      assert.strictEqual((await validateFrom("159.203.10.20", rawToken, fromBlah)).status, 200);
       // Same Origin header sent from somewhere else
-      const forged = await validateFrom("45.33.32.156", rawToken, testService.slug, fromBlah);
+      const forged = await validateFrom("45.33.32.156", rawToken, fromBlah);
       assert.strictEqual(forged.status, 403);
       assert.match((await forged.json()).message, /blah\.daywalker\.dev.*45\.33\.32\.156/);
       // A host outside the wildcard, even with correct DNS
       setDnsOverridesForTests({ "blah.daywalker.com": ["159.203.10.20"] });
-      const outside = await validateFrom("159.203.10.20", rawToken, testService.slug, {
+      const outside = await validateFrom("159.203.10.20", rawToken, {
         headers: { Origin: "https://blah.daywalker.com" },
       });
       assert.strictEqual(outside.status, 403);
@@ -355,7 +354,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       });
       return rawToken;
     };
-    const body = (rawToken: string) => JSON.stringify({ token: rawToken, serviceSlug: testService.slug });
+    const body = (rawToken: string) => JSON.stringify({ token: rawToken });
     const fromAppPlatform = { "X-Forwarded-For": "161.35.49.99" };
 
     try {
@@ -363,13 +362,13 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
       const wildcard = await make(["*.daywalker.dev"]);
 
       // Unsigned: rejected (the DNS check can't match the egress IP)
-      const unsigned = await validateFrom("161.35.49.99", exact, testService.slug, {
+      const unsigned = await validateFrom("161.35.49.99", exact, {
         headers: { Origin: "https://sonalyze.daywalker.dev" },
       });
       assert.strictEqual(unsigned.status, 403);
 
       // No hostname at all (gigpulse): the rejection explains what's missing
-      const anonymous = await validateFrom("142.93.14.5", wildcard, testService.slug);
+      const anonymous = await validateFrom("142.93.14.5", wildcard);
       assert.strictEqual(anonymous.status, 403);
       assert.match((await anonymous.json()).message, /didn't identify its domain: sign it with RFC 9421 Signature headers/);
 

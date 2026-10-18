@@ -44,12 +44,12 @@ const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)
 const CIDR_PATTERN = /^([0-9a-f:.]+)\/(\d{1,3})$/i;
 const MAX_DOMAIN_LOOKUPS = 20;
 
-/** IPv4-mapped IPv6 ("::ffff:203.0.113.7") compares as plain IPv4. */
 export function isValidDomain(host: string): boolean {
   return DOMAIN_PATTERN.test(host) && !net.isIP(host);
 }
 
-export function normalizeIp(ip: string): string {
+/** IPv4-mapped IPv6 ("::ffff:203.0.113.7") compares as plain IPv4. */
+function normalizeIp(ip: string): string {
   const lower = ip.trim().toLowerCase();
   const mapped = lower.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
   return mapped ? mapped[1] : lower;
@@ -324,4 +324,48 @@ export async function isCallerAllowed(
   );
   const hit = results.find((r) => r.ips.includes(ip));
   return hit ? { allowed: true, matched: hit.host, verifiedHost: hit.host, via: "dns" } : { allowed: false };
+}
+
+/**
+ * One-call allowlist check for an incoming request: resolves the trusted IP and claimed
+ * hostnames from its headers, applies isCallerAllowed, and on denial returns the message
+ * to show the caller.
+ */
+export async function verifyCaller(
+  request: Request,
+  allowlist: string[],
+  signedDomain: string | null
+): Promise<{ allowed: true } | { allowed: false; message: string }> {
+  const trustedIp = resolveTrustedClientIp(request);
+  const claimedHosts = claimedHostsFrom(request);
+  const { allowed } = await isCallerAllowed(trustedIp, allowlist, { claimedHosts, signedDomain });
+  if (allowed) return { allowed: true };
+
+  if (signedDomain) {
+    return { allowed: false, message: `Signed domain '${signedDomain}' is not on this API token's allowlist` };
+  }
+  if (claimedHosts.length > 0) {
+    return {
+      allowed: false,
+      message:
+        `Caller '${claimedHosts[0]}' (IP '${trustedIp ?? "unknown"}') is not allowed for this API token. ` +
+        "A hostname only counts if the request is signed for that domain (RFC 9421 Signature headers) or its DNS points to the calling IP.",
+    };
+  }
+  if (!trustedIp) {
+    return { allowed: false, message: "Caller IP could not be verified, so this API token's allowlist can't be satisfied" };
+  }
+  const needsDomain = allowlist.some((e) => {
+    const kind = parseAllowlistEntry(e).kind;
+    return kind === "domain" || kind === "wildcard";
+  });
+  return {
+    allowed: false,
+    message:
+      `Caller IP '${trustedIp}' is not allowed for this API token` +
+      (needsDomain
+        ? ". The allowlist has domain entries, but the request didn't identify its domain: " +
+          "sign it with RFC 9421 Signature headers (see /docs), or send Origin / X-Caller-Origin from a host whose DNS points at this IP."
+        : ""),
+  };
 }

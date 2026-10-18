@@ -201,17 +201,13 @@ const sharedSchemas = {
   },
   TokenValidateRequest: {
     type: "object",
-    required: ["token", "serviceSlug"],
+    required: ["token"],
     properties: {
       token: {
         type: "string",
-        description: "The raw API token provided by the client application (srv_live_...)",
+        description:
+          "The raw API token provided by the client application (srv_live_...). No service is named: the service served is the first one both this token and the calling client's credentials (access token) cover.",
         example: "srv_live_demo111111111111111111111111111111111111111111111111111111111111",
-      },
-      serviceSlug: {
-        type: "string",
-        description: "Unique slug identifier of the target service (e.g. fast-geo-ip)",
-        example: "fast-geo-ip",
       },
     },
   },
@@ -219,7 +215,7 @@ const sharedSchemas = {
     type: "object",
     properties: {
       valid: { type: "boolean", example: true },
-      serviceSlug: { type: "string", example: "fast-geo-ip" },
+      serviceSlug: { type: "string", example: "fast-geo-ip", description: "The service this call was served and rate limited as" },
       services: {
         type: "array",
         items: { type: "string" },
@@ -256,12 +252,6 @@ const sharedSchemas = {
     properties: {
       keyId: { type: "string", example: "key_ed25519_2026_10" },
       domain: { type: "string", example: "api.myservice.com" },
-      serviceSlug: {
-        type: "string",
-        example: "gigpulse",
-        description:
-          "Optional: the service this key will be used for (a comma-separated list is accepted, e.g. `gigpulse,devpulse`). Refused with 403 `service_not_covered` when the API key doesn't cover it (one API key can cover several services).",
-      },
       publicKey: {
         type: "object",
         required: ["kty", "crv", "x"],
@@ -285,34 +275,48 @@ const sharedSchemas = {
       createdAt: { type: "string", format: "date-time" },
     },
   },
-  LeaseIssueRequest: {
+  OAuthTokenRequest: {
     type: "object",
+    required: ["grant_type"],
     properties: {
-      ttlSeconds: { type: "integer", minimum: 3600, maximum: 86400, default: 3600, example: 3600 },
-      services: {
-        type: "array",
-        items: { type: "string" },
-        minItems: 1,
-        example: ["gigpulse"],
+      grant_type: {
+        type: "string",
+        enum: ["client_credentials", "refresh_token"],
+        example: "client_credentials",
         description:
-          "Narrow the lease to these service slugs (least privilege). Defaults to every service the API key covers and may use. A slug the key doesn't cover is refused with 403 SERVICE_NOT_GRANTED.",
+          "`client_credentials`: authenticate with the API key (Bearer) and an RFC 9421 signature. `refresh_token`: trade a refresh token for a new access token.",
       },
+      refresh_token: { type: "string", description: "Required for `refresh_token`", example: "eyJhbGciOiJFZERTQSI..." },
+      scope: {
+        type: "string",
+        example: "gigpulse devpulse",
+        description:
+          "Optional space-delimited service slugs to narrow the grant to (least privilege). Defaults to every service the credentials cover and may use. A refresh can narrow the original scope, never widen it. A slug that isn't allowed is refused with 403 `invalid_scope`.",
+      },
+      expires_in: { type: "integer", minimum: 300, maximum: 900, default: 900, description: "Access token lifetime in seconds (5 to 15 minutes)" },
     },
   },
-  LeaseIssueResponse: {
+  OAuthTokenResponse: {
     type: "object",
     properties: {
-      lease: { type: "string", description: "Signed asymmetric EdDSA JWT lease token", example: "eyJhbGciOiJFZERTQSI..." },
-      tokenType: { type: "string", example: "JWT" },
-      expiresAt: { type: "integer", example: 1791565407, description: "Unix seconds" },
+      access_token: { type: "string", description: "Signed EdDSA JWT (`typ: at+jwt`, RFC 9068) listing every granted service, with a `user` object (UUID v7 `id`, `name`, `email`), `jti`, `sid`, `iss`, `aud`, `iat`, `nbf` and `exp`", example: "eyJhbGciOiJFZERTQSI..." },
+      token_type: { type: "string", example: "Bearer" },
+      expires_in: { type: "integer", example: 900, description: "Seconds until the access token expires" },
+      expires_at: { type: "integer", example: 1791565407, description: "Unix seconds" },
+      refresh_token: {
+        type: "string",
+        description: "Single-use (refresh token rotation): every refresh returns a new one and the old one stops working. Tokens of one session form a family stored in the database; replaying any used one revokes the whole family and the client must authenticate again.",
+      },
+      refresh_expires_in: { type: "integer", example: 2592000, description: "Seconds until the session ends and the client must authenticate again" },
+      scope: { type: "string", example: "gigpulse devpulse" },
       services: {
         type: "array",
         items: { type: "string" },
         example: ["gigpulse", "devpulse"],
         description:
-          "Every service slug the lease is valid for. The JWT carries the same list in its `services` claim and in `aud`; `service` / `limits` / `features` describe the first one, and `service_limits` / `service_features` every one by slug.",
+          "Every service slug the access token is valid for. The JWT carries the same list in its `services` claim and in `aud`; `service` / `limits` / `features` describe the first one, and `service_limits` / `service_features` every one by slug.",
       },
-      jwksUri: { type: "string", example: "https://auth.daywalker.dev/.well-known/jwks.json" },
+      jwks_uri: { type: "string", example: "https://auth.daywalker.dev/.well-known/jwks.json" },
     },
   },
   JwksResponse: {
@@ -696,8 +700,8 @@ const userPaths = {
   "/.well-known/jwks.json": {
     get: {
       tags: ["Authentication"],
-      summary: "Public JWKS for JWT offline lease verification",
-      description: "Daywalker Auth's public lease-signing keys conforming to RFC 7517. Used to verify offline EdDSA lease JWT tokens locally.",
+      summary: "Public JWKS for access token verification",
+      description: "Daywalker Auth's public token-signing keys conforming to RFC 7517. Used to verify EdDSA access token JWTs locally.",
       responses: {
         "200": {
           description: "Public JWKS response",
@@ -1119,7 +1123,7 @@ const userPaths = {
       tags: ["Token Validation"],
       summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
       description:
-        "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH).",
+        "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. The request names no service: the service served is the first one that both the validated token and the calling client's credentials cover. Identify the calling client with `Authorization: Bearer <access_token>` from `POST /api/v1/oauth/token` (or sign the request per call). If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH); an expired access token with 401 ACCESS_TOKEN_EXPIRED (refresh it).",
       parameters: SIGNATURE_HEADER_PARAMS,
       requestBody: {
         required: true,
@@ -1135,7 +1139,7 @@ const userPaths = {
           content: { "application/json": { schema: { $ref: "#/components/schemas/TokenValidateResponse" } } },
         },
         "400": {
-          description: "Bad Request (Missing token or serviceSlug)",
+          description: "Bad Request (Missing token)",
           content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
         },
         "401": {
@@ -1144,7 +1148,7 @@ const userPaths = {
         },
         "403": {
           description:
-            "Forbidden (origin not whitelisted, service slug mismatch, service in DRAFT, or service in TESTING and the token isn't owned by an administrator). Successful validations against a TESTING service include `stage: \"testing\"` and an `X-Service-Stage: testing` header.",
+            "Forbidden (origin not whitelisted, no service shared with the caller's credentials (SERVICE_NOT_GRANTED), service in DRAFT, or service in TESTING and the token isn't owned by an administrator). Successful validations against a TESTING service include `stage: \"testing\"` and an `X-Service-Stage: testing` header.",
           content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
         },
         "429": {
@@ -1348,31 +1352,32 @@ const userPaths = {
         },
         "400": { description: "Invalid key format or private key parameters supplied" },
         "401": { description: "Missing or invalid API key" },
-        "403": { description: "Domain not on API key allowlist, or the API key doesn't cover the named service" },
+        "403": { description: "Domain not on API key allowlist" },
       },
     },
   },
-  "/api/v1/leases/issue": {
+  "/api/v1/oauth/token": {
     post: {
       tags: ["Token Validation"],
-      summary: "Issue short-lived asymmetric JWT offline lease",
+      summary: "OAuth 2.0 token endpoint: client credentials and refresh",
       description:
-        "Exchanges an RFC 9421 signed request for a short-lived EdDSA JWT lease token that can be verified locally and offline against Daywalker's JWKS. The lease lists every service the signing API key covers (`services` claim, also set as `aud`), so one set of credentials serves all of a caller's services (e.g. gigpulse and devpulse). Pass `services` to narrow it.",
+        "`grant_type=client_credentials` exchanges the client's credentials (its API key as Bearer plus an RFC 9421 signature from its registered Ed25519 key, from an allowlisted domain/IP) for a short-lived EdDSA access token JWT that lists every service the credentials cover (`services` claim, also set as `aud`) and a rotating refresh token. One set of credentials serves all of a client's services (e.g. gigpulse and devpulse). `grant_type=refresh_token` needs no signature: it returns a new access token and a new refresh token, and ends with the session when the API key or signing key is revoked, the allowlist stops matching, a used refresh token is replayed, or after 30 days. Send JSON or `application/x-www-form-urlencoded`. Access tokens are verified locally against the JWKS, or passed to `POST /api/v1/tokens/validate` as `Authorization: Bearer`.",
       parameters: SIGNATURE_HEADER_PARAMS,
       requestBody: {
-        required: false,
+        required: true,
         content: {
-          "application/json": { schema: { $ref: "#/components/schemas/LeaseIssueRequest" } },
+          "application/json": { schema: { $ref: "#/components/schemas/OAuthTokenRequest" } },
+          "application/x-www-form-urlencoded": { schema: { $ref: "#/components/schemas/OAuthTokenRequest" } },
         },
       },
       responses: {
-        "201": {
-          description: "Lease token issued",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/LeaseIssueResponse" } } },
+        "200": {
+          description: "Access and refresh tokens issued",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/OAuthTokenResponse" } } },
         },
-        "400": { description: "Invalid TTL or request payload" },
-        "401": { description: "Missing or invalid RFC 9421 signature" },
-        "403": { description: "No service active (SERVICE_INACTIVE), or a requested service isn't covered by the key (SERVICE_NOT_GRANTED)" },
+        "400": { description: "`invalid_request`, `unsupported_grant_type`, `invalid_scope` (malformed), or `invalid_grant` (refresh token invalid, used, expired or revoked)" },
+        "401": { description: "`invalid_client`: missing or invalid RFC 9421 signature or API key (see `code`)" },
+        "403": { description: "`access_denied` (allowlist mismatch DOMAIN_MISMATCH, or no service active SERVICE_INACTIVE) or `invalid_scope` (SERVICE_NOT_GRANTED)" },
       },
     },
   },
@@ -2253,7 +2258,7 @@ export const userOpenApiSpec = {
     title: "Service Authorization & Token API (Developer API Key Documentation)",
     version: "1.0.0",
     description:
-      "Public developer API documentation for managing service API tokens, accessing entitled services, verifying token authorization, registering Ed25519 signing keys, requesting offline JWT leases, and inspecting personal usage metrics. (Note: Client Credentials and Administration APIs are restricted to Platform Administrators).",
+      "Public developer API documentation for managing service API tokens, accessing entitled services, verifying token authorization, registering Ed25519 signing keys, obtaining and refreshing client-credentials access tokens, and inspecting personal usage metrics. (Note: Client Credentials and Administration APIs are restricted to Platform Administrators).",
     contact: {
       name: "Platform Support",
       email: "support@platform.local",

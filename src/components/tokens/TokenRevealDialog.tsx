@@ -16,7 +16,6 @@ interface TokenRevealDialogProps {
   onClose: () => void;
   tokenName: string;
   rawSecret: string;
-  serviceSlug?: string;
 }
 
 export function TokenRevealDialog({
@@ -24,7 +23,6 @@ export function TokenRevealDialog({
   onClose,
   tokenName,
   rawSecret,
-  serviceSlug = "fast-geo-ip",
 }: TokenRevealDialogProps) {
   const [copied, setCopied] = useState(false);
 
@@ -40,7 +38,7 @@ export function TokenRevealDialog({
 
   const curlExample = `curl -X POST http://localhost:3000/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
-  -d '{"token": "${rawSecret}", "serviceSlug": "${serviceSlug}"}'`;
+  -d '{"token": "${rawSecret}"}'`;
 
   return (
     <Modal

@@ -16,12 +16,12 @@ function authed(url: string, token: string, init: RequestInit = {}) {
   });
 }
 
-function validate(rawToken: string, serviceSlug: string) {
+function validate(rawToken: string) {
   return validateRoute(
     new Request("http://localhost/api/v1/tokens/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: rawToken, serviceSlug }),
+      body: JSON.stringify({ token: rawToken }),
     })
   );
 }
@@ -105,19 +105,19 @@ describe("DRAFT and TESTING services", () => {
 
   it("DRAFT never validates, even for admin tokens", async () => {
     const raw = await issueToken(admin.user.id, draft.id);
-    const res = await validate(raw, draft.slug);
+    const res = await validate(raw);
     assert.strictEqual(res.status, 403);
     assert.match((await res.json()).message, /draft/i);
   });
 
   it("TESTING validates only for admin-owned tokens", async () => {
     const userRaw = await issueToken(user.user.id, testing.id);
-    const userRes = await validate(userRaw, testing.slug);
+    const userRes = await validate(userRaw);
     assert.strictEqual(userRes.status, 403);
     assert.match((await userRes.json()).message, /testing/i);
 
     const adminRaw = await issueToken(admin.user.id, testing.id);
-    const adminRes = await validate(adminRaw, testing.slug);
+    const adminRes = await validate(adminRaw);
     assert.strictEqual(adminRes.status, 200);
     assert.strictEqual(adminRes.headers.get("X-Service-Stage"), "testing");
     const body = await adminRes.json();

@@ -39,7 +39,6 @@ export default function AdminSettingsPage() {
     setSecretKey,
     setWebhookSecret,
     setCurrency,
-    setTestMode,
     setIsLoading,
     setIsSaving,
     setSaveSuccess,

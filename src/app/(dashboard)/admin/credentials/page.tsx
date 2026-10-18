@@ -12,24 +12,17 @@ import {
   faShield,
   faGlobe,
   faWaveSquare,
-  faLayerGroup,
-  faWandMagicSparkles,
-  faUsers,
   faEye,
   faEyeSlash,
-  faTrashCan,
   faTerminal,
-  faArrowUpRightFromSquare,
   faFilter,
   faRotate,
   faClock,
-  faTowerBroadcast,
-  faBolt,
 } from "@fortawesome/free-solid-svg-icons";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { AVAILABLE_SCOPES, ApiScopeDefinition } from "@/lib/credential";
+import { AVAILABLE_SCOPES } from "@/lib/credential";
 import { Skeleton, SkeletonMetricCard } from "@/components/ui/Skeleton";
 import { Pagination, SearchInput } from "@/components/ui/Pagination";
 

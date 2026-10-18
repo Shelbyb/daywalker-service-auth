@@ -4,10 +4,9 @@ import { dataStore } from "./data-store";
 import { signToken } from "./auth";
 import { createTestSession } from "@/tests/helpers";
 import { POST as userPostRoute } from "@/app/api/v1/admin/users/route";
-import { POST as tierPostRoute, GET as tierGetRoute } from "@/app/api/v1/tiers/route";
+import { POST as tierPostRoute } from "@/app/api/v1/tiers/route";
 import { POST as tierBulkRoute } from "@/app/api/v1/tiers/bulk/route";
 import { POST as tokenPostRoute } from "@/app/api/v1/tokens/route";
-import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 
 describe("Tiers, Admin User Provisioning & Service Token Limits", () => {
   it("should enforce maximum API key limits per user per service", async () => {
