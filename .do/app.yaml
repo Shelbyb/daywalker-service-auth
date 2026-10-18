@@ -21,9 +21,6 @@ ingress:
         prefix: /
 name: daywalker-api-service
 region: nyc
-alerts:
-- rule: DEPLOYMENT_FAILED
-- rule: DOMAIN_FAILED
 services:
 - autoscaling:
     max_instance_count: 6
@@ -76,24 +73,9 @@ services:
     deploy_on_push: true
     repo: shelbyb/daywalker-service-auth
   health_check:
-    failure_threshold: 3
     http_path: /api/health
     initial_delay_seconds: 20
     period_seconds: 15
-    success_threshold: 1
-    timeout_seconds: 5
   http_port: 3000
   instance_size_slug: apps-s-1vcpu-1gb
   name: web
-  termination:
-    drain_seconds: 15
-    grace_period_seconds: 30
-  alerts:
-  - operator: GREATER_THAN
-    rule: CPU_UTILIZATION
-    value: 85
-    window: FIVE_MINUTES
-  - operator: GREATER_THAN
-    rule: MEM_UTILIZATION
-    value: 85
-    window: FIVE_MINUTES
