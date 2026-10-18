@@ -159,7 +159,18 @@ const sharedSchemas = {
       id: { type: "string", example: "tok_12345" },
       name: { type: "string", example: "Production Geo Backend" },
       keyPrefix: { type: "string", example: "srv_live_demo1111..." },
-      serviceId: { type: "string", example: "srv_abc123" },
+      serviceId: { type: "string", example: "srv_abc123", description: "The token's primary service" },
+      additionalServices: {
+        type: "array",
+        description: "Further services this same token covers, so one set of credentials serves several services",
+        items: {
+          type: "object",
+          properties: {
+            serviceId: { type: "string", example: "srv_def456" },
+            service: { $ref: "#/components/schemas/Service" },
+          },
+        },
+      },
       userId: { type: "string", example: "usr_abc123" },
       allowedOrigins: {
         type: "array",
@@ -209,6 +220,12 @@ const sharedSchemas = {
     properties: {
       valid: { type: "boolean", example: true },
       serviceSlug: { type: "string", example: "fast-geo-ip" },
+      services: {
+        type: "array",
+        items: { type: "string" },
+        example: ["fast-geo-ip", "pdf-render"],
+        description: "Every service slug this token can be used for (one entry for single-service tokens)",
+      },
       tokenId: { type: "string", example: "tok_12345" },
       tokenName: { type: "string", example: "Production Geo Backend" },
       userId: { type: "string", example: "usr_abc123" },
@@ -239,6 +256,12 @@ const sharedSchemas = {
     properties: {
       keyId: { type: "string", example: "key_ed25519_2026_10" },
       domain: { type: "string", example: "api.myservice.com" },
+      serviceSlug: {
+        type: "string",
+        example: "gigpulse",
+        description:
+          "Optional: the service this key will be used for (a comma-separated list is accepted, e.g. `gigpulse,devpulse`). Refused with 403 `service_not_covered` when the API key doesn't cover it (one API key can cover several services).",
+      },
       publicKey: {
         type: "object",
         required: ["kty", "crv", "x"],
@@ -266,6 +289,14 @@ const sharedSchemas = {
     type: "object",
     properties: {
       ttlSeconds: { type: "integer", minimum: 3600, maximum: 86400, default: 3600, example: 3600 },
+      services: {
+        type: "array",
+        items: { type: "string" },
+        minItems: 1,
+        example: ["gigpulse"],
+        description:
+          "Narrow the lease to these service slugs (least privilege). Defaults to every service the API key covers and may use. A slug the key doesn't cover is refused with 403 SERVICE_NOT_GRANTED.",
+      },
     },
   },
   LeaseIssueResponse: {
@@ -273,7 +304,14 @@ const sharedSchemas = {
     properties: {
       lease: { type: "string", description: "Signed asymmetric EdDSA JWT lease token", example: "eyJhbGciOiJFZERTQSI..." },
       tokenType: { type: "string", example: "JWT" },
-      expiresAt: { type: "string", format: "date-time" },
+      expiresAt: { type: "integer", example: 1791565407, description: "Unix seconds" },
+      services: {
+        type: "array",
+        items: { type: "string" },
+        example: ["gigpulse", "devpulse"],
+        description:
+          "Every service slug the lease is valid for. The JWT carries the same list in its `services` claim and in `aud`; `service` / `limits` / `features` describe the first one, and `service_limits` / `service_features` every one by slug.",
+      },
       jwksUri: { type: "string", example: "https://auth.daywalker.dev/.well-known/jwks.json" },
     },
   },
@@ -1157,7 +1195,14 @@ const userPaths = {
               required: ["name", "serviceId"],
               properties: {
                 name: { type: "string", example: "Production Backend" },
-                serviceId: { type: "string", example: "srv_abc123" },
+                serviceId: { type: "string", example: "srv_abc123", description: "The token's primary service" },
+                additionalServiceIds: {
+                  type: "array",
+                  items: { type: "string" },
+                  example: ["srv_def456"],
+                  description:
+                    "Other services this token should also cover (you must be entitled to each). One token and one signing key then serve all of them from the same allowed callers.",
+                },
                 allowedOrigins: {
                   type: "array",
                   items: { type: "string" },
@@ -1219,6 +1264,11 @@ const userPaths = {
               type: "object",
               properties: {
                 name: { type: "string", example: "Production Worker Updated" },
+                additionalServiceIds: {
+                  type: "array",
+                  items: { type: "string" },
+                  description: "Replaces the list of additional services the token covers (the primary service is unaffected). Omit to leave unchanged.",
+                },
                 allowedOrigins: {
                   type: "array",
                   items: { type: "string" },
@@ -1298,7 +1348,7 @@ const userPaths = {
         },
         "400": { description: "Invalid key format or private key parameters supplied" },
         "401": { description: "Missing or invalid API key" },
-        "403": { description: "Domain not on API key allowlist" },
+        "403": { description: "Domain not on API key allowlist, or the API key doesn't cover the named service" },
       },
     },
   },
@@ -1307,7 +1357,7 @@ const userPaths = {
       tags: ["Token Validation"],
       summary: "Issue short-lived asymmetric JWT offline lease",
       description:
-        "Exchanges an RFC 9421 signed request for a short-lived EdDSA JWT lease token that can be verified locally and offline against Daywalker's JWKS.",
+        "Exchanges an RFC 9421 signed request for a short-lived EdDSA JWT lease token that can be verified locally and offline against Daywalker's JWKS. The lease lists every service the signing API key covers (`services` claim, also set as `aud`), so one set of credentials serves all of a caller's services (e.g. gigpulse and devpulse). Pass `services` to narrow it.",
       parameters: SIGNATURE_HEADER_PARAMS,
       requestBody: {
         required: false,
@@ -1322,7 +1372,7 @@ const userPaths = {
         },
         "400": { description: "Invalid TTL or request payload" },
         "401": { description: "Missing or invalid RFC 9421 signature" },
-        "403": { description: "Service inactive or not entitled" },
+        "403": { description: "No service active (SERVICE_INACTIVE), or a requested service isn't covered by the key (SERVICE_NOT_GRANTED)" },
       },
     },
   },

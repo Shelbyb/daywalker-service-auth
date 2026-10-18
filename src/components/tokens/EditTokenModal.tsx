@@ -6,11 +6,14 @@ import { Button } from "../ui/Button";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faGlobe } from "@fortawesome/free-solid-svg-icons";
 import { TokenItem } from "./TokenTable";
+import { ServiceCoverageField, type CoverageServiceOption } from "./ServiceCoverageField";
 
 interface EditTokenModalProps {
   isOpen: boolean;
   onClose: () => void;
   token: TokenItem | null;
+  /** Services the user can add to the token. */
+  services?: CoverageServiceOption[];
   onTokenUpdated: (token: any) => void;
 }
 
@@ -18,10 +21,12 @@ export function EditTokenModal({
   isOpen,
   onClose,
   token,
+  services = [],
   onTokenUpdated,
 }: EditTokenModalProps) {
   const [name, setName] = useState("");
   const [allowedOrigins, setAllowedOrigins] = useState("");
+  const [additionalServiceIds, setAdditionalServiceIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -29,6 +34,7 @@ export function EditTokenModal({
     if (token) {
       setName(token.name || "");
       setAllowedOrigins((token.allowedOrigins || []).join(", "));
+      setAdditionalServiceIds((token.additionalServices || []).map((a) => a.serviceId));
       setErrorMsg("");
     }
   }, [token, isOpen]);
@@ -51,12 +57,17 @@ export function EditTokenModal({
         .map((o) => o.trim())
         .filter(Boolean);
 
+      const originalIds = (token.additionalServices || []).map((a) => a.serviceId).sort();
+      const coverageChanged = JSON.stringify(originalIds) !== JSON.stringify([...additionalServiceIds].sort());
+
       const res = await fetch(`/api/v1/tokens/${token.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
           allowedOrigins: originsList,
+          // Only sent when changed, so services you've since lost access to don't block other edits
+          ...(coverageChanged ? { additionalServiceIds } : {}),
         }),
       });
 
@@ -120,6 +131,13 @@ export function EditTokenModal({
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
           />
         </div>
+
+        <ServiceCoverageField
+          services={services}
+          primaryServiceId={token.serviceId}
+          selectedIds={additionalServiceIds}
+          onChange={setAdditionalServiceIds}
+        />
 
         {/* Whitelisted Domains / IP Addresses */}
         <div>
