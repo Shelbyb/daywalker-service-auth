@@ -89,6 +89,40 @@ curl -X POST ${HOST}/api/v1/tokens/validate \\
 
 > Getting **401** with only the token in the body? The token is unknown, revoked, expired, or its format is wrong: the response body's ¦error¦ says which. Authorization headers are **optional** on this endpoint.
 
+The same call with the Node.js SDK (¦@shelbyb/daywalker-sdk¦), which signs the request for you:
+
+¦¦¦typescript
+import { daywalker } from "@shelbyb/daywalker-sdk";
+
+const result = await daywalker().validateToken({ token: incomingUserToken });
+if (!result.valid) console.warn("Rejected", result.error, result.message);
+¦¦¦
+
+There is no official SDK for Python, Go or Ruby yet. Reference examples (an [RFC 9421](/docs/request-signing) signed request using ¦DAYWALKER_API_KEY¦, ¦DAYWALKER_KEY_ID¦ and ¦DAYWALKER_SIGNING_KEY¦, a base64 PKCS#8 Ed25519 key) are in the [SDK repository](https://github.com/Shelbyb/daywalker-sdk/tree/main/examples). Core of each:
+
+¦¦¦python
+# Python (pip install cryptography)
+body = json.dumps({"token": token}, separators=(",", ":")).encode()
+digest = "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode() + ":"
+sig = base64.b64encode(key.sign(signature_base.encode())).decode()  # key: Ed25519 private key
+# POST body with Authorization: Bearer <api key>, Content-Digest, Signature-Input, Signature
+¦¦¦
+
+¦¦¦go
+// Go (stdlib)
+sum := sha256.Sum256(body)
+digest := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+sig := ed25519.Sign(privateKey, []byte(signatureBase))
+¦¦¦
+
+¦¦¦ruby
+# Ruby (stdlib openssl)
+digest = "sha-256=:#{Base64.strict_encode64(Digest::SHA256.digest(body))}:"
+sig = Base64.strict_encode64(key.sign(nil, signature_base))
+¦¦¦
+
+The signature base is the lines ¦"@method": POST¦, ¦"@path": /api/v1/tokens/validate¦, ¦"@authority": <host>¦, ¦"content-digest": <digest>¦ and ¦"@signature-params": <params>¦ joined with newlines.
+
 A successful response (¦200¦):
 
 ¦¦¦json
@@ -188,9 +222,29 @@ DAYWALKER_API_KEY=srv_live_… npx daywalker init --domain gigpulse.example.com
 DAYWALKER_API_KEY=srv_live_… npx daywalker init --domain devpulse.example.com
 ¦¦¦
 
+With the SDK, every app uses the same ¦DAYWALKER_API_KEY¦ and no service is named in code:
+
+¦¦¦typescript
+import { daywalker } from "@shelbyb/daywalker-sdk";
+
+const client = daywalker(); // same API key in every app; each app has its own domain and signing key
+const result = await client.validateToken({ token: incomingUserToken });
+if (result.valid) console.log(result.services); // ["gigpulse", "devpulse"]
+¦¦¦
+
 # Reading the services
 
 The access token from the [client credentials flow](/docs/client-credentials) lists every usable service in ¦services¦ (identical to ¦aud¦). Send ¦"scope": "devpulse"¦ to narrow it; a slug the token doesn't cover is refused with ¦403 invalid_scope¦.
+
+With the SDK:
+
+¦¦¦typescript
+const tokens = await client.getTokens();
+tokens.services; // ["gigpulse", "devpulse"] (also the JWT's services and aud claims)
+
+// Least privilege: 403 SERVICE_NOT_GRANTED for a service the key doesn't cover
+await client.getTokens({ scope: ["devpulse"], expiresIn: 600 });
+¦¦¦
 
 Only services usable right now are listed: not inactive, archived or ¦DRAFT¦, not ¦TESTING¦ (unless the owner is an admin), and still entitled. When validating, Daywalker serves the first service that both the user's token and the caller's access token cover, or answers ¦403 SERVICE_NOT_GRANTED¦.
 `),
@@ -224,6 +278,20 @@ curl -X POST ${HOST}/api/v1/oauth/token <signed headers> -H "DPoP: $DPOP_PROOF" 
 
 Optional body fields: ¦scope¦ (a subset of your services) and ¦expires_in¦ (300 to 900 seconds).
 
+With the SDK the grant, DPoP key and proofs are handled for you:
+
+¦¦¦typescript
+import { Daywalker } from "@shelbyb/daywalker-sdk";
+
+const client = new Daywalker({
+  apiKey: process.env.DAYWALKER_API_KEY, // used only at the token endpoint
+  signingKey: process.env.DAYWALKER_SIGNING_KEY, // signs the grant (RFC 9421)
+});
+
+const tokens = await client.getTokens({ scope: ["gigpulse"], expiresIn: 600 });
+console.log(tokens.services);
+¦¦¦
+
 ¦¦¦json
 {
   "access_token": "eyJhbGciOiJFZERTQSI…",
@@ -239,7 +307,14 @@ Optional body fields: ¦scope¦ (a subset of your services) and ¦expires_in¦ (
 
 # 2. Refresh
 
-No signature needed, only the refresh token and a DPoP proof from the **same key**:
+No signature needed, only the refresh token and a DPoP proof from the **same key**. With the SDK, ¦client.accessToken()¦ refreshes automatically (and re-authenticates when the session ended), or call ¦client.refreshTokens()¦ yourself:
+
+¦¦¦typescript
+const accessToken = await client.accessToken(); // always fresh; refreshes are serialized
+const rotated = await client.refreshTokens(); // new access token + new refresh token
+¦¦¦
+
+Raw HTTP:
 
 ¦¦¦bash
 curl -X POST ${HOST}/api/v1/oauth/token -H "Content-Type: application/json" -H "DPoP: $DPOP_PROOF" \\
@@ -250,7 +325,7 @@ Refresh tokens rotate and are single use. Re-sending an old one is treated as th
 
 # 3. Use the access token
 
-Send ¦Authorization: DPoP <access_token>¦ plus a fresh DPoP proof on [validate](/docs/validating-tokens), or verify the JWT locally against the [JWKS](/.well-known/jwks.json) (¦typ: at+jwt¦). An expired token returns ¦401 ACCESS_TOKEN_EXPIRED¦: refresh and retry.
+With the SDK, ¦client.validateToken()¦ sends ¦Authorization: DPoP <access_token>¦ plus a fresh proof for you. Without it, send ¦Authorization: DPoP <access_token>¦ plus a fresh DPoP proof on [validate](/docs/validating-tokens), or verify the JWT locally against the [JWKS](/.well-known/jwks.json) (¦typ: at+jwt¦). An expired token returns ¦401 ACCESS_TOKEN_EXPIRED¦: refresh and retry.
 
 # Sender-constrained tokens (DPoP)
 
@@ -259,6 +334,12 @@ Every token is bound to a key only your client holds (RFC 9449). The proof is a 
 - DPoP is **mandatory**: missing or mismatched proofs get ¦DPOP_REQUIRED¦ / ¦INVALID_DPOP_PROOF¦.
 - Proofs are valid for 60 seconds and once only (¦DPOP_REPLAY¦).
 - Never put a private key in ¦jwk¦.
+
+The SDK generates the DPoP key in memory and attaches a fresh proof (with ¦ath¦) to every call; there is nothing to implement. Outbound calls to other services can use it too:
+
+¦¦¦typescript
+const res = await client.fetch("https://api.example.com/data"); // adds Authorization: DPoP + proof
+¦¦¦
 
 # Token endpoint errors
 
@@ -283,6 +364,20 @@ Every token is bound to a key only your client holds (RFC 9449). The proof is a 
 
 ¦npx daywalker init --domain myservice.example.com¦ generates a key pair, registers the public key and sets ¦DAYWALKER_DOMAIN¦ and ¦DAYWALKER_SIGNING_KEY¦. The SDK then signs every call for you.
 
+¦¦¦typescript
+import { Daywalker } from "@shelbyb/daywalker-sdk";
+import { fileKeyStore } from "@shelbyb/daywalker-sdk/keystore/file";
+
+// Or skip init: the key is generated, registered and saved on first use
+const client = new Daywalker({
+  apiKey: process.env.DAYWALKER_API_KEY,
+  keyStore: fileKeyStore(), // .daywalker/signing-key.json
+});
+await client.validateToken({ token: incomingUserToken }); // signed automatically
+¦¦¦
+
+Other SDK commands: ¦npx daywalker keys¦ lists registered keys and ¦npx daywalker revoke <keyId>¦ revokes one.
+
 # Manually
 
 **1. Generate a key pair:** ¦npm run signing-key:generate -- api.myapp.com¦
@@ -294,6 +389,8 @@ curl -X POST ${HOST}/api/v1/keys/register \\
   -H "Authorization: Bearer $DAYWALKER_API_KEY" -H "Content-Type: application/json" \\
   -d '{"keyId":"key_ed25519_2026_10","domain":"api.myapp.com","publicKey":{"kty":"OKP","crv":"Ed25519","x":"…"}}'
 ¦¦¦
+
+The SDK has no separate manual-registration call: ¦init¦ or a ¦keyStore¦ performs steps 1 and 2 (the curl calls are the equivalent raw requests), and ¦validateToken()¦ performs step 3.
 
 **3. Send signed requests:**
 
@@ -340,6 +437,14 @@ Browsers can't sign because the private key would be exposed. Have your backend 
 | ¦DPOP_REQUIRED¦ / ¦INVALID_DPOP_PROOF¦ | A DPoP access token needs a fresh proof from the same key on every call. |
 | ¦ACCESS_TOKEN_EXPIRED¦ | Refresh the access token and retry. |
 | ¦SERVICE_NOT_GRANTED¦ | The token and your credentials share no service. |
+
+# Checking your service credentials
+
+With the SDK, ¦validateServiceCredentials()¦ checks whether your service can still get a token (a revoked API key, unregistered signing key or allowlist mismatch show up here). If the grant fails, ¦validateToken()¦ returns ¦503 SERVICE_UNAVAILABLE¦ rather than a ¦401¦ for the caller's token.
+
+¦¦¦typescript
+const health = await client.validateServiceCredentials();
+¦¦¦
 
 # Getting a 401 from validate
 

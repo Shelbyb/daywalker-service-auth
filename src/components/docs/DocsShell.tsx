@@ -76,7 +76,7 @@ function DocsNav({ active }: { active?: string }) {
 /** Chrome for the user docs: header, a sidebar of every page (a disclosure on small screens) and the content. */
 export function DocsShell({ active, children }: { active?: string; children: ReactNode }) {
   return (
-    <div className="relative flex min-h-screen flex-col bg-slate-950 text-slate-100">
+    <div className="relative flex min-h-[calc(100vh-4rem)] flex-col bg-slate-950 text-slate-100">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-80"
@@ -84,7 +84,7 @@ export function DocsShell({ active, children }: { active?: string; children: Rea
           background: `radial-gradient(60% 100% at 20% 0%, ${tint("#6366f1", 18)}, transparent), radial-gradient(40% 80% at 90% 0%, ${tint("#34d399", 10)}, transparent)`,
         }}
       />
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
+      <header className="relative z-10 border-b border-slate-800 bg-slate-950/80 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
             <BrandLogo size={28} />

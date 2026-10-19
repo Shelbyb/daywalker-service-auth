@@ -92,7 +92,7 @@ export default function ApiDocsPage() {
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100">
       {/* Navigation Header */}
-      <header className="border-b border-slate-800 bg-slate-950 px-6 py-4 sticky top-0 z-30 shadow-md">
+      <header className="border-b border-slate-800 bg-slate-950 px-6 py-4 relative z-10 shadow-md">
         <div className="mx-auto flex max-w-7xl flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center space-x-3">
             <Link
