@@ -41,26 +41,23 @@ const SIGNATURE_HEADER_PARAMS = [
     name: "Signature-Input",
     in: "header",
     required: false,
-    schema: {
-      type: "string",
-      example: 'sig1=("@method" "@path" "@authority" "content-digest");created=1791561807;keyid="key_ed25519_2026_10";alg="ed25519"',
-    },
+    schema: { type: "string" },
     description:
-      "RFC 9421 signature parameters. `created` must be within 300 seconds of the server clock and `alg` must be `ed25519`. The `keyid` must be registered via POST /api/v1/keys/register.",
+      "OPTIONAL. Leave empty in Swagger UI (it cannot compute signatures; placeholder values are rejected with 401). RFC 9421 signature parameters, e.g. `sig1=(\"@method\" \"@path\" \"@authority\" \"content-digest\");created=<unix>;keyid=\"<keyId>\";alg=\"ed25519\"`. `created` must be within 300 seconds of the server clock. The `keyid` must be registered via POST /api/v1/keys/register.",
   },
   {
     name: "Signature",
     in: "header",
     required: false,
-    schema: { type: "string", example: "sig1=:BASE64:" },
-    description: "RFC 9421 Ed25519 signature over the signature base of the covered components. Each signature is single-use.",
+    schema: { type: "string" },
+    description: "OPTIONAL. Leave empty unless sending a real signed request. Format `sig1=:<base64>:`. RFC 9421 Ed25519 signature over the signature base of the covered components. Each signature is single-use.",
   },
   {
     name: "Content-Digest",
     in: "header",
     required: false,
-    schema: { type: "string", example: "sha-256=:BASE64:" },
-    description: "RFC 9530 SHA-256 digest of the exact request body. A mismatch is rejected with 400 DIGEST_MISMATCH.",
+    schema: { type: "string" },
+    description: "OPTIONAL. Leave empty unless sending a real signed request. Format `sha-256=:<base64>:`. RFC 9530 SHA-256 digest of the exact request body. A mismatch is rejected with 400 DIGEST_MISMATCH.",
   },
 ];
 
