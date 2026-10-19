@@ -80,6 +80,11 @@ const sharedSecuritySchemes = {
     bearerFormat: "JWT",
     description: "JWT access token or Bearer API key (`srv_live_...`) for authentication.",
   },
+  DPoPAuth: {
+    type: "http" as const,
+    scheme: "bearer",
+    description: "OAuth 2.0 DPoP access token passed as `Authorization: DPoP <token>` accompanied by a `DPoP` proof header.",
+  },
   ClientIdAuth: {
     type: "apiKey" as const,
     in: "header" as const,
@@ -244,6 +249,52 @@ const sharedSchemas = {
           limit: { type: "integer", example: 1000 },
           remaining: { type: "integer", example: 999 },
           reset: { type: "integer", example: 1775003540, description: "Unix seconds when remaining next increases" },
+        },
+      },
+    },
+  },
+  TokenValidationErrorResponse: {
+    type: "object",
+    properties: {
+      valid: { type: "boolean", example: false },
+      error: {
+        type: "string",
+        example: "INVALID_TOKEN",
+        description:
+          "Error code identifying the validation failure (e.g. INVALID_REQUEST, INVALID_TOKEN, REVOKED, EXPIRED, ACCESS_TOKEN_EXPIRED, DOMAIN_MISMATCH, SERVICE_NOT_GRANTED, SERVICE_REVOKED, SERVICE_SUSPENDED, STAGE_REJECTION, RATE_LIMITED).",
+      },
+      message: { type: "string", example: "Invalid or nonexistent API token" },
+      allowedOrigins: {
+        type: "array",
+        items: { type: "string" },
+        nullable: true,
+        example: ["api.myapp.com"],
+        description: "List of allowed caller origins (returned on DOMAIN_MISMATCH).",
+      },
+      retryAfter: {
+        type: "integer",
+        nullable: true,
+        example: 12,
+        description: "Seconds until rate limit reset (returned on 429 RATE_LIMITED).",
+      },
+      rateLimit: {
+        type: "object",
+        nullable: true,
+        description: "Per-minute sliding rate limit window (returned on 429 RATE_LIMITED).",
+        properties: {
+          limit: { type: "integer", example: 120 },
+          remaining: { type: "integer", example: 0 },
+          reset: { type: "integer", example: 1775000000 },
+        },
+      },
+      rateLimitHourly: {
+        type: "object",
+        nullable: true,
+        description: "Per-hour sliding rate limit window (returned on 429 RATE_LIMITED).",
+        properties: {
+          limit: { type: "integer", example: 3000 },
+          remaining: { type: "integer", example: 850 },
+          reset: { type: "integer", example: 1775003540 },
         },
       },
     },
@@ -683,6 +734,67 @@ const sharedSchemas = {
     properties: {
       error: { type: "string", example: "Unauthorized" },
       message: { type: "string", example: "Invalid or revoked token" },
+    },
+  },
+  TokenUsageLog: {
+    type: "object",
+    properties: {
+      id: { type: "string", example: "log_123" },
+      tokenId: { type: "string", example: "tok_12345" },
+      serviceId: { type: "string", example: "srv_abc123" },
+      statusCode: { type: "integer", example: 200 },
+      errorCode: { type: "string", nullable: true, example: null },
+      errorMessage: { type: "string", nullable: true, example: null },
+      origin: { type: "string", nullable: true, example: "https://api.myapp.com" },
+      referer: { type: "string", nullable: true, example: "https://api.myapp.com/docs" },
+      ipAddress: { type: "string", nullable: true, example: "192.168.1.10" },
+      userAgent: { type: "string", nullable: true, example: "Mozilla/5.0" },
+      timestamp: { type: "string", format: "date-time" },
+      service: {
+        type: "object",
+        nullable: true,
+        properties: {
+          name: { type: "string", example: "Fast Geo IP API" },
+          slug: { type: "string", example: "fast-geo-ip" },
+        },
+      },
+      apiToken: {
+        type: "object",
+        nullable: true,
+        properties: {
+          name: { type: "string", example: "Production Geo Backend" },
+          keyPrefix: { type: "string", example: "srv_live_demo1111..." },
+        },
+      },
+    },
+  },
+  TokenLogsResponse: {
+    type: "object",
+    properties: {
+      success: { type: "boolean", example: true },
+      logs: {
+        type: "array",
+        items: { $ref: "#/components/schemas/TokenUsageLog" },
+      },
+      total: { type: "integer", example: 1 },
+      page: { type: "integer", example: 1 },
+      pageSize: { type: "integer", example: 50 },
+      totalPages: { type: "integer", example: 1 },
+    },
+  },
+  TokenIdLogsResponse: {
+    type: "object",
+    properties: {
+      success: { type: "boolean", example: true },
+      token: { $ref: "#/components/schemas/ApiToken" },
+      logs: {
+        type: "array",
+        items: { $ref: "#/components/schemas/TokenUsageLog" },
+      },
+      total: { type: "integer", example: 1 },
+      page: { type: "integer", example: 1 },
+      pageSize: { type: "integer", example: 50 },
+      totalPages: { type: "integer", example: 1 },
     },
   },
 };
@@ -1131,8 +1243,25 @@ const userPaths = {
       tags: ["Token Validation"],
       summary: "Validate an incoming service API token (Downstream NPM Packages / Microservices)",
       description:
-        "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. The request names no service: the service served is the first one that both the validated token and the calling client's credentials cover. Identify the calling client with `Authorization: DPoP <access_token>` from `POST /api/v1/oauth/token` (or sign the request per call). DPoP is mandatory (RFC 9449): the access token must come with a `DPoP` proof header (`htm`, `htu`, `iat`, `jti`, `ath`); bearer or unbound tokens get 401 DPOP_REQUIRED / INVALID_DPOP_PROOF / DPOP_REPLAY. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH); an expired access token with 401 ACCESS_TOKEN_EXPIRED (refresh it).",
-      parameters: SIGNATURE_HEADER_PARAMS,
+        "High-performance validation endpoint. Checks token authenticity, active status, expiration, per-service entitlement boundaries, and Valkey sliding-window rate limiting. The request names no service: the service served is the first one that both the validated token and the calling client's credentials cover. Validating a token can be performed as a public request with just the user's `token` in the JSON body, or caller provenance can be asserted via `Authorization: DPoP <access_token>` (with mandatory `DPoP` proof header) from `POST /api/v1/oauth/token` or via RFC 9421 per-request HTTP Message Signatures. If the token has an allowlist, the caller must match it, using headers only (never body fields). The caller's real connecting IP (as reported by the edge) is checked against IP and CIDR entries. Domain and wildcard entries match a proven hostname: sign the request for your domain with RFC 9421 Signature-Input/Signature headers and an RFC 9530 Content-Digest (works from any host, CDN, or serverless platform), or send your hostname in Origin / Referer / X-Caller-Origin when its DNS records point at the IP you connect from. An invalid signature is rejected with 401 (INVALID_SIGNATURE) or 400 (DIGEST_MISMATCH); an expired access token with 401 ACCESS_TOKEN_EXPIRED (refresh it).",
+      security: [],
+      parameters: [
+        {
+          name: "Authorization",
+          in: "header",
+          required: false,
+          schema: { type: "string" },
+          description: "Optional caller credentials: `DPoP <access_token>` or `Bearer <DAYWALKER_API_KEY>` for RFC 9421 signed requests.",
+        },
+        {
+          name: "DPoP",
+          in: "header",
+          required: false,
+          schema: { type: "string" },
+          description: "DPoP proof JWT (RFC 9449) required when presenting a DPoP access token in Authorization.",
+        },
+        ...SIGNATURE_HEADER_PARAMS,
+      ],
       requestBody: {
         required: true,
         content: {
@@ -1147,23 +1276,49 @@ const userPaths = {
           content: { "application/json": { schema: { $ref: "#/components/schemas/TokenValidateResponse" } } },
         },
         "400": {
-          description: "Bad Request (Missing token)",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+          description: "Bad Request (Missing token or signature digest mismatch)",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/TokenValidationErrorResponse" } } },
         },
         "401": {
-          description: "Unauthorized (Invalid, revoked, or expired token)",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+          description: "Unauthorized (Invalid, nonexistent, revoked, or expired API token, or invalid caller credentials/signature)",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/TokenValidationErrorResponse" } } },
         },
         "403": {
           description:
-            "Forbidden (origin not whitelisted, no service shared with the caller's credentials (SERVICE_NOT_GRANTED), service in DRAFT, or service in TESTING and the token isn't owned by an administrator). Successful validations against a TESTING service include `stage: \"testing\"` and an `X-Service-Stage: testing` header.",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+            "Forbidden (domain/origin not allowlisted DOMAIN_MISMATCH, no service shared with caller credentials SERVICE_NOT_GRANTED, service suspended/revoked, service in DRAFT, or service in TESTING without admin token).",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/TokenValidationErrorResponse" } } },
         },
         "429": {
           description:
-            "Per-minute or per-hour limit exceeded. Retry-After gives the seconds until the blocking window has room; refused requests don't count toward either window.",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } },
+            "Per-minute or per-hour rate limit exceeded. Retry-After gives seconds until window capacity opens.",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/TokenValidationErrorResponse" } } },
         },
+      },
+    },
+  },
+  "/api/v1/tokens/logs": {
+    get: {
+      tags: ["Token Management"],
+      summary: "List usage telemetry logs for API tokens",
+      description: "Returns paginated request and validation telemetry logs across user tokens (or all tokens for admin).",
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }],
+      parameters: [
+        { name: "tokenId", in: "query", schema: { type: "string" }, description: "Filter by token ID" },
+        { name: "serviceId", in: "query", schema: { type: "string" }, description: "Filter by service ID" },
+        { name: "origin", in: "query", schema: { type: "string" }, description: "Filter by caller origin" },
+        { name: "status", in: "query", schema: { type: "string" }, description: "Filter by status: 'errors', 'rate_limited', 'success', or HTTP status code" },
+        { name: "search", in: "query", schema: { type: "string" }, description: "Search query across IP, origin, referer, or error" },
+        { name: "period", in: "query", schema: { type: "string", enum: ["24h", "7d", "30d", "all"], default: "7d" } },
+        { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+        { name: "limit", in: "query", schema: { type: "integer", default: 50 } },
+      ],
+      responses: {
+        "200": {
+          description: "Token usage logs",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/TokenLogsResponse" } } },
+        },
+        "401": { description: "Unauthorized" },
+        "403": { description: "Forbidden" },
       },
     },
   },
@@ -1309,6 +1464,32 @@ const userPaths = {
       ],
       responses: {
         "200": { description: "Token revoked successfully" },
+        "404": { description: "Token not found" },
+      },
+    },
+  },
+  "/api/v1/tokens/{id}/logs": {
+    get: {
+      tags: ["Token Management"],
+      summary: "List usage telemetry logs for a specific API token",
+      description: "Returns paginated request and validation telemetry logs for the specified token ID.",
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }],
+      parameters: [
+        { name: "id", in: "path", required: true, schema: { type: "string" }, description: "Token ID" },
+        { name: "origin", in: "query", schema: { type: "string" }, description: "Filter by caller origin" },
+        { name: "status", in: "query", schema: { type: "string" }, description: "Filter by status: 'errors', 'rate_limited', 'success', or HTTP status code" },
+        { name: "search", in: "query", schema: { type: "string" }, description: "Search query across IP, origin, referer, or error" },
+        { name: "period", in: "query", schema: { type: "string", enum: ["24h", "7d", "30d", "all"], default: "7d" } },
+        { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+        { name: "limit", in: "query", schema: { type: "integer", default: 50 } },
+      ],
+      responses: {
+        "200": {
+          description: "Token usage logs for specific token",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/TokenIdLogsResponse" } } },
+        },
+        "401": { description: "Unauthorized" },
+        "403": { description: "Forbidden" },
         "404": { description: "Token not found" },
       },
     },
@@ -2482,6 +2663,7 @@ export const userOpenApiSpec = {
     securitySchemes: {
       ApiKeyAuth: sharedSecuritySchemes.ApiKeyAuth,
       BearerAuth: sharedSecuritySchemes.BearerAuth,
+      DPoPAuth: sharedSecuritySchemes.DPoPAuth,
     },
     schemas: sharedSchemas,
   },
