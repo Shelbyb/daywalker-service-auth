@@ -68,7 +68,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Outage Resilience:** Seamless in-memory fallback for token caching and sliding windows if Valkey or PostgreSQL connections undergo maintenance or restart.
 - **Admin Analytics Dashboard:** Aggregate validation throughput across 24h, 7d, 30d, and all-time windows with visual trend charts, most popular service detection, error/rate-limit hit rates, and token usage frequency leaderboards.
 - **System Status Page:** Admin-only live health of PostgreSQL, Valkey, Stripe, SMTP (Resend), and Twilio, at **Admin → System Status**.
-- **Public OpenAPI 3.0 / Swagger UI:** Interactive documentation at `/docs` and `/api/docs`.
+- **Public OpenAPI 3.0 / Swagger UI:** User guides at `/docs` and interactive Swagger UI at `/docs/api` (raw spec at `/api/docs`).
 - **Stripe Billing:** Self-service tier upgrades through Stripe Checkout (subscriptions or one-time), with access granted only after a signature-verified Stripe webhook confirms payment, and downgrades when subscriptions end.
 - **Billing Webhook Provisioning:** `POST /api/v1/webhooks/provision` (shared-secret authenticated) for other checkout platforms to grant and revoke entitlements.
 - **Account Security:** Two-factor authentication by authenticator app (TOTP) or SMS (Twilio Verify) with shared recovery codes, password reset by email, email invites, revocable sessions ("sign out everywhere"), login rate limiting, and a full audit log.
@@ -93,7 +93,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 | SMS | [Twilio Verify](https://www.twilio.com/docs/verify) (REST over `fetch`, no SDK) | SMS two-factor codes |
 | Payments | [Stripe](https://stripe.com/) (`stripe` 23) | Checkout sessions, subscriptions, signed webhooks |
 | Email | [Nodemailer](https://nodemailer.com/) 10 over SMTP | Invites, verification, and password resets via any SMTP provider (e.g. Resend) |
-| API Docs | [Swagger UI](https://swagger.io/tools/swagger-ui/) (`swagger-ui-react`) | Interactive OpenAPI 3.0 docs at `/docs` |
+| API Docs | [Swagger UI](https://swagger.io/tools/swagger-ui/) (`swagger-ui-react`) | User guides at `/docs` and interactive OpenAPI 3.0 docs at `/docs/api` |
 | Testing | Node.js test runner + [tsx](https://tsx.is/) | Unit, integration, and end-to-end tests against a dedicated test database |
 | Deployment | Docker (multi-stage, non-root), DigitalOcean App Platform & Managed PostgreSQL | Production hosting, health checks, migrations on boot |
 
@@ -620,7 +620,7 @@ DNS lookups, signing keys, email, and Twilio are faked in tests (`setDnsOverride
 
 ## 📡 API Endpoints Overview
 
-Full interactive request and response documentation is available at `/docs` (Swagger UI) and `/api/docs` (OpenAPI 3.0 JSON).
+User guides live at `/docs`; full interactive request and response documentation is at `/docs/api` (Swagger UI) and `/api/docs` (OpenAPI 3.0 JSON).
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
@@ -694,4 +694,5 @@ Full interactive request and response documentation is available at `/docs` (Swa
 | `POST` | `/api/v1/webhooks/provision` | Generic billing entitlement webhook | `x-webhook-secret` header |
 | `GET` | `/api/health` | Liveness / DB readiness probe | Public |
 | `GET` | `/api/docs` | OpenAPI 3.0 JSON specification | Public |
-| `GET` | `/docs` | Interactive Swagger UI | Public |
+| `GET` | `/docs` | User documentation site (guides linking into Swagger) | Public |
+| `GET` | `/docs/api` | Interactive Swagger UI | Public |
