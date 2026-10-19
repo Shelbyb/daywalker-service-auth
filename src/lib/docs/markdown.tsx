@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { CodeTabs } from "@/components/docs/CodeTabs";
 
 /** Tiny Markdown renderer for the user docs: headings, paragraphs, lists, tables, quotes, fenced code, inline code/bold/links. */
 
@@ -22,6 +23,7 @@ type Block =
   | { t: "ol"; items: string[] }
   | { t: "quote"; text: string }
   | { t: "code"; lang: string; text: string }
+  | { t: "tabs"; tabs: { label: string; code: string }[] }
   | { t: "table"; head: string[]; rows: string[][] };
 
 const splitRow = (line: string) =>
@@ -42,13 +44,30 @@ export function parseMarkdown(source: string): Block[] {
       i++;
       continue;
     }
-    const fence = line.match(/^```(\w*)/);
+    const fence = line.match(/^```(\w*)(?:[ \t]+(.+?))?\s*$/);
     if (fence) {
-      const buf: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].startsWith("```")) buf.push(lines[i++]);
-      i++;
-      blocks.push({ t: "code", lang: fence[1], text: buf.join("\n") });
+      const read = () => {
+        const buf: string[] = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith("```")) buf.push(lines[i++]);
+        i++;
+        return buf.join("\n");
+      };
+      if (!fence[2]) {
+        blocks.push({ t: "code", lang: fence[1], text: read() });
+        continue;
+      }
+      // Consecutive fences with a label (```bash curl) form one group of language tabs.
+      const tabs = [{ label: fence[2], code: read() }];
+      for (;;) {
+        let j = i;
+        while (j < lines.length && !lines[j].trim()) j++;
+        const next = lines[j]?.match(/^```\w*[ \t]+(.+?)\s*$/);
+        if (!next) break;
+        i = j;
+        tabs.push({ label: next[1], code: read() });
+      }
+      blocks.push({ t: "tabs", tabs });
       continue;
     }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
@@ -178,6 +197,8 @@ export function Markdown({ source }: { source: string }) {
                 <code>{b.text}</code>
               </pre>
             );
+          case "tabs":
+            return <CodeTabs key={idx} tabs={b.tabs} />;
           case "table":
             return (
               <div key={idx} className="overflow-x-auto">

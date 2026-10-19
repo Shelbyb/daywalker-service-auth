@@ -15,7 +15,7 @@ export const DOC_GROUPS = ["Getting started", "Token validation", "Authenticatio
 export type DocGroup = (typeof DOC_GROUPS)[number];
 
 /** Lets bodies use backticks without escaping: write ¦ instead. */
-const md = (s: string) => s.replace(/¦/g, "`");
+const md = (s: string) => s.replace(/¦/g, "`").replace(/¡/g, "$");
 
 const HOST = "https://auth.daywalker.dev";
 
@@ -50,7 +50,23 @@ Then open the token in the dashboard and click **Connect** to add the domain to 
 
 # 3. Validate a token
 
-¦¦¦typescript
+¦¦¦bash curl
+curl -X POST ${HOST}/api/v1/tokens/validate \\
+  -H "Content-Type: application/json" \\
+  -d '{"token": "srv_live_…"}'
+¦¦¦
+
+¦¦¦javascript Node.js
+const res = await fetch("${HOST}/api/v1/tokens/validate", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ token: incomingUserToken }),
+});
+const result = await res.json();
+if (!result.valid) throw new Error(¦Rejected [¡{result.error}]: ¡{result.message}¦);
+¦¦¦
+
+¦¦¦typescript Node.js SDK
 import { daywalker } from "@shelbyb/daywalker-sdk";
 
 const client = daywalker(); // reads DAYWALKER_API_KEY, DAYWALKER_DOMAIN, DAYWALKER_SIGNING_KEY
@@ -58,6 +74,51 @@ const result = await client.validateToken({ token: incomingUserToken });
 
 if (!result.valid) throw new Error(¦Rejected [¡{result.error}]: ¡{result.message}¦);
 ¦¦¦
+
+¦¦¦python Python
+import requests
+
+res = requests.post(
+    "${HOST}/api/v1/tokens/validate",
+    json={"token": incoming_user_token},
+)
+result = res.json()
+if not result["valid"]:
+    raise RuntimeError(f"Rejected [{result['error']}]: {result['message']}")
+¦¦¦
+
+¦¦¦go Go
+body, _ := json.Marshal(map[string]string{"token": incomingUserToken})
+res, err := http.Post("${HOST}/api/v1/tokens/validate", "application/json", bytes.NewReader(body))
+if err != nil {
+	return err
+}
+defer res.Body.Close()
+var result struct {
+	Valid   bool   ¦json:"valid"¦
+	Error   string ¦json:"error"¦
+	Message string ¦json:"message"¦
+}
+json.NewDecoder(res.Body).Decode(&result)
+if !result.Valid {
+	return fmt.Errorf("rejected [%s]: %s", result.Error, result.Message)
+}
+¦¦¦
+
+¦¦¦ruby Ruby
+require "net/http"
+require "json"
+
+res = Net::HTTP.post(
+  URI("${HOST}/api/v1/tokens/validate"),
+  { token: incoming_user_token }.to_json,
+  "Content-Type" => "application/json"
+)
+result = JSON.parse(res.body)
+raise "Rejected [#{result["error"]}]: #{result["message"]}" unless result["valid"]
+¦¦¦
+
+Only the Node.js SDK exists today. The curl, Node.js, Python, Go and Ruby tabs call the HTTP API directly. A token with an allowlist also needs caller credentials, see [Validating tokens](/docs/validating-tokens) and [Request signing](/docs/request-signing).
 
 No SDK? See [Validating tokens](/docs/validating-tokens) for the raw HTTP request.
 
@@ -79,7 +140,7 @@ No SDK? See [Validating tokens](/docs/validating-tokens) for the raw HTTP reques
 
 ¦POST /api/v1/tokens/validate¦ is public: the user's token in the JSON body is the credential. Caller identity is optional but required when the token has an allowlist, and is asserted only through headers (never body fields).
 
-¦¦¦bash
+¦¦¦bash curl
 curl -X POST ${HOST}/api/v1/tokens/validate \\
   -H "Content-Type: application/json" \\
   -H "Authorization: DPoP $ACCESS_TOKEN" \\
@@ -87,41 +148,63 @@ curl -X POST ${HOST}/api/v1/tokens/validate \\
   -d '{"token": "srv_live_…"}'
 ¦¦¦
 
-> Getting **401** with only the token in the body? The token is unknown, revoked, expired, or its format is wrong: the response body's ¦error¦ says which. Authorization headers are **optional** on this endpoint.
+¦¦¦javascript Node.js
+// accessToken and dpopProof come from the client credentials flow (see Client credentials)
+const res = await fetch("${HOST}/api/v1/tokens/validate", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: ¦DPoP ¡{accessToken}¦,
+    DPoP: dpopProof,
+  },
+  body: JSON.stringify({ token: incomingUserToken }),
+});
+const result = await res.json();
+¦¦¦
 
-The same call with the Node.js SDK (¦@shelbyb/daywalker-sdk¦), which signs the request for you:
-
-¦¦¦typescript
+¦¦¦typescript Node.js SDK
 import { daywalker } from "@shelbyb/daywalker-sdk";
 
+// Gets and refreshes the access token and DPoP proofs for you
 const result = await daywalker().validateToken({ token: incomingUserToken });
 if (!result.valid) console.warn("Rejected", result.error, result.message);
 ¦¦¦
 
-There is no official SDK for Python, Go or Ruby yet. Reference examples (an [RFC 9421](/docs/request-signing) signed request using ¦DAYWALKER_API_KEY¦, ¦DAYWALKER_KEY_ID¦ and ¦DAYWALKER_SIGNING_KEY¦, a base64 PKCS#8 Ed25519 key) are in the [SDK repository](https://github.com/Shelbyb/daywalker-sdk/tree/main/examples). Core of each:
+¦¦¦python Python
+import requests
 
-¦¦¦python
-# Python (pip install cryptography)
-body = json.dumps({"token": token}, separators=(",", ":")).encode()
-digest = "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode() + ":"
-sig = base64.b64encode(key.sign(signature_base.encode())).decode()  # key: Ed25519 private key
-# POST body with Authorization: Bearer <api key>, Content-Digest, Signature-Input, Signature
+res = requests.post(
+    "${HOST}/api/v1/tokens/validate",
+    headers={"Authorization": f"DPoP {access_token}", "DPoP": dpop_proof},
+    json={"token": incoming_user_token},
+)
+result = res.json()
 ¦¦¦
 
-¦¦¦go
-// Go (stdlib)
-sum := sha256.Sum256(body)
-digest := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
-sig := ed25519.Sign(privateKey, []byte(signatureBase))
+¦¦¦go Go
+body, _ := json.Marshal(map[string]string{"token": incomingUserToken})
+req, _ := http.NewRequest("POST", "${HOST}/api/v1/tokens/validate", bytes.NewReader(body))
+req.Header.Set("Content-Type", "application/json")
+req.Header.Set("Authorization", "DPoP "+accessToken)
+req.Header.Set("DPoP", dpopProof)
+res, err := http.DefaultClient.Do(req)
 ¦¦¦
 
-¦¦¦ruby
-# Ruby (stdlib openssl)
-digest = "sha-256=:#{Base64.strict_encode64(Digest::SHA256.digest(body))}:"
-sig = Base64.strict_encode64(key.sign(nil, signature_base))
+¦¦¦ruby Ruby
+require "net/http"
+require "json"
+
+uri = URI("${HOST}/api/v1/tokens/validate")
+req = Net::HTTP::Post.new(uri, "Content-Type" => "application/json",
+                          "Authorization" => "DPoP #{access_token}", "DPoP" => dpop_proof)
+req.body = { token: incoming_user_token }.to_json
+res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
+result = JSON.parse(res.body)
 ¦¦¦
 
-The signature base is the lines ¦"@method": POST¦, ¦"@path": /api/v1/tokens/validate¦, ¦"@authority": <host>¦, ¦"content-digest": <digest>¦ and ¦"@signature-params": <params>¦ joined with newlines.
+The Authorization headers are optional when the token has no allowlist: send only the body. Only the Node.js SDK obtains the access token and DPoP proofs for you; the other tabs assume you already have them (see [Client credentials](/docs/client-credentials)). Python, Go and Ruby can instead sign the request per [RFC 9421](/docs/request-signing); runnable examples are in the [SDK repository](https://github.com/Shelbyb/daywalker-sdk/tree/main/examples).
+
+> Getting **401** with only the token in the body? The token is unknown, revoked, expired, or its format is wrong: the response body's ¦error¦ says which. Authorization headers are **optional** on this endpoint.
 
 A successful response (¦200¦):
 
@@ -204,12 +287,68 @@ If you run several services (say ¦gigpulse¦ and ¦devpulse¦) you don't need a
 
 In the dashboard tick **Also cover these services**, or use the API:
 
-¦¦¦bash
+¦¦¦bash curl
 curl -X POST ${HOST}/api/v1/tokens \\
   -H "Authorization: Bearer $SESSION_JWT" -H "Content-Type: application/json" \\
   -d '{"name":"Production","serviceId":"<gigpulse-id>","additionalServiceIds":["<devpulse-id>"],
        "allowedOrigins":["gigpulse.example.com","devpulse.example.com"]}'
 ¦¦¦
+
+¦¦¦javascript Node.js
+const res = await fetch("${HOST}/api/v1/tokens", {
+  method: "POST",
+  headers: { Authorization: ¦Bearer ¡{sessionJwt}¦, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Production",
+    serviceId: gigpulseId,
+    additionalServiceIds: [devpulseId],
+    allowedOrigins: ["gigpulse.example.com", "devpulse.example.com"],
+  }),
+});
+¦¦¦
+
+¦¦¦python Python
+import requests
+
+res = requests.post(
+    "${HOST}/api/v1/tokens",
+    headers={"Authorization": f"Bearer {session_jwt}"},
+    json={
+        "name": "Production",
+        "serviceId": gigpulse_id,
+        "additionalServiceIds": [devpulse_id],
+        "allowedOrigins": ["gigpulse.example.com", "devpulse.example.com"],
+    },
+)
+¦¦¦
+
+¦¦¦go Go
+body, _ := json.Marshal(map[string]any{
+	"name":                 "Production",
+	"serviceId":            gigpulseID,
+	"additionalServiceIds": []string{devpulseID},
+	"allowedOrigins":       []string{"gigpulse.example.com", "devpulse.example.com"},
+})
+req, _ := http.NewRequest("POST", "${HOST}/api/v1/tokens", bytes.NewReader(body))
+req.Header.Set("Authorization", "Bearer "+sessionJWT)
+req.Header.Set("Content-Type", "application/json")
+res, err := http.DefaultClient.Do(req)
+¦¦¦
+
+¦¦¦ruby Ruby
+require "net/http"
+require "json"
+
+uri = URI("${HOST}/api/v1/tokens")
+req = Net::HTTP::Post.new(uri, "Authorization" => "Bearer #{session_jwt}", "Content-Type" => "application/json")
+req.body = {
+  name: "Production", serviceId: gigpulse_id, additionalServiceIds: [devpulse_id],
+  allowedOrigins: ["gigpulse.example.com", "devpulse.example.com"]
+}.to_json
+res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
+¦¦¦
+
+The SDK has no token-management call, so there is no SDK tab: creating tokens is a dashboard or HTTP API operation.
 
 ¦PATCH /api/v1/tokens/:id¦ with ¦additionalServiceIds¦ replaces the list; omit it to leave it alone. You can only add services you are entitled to.
 
@@ -271,16 +410,22 @@ client -- POST /api/v1/oauth/token (refresh_token) --> new access_token + new re
 
 Sign the request per [RFC 9421](/docs/request-signing) with ¦Authorization: Bearer <DAYWALKER_API_KEY>¦ and add a [DPoP proof](/docs/client-credentials#sender-constrained-tokens-dpop):
 
-¦¦¦bash
+¦¦¦bash curl
 curl -X POST ${HOST}/api/v1/oauth/token <signed headers> -H "DPoP: $DPOP_PROOF" \\
   -d '{"grant_type":"client_credentials"}'
 ¦¦¦
 
-Optional body fields: ¦scope¦ (a subset of your services) and ¦expires_in¦ (300 to 900 seconds).
+¦¦¦javascript Node.js
+// signedHeaders: Authorization, Content-Digest, Signature-Input, Signature (RFC 9421); dpopProof: DPoP JWT
+const res = await fetch("${HOST}/api/v1/oauth/token", {
+  method: "POST",
+  headers: { ...signedHeaders, "Content-Type": "application/json", DPoP: dpopProof },
+  body: JSON.stringify({ grant_type: "client_credentials" }),
+});
+const tokens = await res.json();
+¦¦¦
 
-With the SDK the grant, DPoP key and proofs are handled for you:
-
-¦¦¦typescript
+¦¦¦typescript Node.js SDK
 import { Daywalker } from "@shelbyb/daywalker-sdk";
 
 const client = new Daywalker({
@@ -291,6 +436,38 @@ const client = new Daywalker({
 const tokens = await client.getTokens({ scope: ["gigpulse"], expiresIn: 600 });
 console.log(tokens.services);
 ¦¦¦
+
+¦¦¦python Python
+# signed_headers: Authorization, Content-Digest, Signature-Input, Signature (see Request signing)
+res = requests.post(
+    "${HOST}/api/v1/oauth/token",
+    headers={**signed_headers, "DPoP": dpop_proof},
+    data=body,  # the exact bytes you signed: {"grant_type":"client_credentials"}
+)
+tokens = res.json()
+¦¦¦
+
+¦¦¦go Go
+// signedHeaders: Authorization, Content-Digest, Signature-Input, Signature (see Request signing)
+body := []byte(¦{"grant_type":"client_credentials"}¦)
+req, _ := http.NewRequest("POST", "${HOST}/api/v1/oauth/token", bytes.NewReader(body))
+for k, v := range signedHeaders {
+	req.Header.Set(k, v)
+}
+req.Header.Set("Content-Type", "application/json")
+req.Header.Set("DPoP", dpopProof)
+res, err := http.DefaultClient.Do(req)
+¦¦¦
+
+¦¦¦ruby Ruby
+# signed_headers: Authorization, Content-Digest, Signature-Input, Signature (see Request signing)
+uri = URI("${HOST}/api/v1/oauth/token")
+req = Net::HTTP::Post.new(uri, signed_headers.merge("Content-Type" => "application/json", "DPoP" => dpop_proof))
+req.body = '{"grant_type":"client_credentials"}'
+res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
+¦¦¦
+
+Optional body fields: ¦scope¦ (a subset of your services) and ¦expires_in¦ (300 to 900 seconds). With the SDK the grant, DPoP key and proofs are handled for you; the other tabs need your own RFC 9421 signature and DPoP proof.
 
 ¦¦¦json
 {
@@ -307,18 +484,55 @@ console.log(tokens.services);
 
 # 2. Refresh
 
-No signature needed, only the refresh token and a DPoP proof from the **same key**. With the SDK, ¦client.accessToken()¦ refreshes automatically (and re-authenticates when the session ended), or call ¦client.refreshTokens()¦ yourself:
+No signature needed, only the refresh token and a DPoP proof from the **same key**. With the SDK, ¦client.accessToken()¦ refreshes automatically (and re-authenticates when the session ended), or call ¦client.refreshTokens()¦ yourself. The other tabs build the DPoP proof yourself.
 
 ¦¦¦typescript
 const accessToken = await client.accessToken(); // always fresh; refreshes are serialized
 const rotated = await client.refreshTokens(); // new access token + new refresh token
 ¦¦¦
 
-Raw HTTP:
-
-¦¦¦bash
+¦¦¦bash curl
 curl -X POST ${HOST}/api/v1/oauth/token -H "Content-Type: application/json" -H "DPoP: $DPOP_PROOF" \\
   -d '{"grant_type":"refresh_token","refresh_token":"eyJ…"}'
+¦¦¦
+
+¦¦¦javascript Node.js
+// dpopProof: a fresh proof JWT (htm POST, htu = this URL) signed with the same key as the grant
+const res = await fetch("${HOST}/api/v1/oauth/token", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", DPoP: dpopProof },
+  body: JSON.stringify({ grant_type: "refresh_token", refresh_token: refreshToken }),
+});
+const tokens = await res.json();
+¦¦¦
+
+¦¦¦typescript Node.js SDK
+const accessToken = await client.accessToken(); // always fresh; refreshes are serialized
+const rotated = await client.refreshTokens(); // new access token + new refresh token
+¦¦¦
+
+¦¦¦python Python
+res = requests.post(
+    "${HOST}/api/v1/oauth/token",
+    headers={"DPoP": dpop_proof},
+    json={"grant_type": "refresh_token", "refresh_token": refresh_token},
+)
+tokens = res.json()
+¦¦¦
+
+¦¦¦go Go
+body, _ := json.Marshal(map[string]string{"grant_type": "refresh_token", "refresh_token": refreshToken})
+req, _ := http.NewRequest("POST", "${HOST}/api/v1/oauth/token", bytes.NewReader(body))
+req.Header.Set("Content-Type", "application/json")
+req.Header.Set("DPoP", dpopProof)
+res, err := http.DefaultClient.Do(req)
+¦¦¦
+
+¦¦¦ruby Ruby
+uri = URI("${HOST}/api/v1/oauth/token")
+req = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "DPoP" => dpop_proof)
+req.body = { grant_type: "refresh_token", refresh_token: refresh_token }.to_json
+res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
 ¦¦¦
 
 Refresh tokens rotate and are single use. Re-sending an old one is treated as theft: the whole session is revoked and you must authenticate again. Refresh one request at a time per client.
@@ -384,10 +598,60 @@ Other SDK commands: ¦npx daywalker keys¦ lists registered keys and ¦npx daywa
 
 **2. Register the public JWK:**
 
-¦¦¦bash
+¦¦¦bash curl
 curl -X POST ${HOST}/api/v1/keys/register \\
   -H "Authorization: Bearer $DAYWALKER_API_KEY" -H "Content-Type: application/json" \\
   -d '{"keyId":"key_ed25519_2026_10","domain":"api.myapp.com","publicKey":{"kty":"OKP","crv":"Ed25519","x":"…"}}'
+¦¦¦
+
+¦¦¦javascript Node.js
+const res = await fetch("${HOST}/api/v1/keys/register", {
+  method: "POST",
+  headers: { Authorization: ¦Bearer ¡{process.env.DAYWALKER_API_KEY}¦, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    keyId: "key_ed25519_2026_10",
+    domain: "api.myapp.com",
+    publicKey: { kty: "OKP", crv: "Ed25519", x: publicKeyX },
+  }),
+});
+¦¦¦
+
+¦¦¦typescript Node.js SDK
+// No manual call: the keyStore generates the key and registers it on first use
+// (or run: npx daywalker init --domain api.myapp.com)
+const client = new Daywalker({ apiKey: process.env.DAYWALKER_API_KEY, keyStore: fileKeyStore() });
+¦¦¦
+
+¦¦¦python Python
+res = requests.post(
+    "${HOST}/api/v1/keys/register",
+    headers={"Authorization": f"Bearer {os.environ['DAYWALKER_API_KEY']}"},
+    json={
+        "keyId": "key_ed25519_2026_10",
+        "domain": "api.myapp.com",
+        "publicKey": {"kty": "OKP", "crv": "Ed25519", "x": public_key_x},
+    },
+)
+¦¦¦
+
+¦¦¦go Go
+body, _ := json.Marshal(map[string]any{
+	"keyId":     "key_ed25519_2026_10",
+	"domain":    "api.myapp.com",
+	"publicKey": map[string]string{"kty": "OKP", "crv": "Ed25519", "x": publicKeyX},
+})
+req, _ := http.NewRequest("POST", "${HOST}/api/v1/keys/register", bytes.NewReader(body))
+req.Header.Set("Authorization", "Bearer "+os.Getenv("DAYWALKER_API_KEY"))
+req.Header.Set("Content-Type", "application/json")
+res, err := http.DefaultClient.Do(req)
+¦¦¦
+
+¦¦¦ruby Ruby
+uri = URI("${HOST}/api/v1/keys/register")
+req = Net::HTTP::Post.new(uri, "Authorization" => "Bearer #{ENV["DAYWALKER_API_KEY"]}", "Content-Type" => "application/json")
+req.body = { keyId: "key_ed25519_2026_10", domain: "api.myapp.com",
+             publicKey: { kty: "OKP", crv: "Ed25519", x: public_key_x } }.to_json
+res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
 ¦¦¦
 
 The SDK has no separate manual-registration call: ¦init¦ or a ¦keyStore¦ performs steps 1 and 2 (the curl calls are the equivalent raw requests), and ¦validateToken()¦ performs step 3.
