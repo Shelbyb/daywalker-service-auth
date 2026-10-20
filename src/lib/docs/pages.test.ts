@@ -1,10 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { DOC_PAGES, docNeighbors, docSections } from "./pages";
+import { DOC_GROUPS, DOC_PAGES, docNeighbors, docSections } from "./pages";
 import { parseMarkdown } from "./markdown";
 import { userOpenApiSpec } from "../swagger";
 
 describe("user docs pages", () => {
+  it("ships every guide, each in a known group", () => {
+    assert.equal(DOC_PAGES.length, 13);
+    for (const page of DOC_PAGES) {
+      assert(DOC_GROUPS.includes(page.group), `${page.slug}: unknown group ${page.group}`);
+      assert(page.title.length > 0 && page.description.length > 0, page.slug);
+    }
+  });
+
   it("has unique slugs that never shadow /docs/api", () => {
     const slugs = DOC_PAGES.map((p) => p.slug);
     assert.equal(new Set(slugs).size, slugs.length);

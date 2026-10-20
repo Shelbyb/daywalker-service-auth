@@ -1,0 +1,12 @@
+# Daywalker ServiceAuth — security contact (RFC 9116)
+# Please report vulnerabilities privately and give us a chance to fix them before disclosure.
+
+Contact: mailto:security@daywalker.dev
+Expires: 2027-01-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://auth.daywalker.dev/.well-known/security.txt
+Policy: https://auth.daywalker.dev/docs/troubleshooting
+
+# In scope: auth.daywalker.dev and the API under /api/v1.
+# Out of scope: volumetric denial of service, findings from automated scanners without a
+# demonstrated impact, and reports about missing headers with no exploit path.

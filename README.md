@@ -5,11 +5,11 @@
 <h1 align="center">Service Authorization &amp; Token Validation Platform</h1>
 
 [![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7%2B-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Prisma](https://img.shields.io/badge/Prisma-6.19-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![Prisma](https://img.shields.io/badge/Prisma-6.4%2B-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Valkey](https://img.shields.io/badge/Valkey-9-6983FF?logo=valkey&logoColor=white)](https://valkey.io/)
 [![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)
@@ -31,6 +31,7 @@
   <a href="#database-migrations"><b>🗄️ Migrations</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="#deploying-to-digitalocean"><b>☁️ Deploying</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="#-testing"><b>🧪 Testing</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
+  <a href="#-documentation"><b>📚 Documentation</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="#-api-endpoints-overview"><b>📡 API Reference</b></a>
 </p>
 
@@ -41,7 +42,7 @@
     <a href="#whats-checked-in-order">Checks</a>&nbsp;·&nbsp;
     <a href="#rate-limits">Rate limits</a>&nbsp;·&nbsp;
     <a href="#caller-allowlists">Allowlists</a>&nbsp;·&nbsp;
-    <a href="#signing-requests">Signing requests</a>&nbsp;·&nbsp;
+    <a href="#signing-requests-with-the-sdk">Signing requests</a>&nbsp;·&nbsp;
     <a href="#troubleshooting">Troubleshooting</a>
   </sub>
 </p>
@@ -59,7 +60,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Service Lifecycle Statuses:** `ACTIVE`, `INACTIVE`, `ARCHIVED`, `SUSPENDED` (temporarily disabled, 403 `SERVICE_SUSPENDED`), `REVOKED` (permanently disabled, 403 `SERVICE_REVOKED`), plus two admin-only pre-release statuses: `DRAFT` (hidden from users, never validates) and `TESTING` (hidden from users, validates only admin-owned tokens).
 - **Per-Service License Keys & Tamper Resistance:** Successful validations and token grants derive an hourly `licenseKey` via HKDF-SHA256(`serviceSecret`, salt = `serviceSlug` + `keyId` + hourly window index, info = `"daywalker-license-v1"`). Omits `licenseKey` on any validation failure or revoked service.
 - **Sealed Config Bundles:** `POST /api/v1/services/:slug/bundle` returns an AES-256-GCM encrypted JSON payload sealed under the derived `licenseKey`. Consumer applications cannot unseal their configuration or run without calling the SDK.
-- **Revocation & Audit Logging:** Unified admin revocation endpoint `POST /api/v1/admin/revoke` (and secret rotation `POST /api/v1/admin/services/:id/rotate-secret`) instantly invalidates services, keys, tokens, or domains across the cluster with full audit trails.
+- **Revocation & Audit Logging:** Unified admin revocation endpoint `POST /api/v1/admin/revoke` (and secret rotation `POST /api/v1/admin/services/:id/rotate-secret`) instantly invalidates services, keys, tokens, or domains across the cluster with full audit trails. Clients can retire their own sessions with `POST /api/v1/oauth/revoke` (RFC 7009) and check whether a token is still live with `POST /api/v1/oauth/introspect` (RFC 7662).
 - **Cryptographic Token Issuance:** Generates `srv_live_<entropy>` tokens, stored as SHA-256 digests in PostgreSQL, with single-reveal secret modal display.
 - **High-Performance Validation API:** `POST /api/v1/tokens/validate` with atomic Valkey sliding-window counters (per minute and per hour), returning validation status, token and owner IDs, and rate-limit metadata. See [How Token Validation Works](#-how-token-validation-works).
 - **One Token, Several Services:** A single API token can cover multiple services (e.g. `gigpulse` and `devpulse`), so one set of client credentials and one allowlist of domains/IPs serves them all. Its access token (JWT) lists every service slug the token covers, and no request ever names a service. See [One token, multiple services](#one-token-multiple-services).
@@ -67,8 +68,8 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 - **Self-Service Signup:** Admin-toggleable public signup with email verification. Service-specific signup links (`/signup?service=<slug>`) grant that service to the new account.
 - **Outage Resilience:** Seamless in-memory fallback for token caching and sliding windows if Valkey or PostgreSQL connections undergo maintenance or restart.
 - **Admin Analytics Dashboard:** Aggregate validation throughput across 24h, 7d, 30d, and all-time windows with visual trend charts, most popular service detection, error/rate-limit hit rates, and token usage frequency leaderboards.
-- **System Status Page:** Admin-only live health of PostgreSQL, Valkey, Stripe, SMTP (Resend), and Twilio, at **Admin → System Status**.
-- **Public OpenAPI 3.0 / Swagger UI:** User guides at `/docs` and interactive Swagger UI at `/docs/api` (raw spec at `/api/docs`).
+- **System Status Page:** Admin-only live health of PostgreSQL, Valkey, Stripe, SMTP (Resend), and Twilio, at **Admin → System Status**. A coarse public version (`operational` / `degraded` / `down` per component) is served unauthenticated from `GET /api/v1/status` and rendered at `/status`.
+- **Public OpenAPI 3.0 / Swagger UI:** Thirteen user guides at `/docs` and interactive Swagger UI at `/docs/api` (raw spec at `/api/docs`). See [Documentation](#-documentation).
 - **Stripe Billing:** Self-service tier upgrades through Stripe Checkout (subscriptions or one-time), with access granted only after a signature-verified Stripe webhook confirms payment, and downgrades when subscriptions end.
 - **Billing Webhook Provisioning:** `POST /api/v1/webhooks/provision` (shared-secret authenticated) for other checkout platforms to grant and revoke entitlements.
 - **Account Security:** Two-factor authentication by authenticator app (TOTP) or SMS (Twilio Verify) with shared recovery codes, password reset by email, email invites, revocable sessions ("sign out everywhere"), login rate limiting, and a full audit log.
@@ -81,19 +82,20 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Runtime | [Node.js](https://nodejs.org/) 24 LTS | Pinned via `.nvmrc`, `.node-version`, `engines`, and the Docker image |
-| Framework | [Next.js](https://nextjs.org/) 15 (App Router) | UI pages, API route handlers, middleware, standalone server output |
-| UI | [React](https://react.dev/) 19, [Tailwind CSS](https://tailwindcss.com/) 4, [Font Awesome](https://fontawesome.com/) icons | Dashboard and admin console |
+| Runtime | [Node.js](https://nodejs.org/) 24 LTS | Pinned via `.nvmrc`, `.node-version`, `engines.node = 24.x`, and the Docker image |
+| Framework | [Next.js](https://nextjs.org/) 16.4.2 (App Router) | UI pages, API route handlers, middleware, standalone server output |
+| UI | [React](https://react.dev/) 19.3.1, [Tailwind CSS](https://tailwindcss.com/) ^4.0.9, [Font Awesome](https://fontawesome.com/) icons | Dashboard and admin console |
 | State | [Zustand](https://zustand-demo.pmnd.rs/) | Client-side dashboard and settings state |
-| Language | [TypeScript](https://www.typescriptlang.org/) 5.9 (strict) | End-to-end type safety |
+| Language | [TypeScript](https://www.typescriptlang.org/) ^5.7.3 (strict) | End-to-end type safety |
 | Database | [PostgreSQL](https://www.postgresql.org/) 16+ | Users, tiers, services, tokens, usage and audit logs |
-| ORM & Migrations | [Prisma](https://www.prisma.io/) 6 | Typed queries and versioned migrations (`prisma migrate`) |
-| Cache & Rate Limiting | [Valkey](https://valkey.io/) 9 via [iovalkey](https://github.com/valkey-io/iovalkey) | Sliding-window rate limits and signature nonces (in-memory fallback if Valkey is down) |
-| Authentication | [jose](https://github.com/panva/jose) (JWT), [bcryptjs](https://github.com/dcodeIO/bcrypt.js), built-in RFC 6238 TOTP, [qrcode](https://github.com/soldair/node-qrcode) | Sessions, password hashing, two-factor enrollment |
+| ORM & Migrations | [Prisma](https://www.prisma.io/) ^6.4.1 | Typed queries and versioned migrations (`prisma migrate`) |
+| Cache & Rate Limiting | [Valkey](https://valkey.io/) 9 via [iovalkey](https://github.com/valkey-io/iovalkey) ^0.4.0 | Sliding-window rate limits and signature nonces (in-memory fallback if Valkey is down) |
+| Authentication | [jose](https://github.com/panva/jose) ^5.9.6 (JWT), [bcryptjs](https://github.com/dcodeIO/bcrypt.js), built-in RFC 6238 TOTP, [qrcode](https://github.com/soldair/node-qrcode) | Sessions, password hashing, two-factor enrollment |
 | SMS | [Twilio Verify](https://www.twilio.com/docs/verify) (REST over `fetch`, no SDK) | SMS two-factor codes |
-| Payments | [Stripe](https://stripe.com/) (`stripe` 23) | Checkout sessions, subscriptions, signed webhooks |
-| Email | [Nodemailer](https://nodemailer.com/) 10 over SMTP | Invites, verification, and password resets via any SMTP provider (e.g. Resend) |
+| Payments | [Stripe](https://stripe.com/) (`stripe` ^23.0.0) | Checkout sessions, subscriptions, signed webhooks |
+| Email | [Nodemailer](https://nodemailer.com/) ^10.0.13 over SMTP | Invites, verification, and password resets via any SMTP provider (e.g. Resend) |
 | API Docs | [Swagger UI](https://swagger.io/tools/swagger-ui/) (`swagger-ui-react`) | User guides at `/docs` and interactive OpenAPI 3.0 docs at `/docs/api` |
+| Linting | [ESLint](https://eslint.org/) 9.39.5 (`eslint-config-next`) | `npm run lint` |
 | Testing | Node.js test runner + [tsx](https://tsx.is/) | Unit, integration, and end-to-end tests against a dedicated test database |
 | Deployment | Docker (multi-stage, non-root), DigitalOcean App Platform & Managed PostgreSQL | Production hosting, health checks, migrations on boot |
 
@@ -220,16 +222,18 @@ The first check that fails determines the response code and error payload:
 | 1 | `token` is present in the JSON body | `400 INVALID_REQUEST` |
 | 2 | Token starts with `srv_live_` and meets minimum length (≥ 40 chars) | `401 INVALID_TOKEN` (Invalid token format) |
 | 3 | Token SHA-256 hash exists in database | `401 INVALID_TOKEN` (Invalid or nonexistent API token) |
-| 4 | Token status is `ACTIVE` (not revoked) | `401 REVOKED` (API token has been revoked) |
+| 4 | Token status is `ACTIVE` (not revoked) | `401 REVOKED` (Token has been revoked) |
 | 5 | Token hasn't passed `expiresAt` | `401 EXPIRED` (API token has expired) |
 | 6 | Caller's credentials are valid, if sent: access token not expired and its API key and signing key still active, or the request signature verifies | `401 ACCESS_TOKEN_EXPIRED` / `INVALID_ACCESS_TOKEN` / `INVALID_API_KEY`, or `401` / `400` (Signature error) |
+| 6b | The domain the caller proved has not been revoked platform-wide | `403 DOMAIN_REVOKED` |
 | 7 | Caller matches token's allowlist (IP, CIDR, or the domain proven by the access token / RFC 9421 signature) | `403 DOMAIN_MISMATCH` |
 | 7b | Token and the caller's grant share a service (its primary service or one of its additional services) | `403 SERVICE_NOT_GRANTED` |
+| 7c | The resolved service is neither `REVOKED` nor `SUSPENDED` | `403 SERVICE_REVOKED` / `403 SERVICE_SUSPENDED` |
 | 8 | Service lifecycle is not `DRAFT`; if `TESTING`, token owner is an `ADMIN`; for an additional service, the owner is still entitled to it | `403 Forbidden` / `403 INVALID_TOKEN` |
 | 9 | Service is active (`isActive: true` and not `ARCHIVED`) | `403 Forbidden` (Service is currently inactive) |
 | 10 | Sliding-window rate limits (per minute **and** per hour) have capacity | `429 RATE_LIMITED` with `Retry-After` header |
 
-Steps 6–10 are logged asynchronously to the token's usage telemetry (status code, IP, user agent, caller origin) for analytics.
+Steps 6–10 are logged asynchronously to the token's usage telemetry (status code, IP, user agent, caller origin) for analytics. Every code is listed with its fix in the error code reference at `/docs/error-codes`.
 
 ### Rate limits
 
@@ -245,7 +249,7 @@ Each token gets two sliding windows per service, evaluated atomically in Valkey:
 - `Retry-After` indicates exact seconds until the earliest request expires from the active window.
 - In-memory fallback maintains identical sliding-window rules if Valkey is unreachable.
 
-Client credentials (`X-Client-Id` / `X-Client-Secret`) bypass standard token rate limits.
+Both windows apply to every validation call, whichever credential the caller presents. Client credentials (`X-Client-Id` / `X-Client-Secret`) authenticate the management API instead of a user session; they do not lift a token's validation rate limits.
 
 ### Caller allowlists
 
@@ -540,7 +544,9 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 | `npm run db:status` | Show applied / pending migrations |
 | `npm run db:reencrypt -- --old-secret <OLD> --new-secret <NEW>` | Re-encrypt database secrets (MFA secrets and every encrypted setting: SMTP, Stripe, Twilio) after rotating `ENCRYPTION_SECRET` |
 | `npm run maintenance:prune` | Run data-retention cleanup once (also runs automatically every 6 hours in production) |
-| `npm run signing-key:generate -- <domain>` | Generate an Ed25519 key pair for [domain-signed validate requests](#signing-requests) |
+| `npm run signing-key:generate -- <domain>` | Generate an Ed25519 key pair for [domain-signed validate requests](#signing-requests-with-the-sdk) |
+| `npm run db:transfer` | Copy schema, data, and migration history into an empty target database ([details](#2-move-your-data)) |
+| `npm run prisma:generate` | Regenerate the Prisma client (also run by `npm run build`) |
 
 > Existing databases created earlier with `prisma db push` need a one-time baseline: `npx prisma migrate resolve --applied 0_init`.
 
@@ -573,20 +579,47 @@ The `Dockerfile` produces a minimal standalone Next.js server (non-root, health-
 - **Syncing App Spec:** Run `npm run do:pull-spec` to fetch the live DigitalOcean app spec into `.do/app.yaml`. The pre-commit hook no longer overwrites `.do/app.yaml`; edit it in git and apply it with `doctl apps update <app-id> --spec .do/app.yaml`.
 - **Droplet / any Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy.
 
+### Health and status probes
+
+`GET /api/health` is the liveness/readiness probe. It answers `200` when PostgreSQL responds and `503` when it doesn't, always with `Cache-Control: no-store`:
+
+```json
+{
+  "status": "ok",
+  "database": true,
+  "valkey": true,
+  "version": "1.0.0",
+  "commit": "a1b2c3d4e5f6",
+  "environment": "production",
+  "uptime": 3821
+}
+```
+
+`version` and `commit` come from the optional build-time `APP_VERSION` and `APP_COMMIT` variables (`SOURCE_COMMIT` is also accepted; the value is truncated to 12 characters) and read `unknown` when unset. `environment` is `APP_ENV` and `uptime` is whole seconds this instance has been serving.
+
+Consumer-facing health is separate: `GET /api/v1/status` returns a coarse, unauthenticated `operational` / `degraded` / `down` state per component, rendered as a human-readable page at `/status`. Per-integration detail stays admin-only at **Admin → System Status**.
+
 ### Production environment variables
 | Variable | Required | Notes |
 |---|---|---|
 | `DATABASE_URL` | ✅ | Include `sslmode=require` for DigitalOcean |
-| `APP_ENV` | Optional | Deployment environment (`local`, `production`, `staging`). Default: `local` |
+| `APP_ENV` | Optional | Deployment environment (`local`, `production`, `staging`). `NEXT_PUBLIC_APP_ENV` is accepted as a fallback. Default: `local` |
 | `JWT_SECRET` | ✅ | ≥ 32 random chars. The app refuses to issue/verify sessions without it |
+| `LEASE_SIGNING_PRIVATE_KEY` | ✅ | Ed25519 PKCS#8 PEM that signs access and refresh tokens and is published at `/.well-known/jwks.json`. Required in production; in development it is derived from `JWT_SECRET`. Set a new one to rotate |
 | `ENCRYPTION_SECRET` | Recommended | Encrypts stored Stripe/SMTP/Twilio secrets; falls back to `JWT_SECRET`. Never rotate without re-saving settings |
 | `WEBHOOK_SECRET` | ✅ for billing | Callers must send it as `x-webhook-secret`; the webhook is disabled when unset |
 | `VALKEY_URL` | Recommended | `rediss://` TLS URL of DigitalOcean Managed Valkey (bound automatically in `.do/app.yaml`). `REDIS_URL` is accepted as a fallback |
-| `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links and Stripe redirects |
-| `SWAGGER_SERVER_URL` | Optional | Explicit Swagger/OpenAPI server base URL override |
+| `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links, Stripe redirects, `robots.txt`, `sitemap.xml`, and canonical metadata. `APP_URL` is accepted as a fallback |
+| `SWAGGER_SERVER_URL` | Optional | Explicit Swagger/OpenAPI server base URL override (`NEXT_PUBLIC_SWAGGER_SERVER_URL` and `SWAGGER_URL` are accepted as fallbacks) |
 | `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header from your edge (`do-connecting-ip` on App Platform). Token allowlists depend on it |
 | `TRUST_PROXY_HOPS` | Optional | Proxies appending to `X-Forwarded-For` when no header is set (default `1`) |
 | `DISABLE_SCHEDULED_MAINTENANCE` | Optional | `true` to turn off the built-in 6-hourly retention cleanup |
+| `APP_VERSION` | Optional | Build-time release identifier reported by `/api/health`. Default: `unknown` |
+| `APP_COMMIT` | Optional | Build-time commit SHA reported by `/api/health`, truncated to 12 characters (`SOURCE_COMMIT` is accepted as a fallback). Default: `unknown` |
+| `DATABASE_READ_URL` | Optional | Connection string for a read replica used by analytics queries (`DATABASE_RO_URL`, `DATABASE_REPLICA_URL`, and `STANDBY_DATABASE_URL` are accepted as fallbacks). Falls back to `DATABASE_URL` |
+| `PRISMA_LOG` | Optional | `true` to log Prisma `warn` and `error` events |
+| `RUN_MIGRATIONS` | Optional | `false` to stop the Docker entrypoint running `prisma migrate deploy` on boot |
+| `TEST_DATABASE_URL` | Optional | Database used by `npm test` / `npm run test:coverage` (see [Testing](#-testing)) |
 
 Stripe, SMTP, Twilio, and signup settings are configured in **Admin → Settings**, not environment variables.
 
@@ -618,32 +651,67 @@ DNS lookups, signing keys, email, and Twilio are faked in tests (`setDnsOverride
 
 ---
 
+## 📚 Documentation
+
+The guide site at `/docs` is assembled from source, not from Markdown files: each guide is a `DocPage` in `src/lib/docs/guides/<slug>.ts`, the shared types and the backtick helper (`md`) live in `src/lib/docs/types.ts`, and `src/lib/docs/pages.ts` imports every guide into `DOC_PAGES` in reading order and derives the navigation from it. Adding a guide means adding a module and one import.
+
+| # | Guide | Path |
+|---|---|---|
+| 1 | Getting started | `/docs/getting-started` |
+| 2 | Key concepts | `/docs/concepts` |
+| 3 | Validating tokens | `/docs/validating-tokens` |
+| 4 | One token, several services | `/docs/multiple-services` |
+| 5 | Rate limits | `/docs/rate-limits` |
+| 6 | Caller allowlists | `/docs/caller-allowlists` |
+| 7 | Client credentials | `/docs/client-credentials` |
+| 8 | Request signing (RFC 9421) | `/docs/request-signing` |
+| 9 | Config bundles | `/docs/config-bundles` |
+| 10 | Service lifecycle | `/docs/service-lifecycle` |
+| 11 | Billing and entitlements | `/docs/billing-and-entitlements` |
+| 12 | Error code reference | `/docs/error-codes` |
+| 13 | Troubleshooting | `/docs/troubleshooting` |
+
+Machine- and crawler-facing files sit alongside them:
+
+| File | Source | Purpose |
+|---|---|---|
+| `/llms.txt` | `public/llms.txt` | Guide index for language models |
+| `/.well-known/security.txt` | `public/.well-known/security.txt` | Security contact ([RFC 9116](https://datatracker.ietf.org/doc/html/rfc9116)) |
+| `/robots.txt` | `src/app/robots.ts` | Generated per deployment from `NEXT_PUBLIC_APP_URL` |
+| `/sitemap.xml` | `src/app/sitemap.ts` | Generated, includes every guide |
+| `/opengraph-image` | `src/app/opengraph-image.tsx` | Generated social preview image |
+
+---
+
 ## 📡 API Endpoints Overview
 
 User guides live at `/docs`; full interactive request and response documentation is at `/docs/api` (Swagger UI) and `/api/docs` (OpenAPI 3.0 JSON).
 
 | Method | Endpoint | Description | Auth |
 |---|---|---|---|
-| `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / Bearer access token / RFC 9421 Signed |
+| `POST` | `/api/v1/tokens/validate` | Token validation, allowlist check & sliding rate limits ([details](#-how-token-validation-works)) | Public (token in body) / DPoP access token / RFC 9421 Signed |
 | `POST` | `/api/v1/keys/register` | Register Ed25519 public key (JWK) for RFC 9421 domain signing | Bearer API Key |
 | `GET` | `/api/v1/keys` | List registered signing keys for a domain | Bearer API Key |
 | `DELETE` | `/api/v1/keys/:keyId` | Revoke signing key and end associated OAuth sessions | Bearer API Key |
 | `POST` | `/api/v1/oauth/token` | OAuth 2.0 token endpoint: `client_credentials` and `refresh_token` grants, returns an access token JWT listing every service the credentials cover ([details](#client-credentials-flow)) | Signed Request (client credentials) / Refresh token |
+| `POST` | `/api/v1/oauth/introspect` | OAuth 2.0 token introspection ([RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662)). Answers whether an access or refresh token is still live — anything unknown, expired, rotated out, or revoked is reported as the bare `{"active": false}` | DPoP access token / RFC 9421 Signed |
+| `POST` | `/api/v1/oauth/revoke` | OAuth 2.0 token revocation ([RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009)). Revokes the refresh-token family the presented token belongs to; only the client the session was issued to can revoke it. Always `200` with an empty body | DPoP access token / RFC 9421 Signed |
 | `GET` | `/.well-known/jwks.json` | Public JWKS for verifying access token JWTs | Public |
+| `GET` | `/.well-known/oauth-authorization-server` | Authorization server metadata ([RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414)): token, introspection, revocation and JWKS URLs, supported grants and DPoP algorithms | Public |
 | `POST` | `/api/v1/auth/login` | Sign in with email and password | Public |
 | `POST` | `/api/v1/auth/login/mfa` | Complete sign-in with TOTP, SMS, or recovery code | MFA challenge token |
 | `POST` | `/api/v1/auth/login/mfa/sms` | Send sign-in SMS code to enrolled phone | MFA challenge token |
 | `GET/POST` | `/api/v1/auth/signup` | Public signup status / create account | Public |
-| `GET/POST` | `/api/v1/auth/verify-email` | Confirm email address via token link or JSON payload | Emailed token |
+| `POST` | `/api/v1/auth/verify-email` | Confirm email address via token link or JSON payload | Emailed token |
 | `POST` | `/api/v1/auth/verify-email/resend` | Re-send email verification link | Public |
 | `GET` | `/api/v1/auth/me` | Current profile, billing tier, and entitlements | Bearer / Cookie |
 | `PATCH` | `/api/v1/auth/me` | Update display name | Authenticated |
 | `POST` | `/api/v1/auth/logout` | Terminate session (`{"all": true}` for all devices) | Authenticated |
 | `POST` | `/api/v1/auth/password` | Change password (requires current password) | Authenticated |
 | `POST` | `/api/v1/auth/password/forgot` | Email password reset link | Public |
-| `POST` | `/api/v1/auth/password/reset` | Reset password using emailed token | Emailed token |
-| `GET/POST/DELETE` | `/api/v1/auth/mfa` | TOTP status, QR setup, verification, disable | Authenticated |
-| `GET/POST/DELETE` | `/api/v1/auth/mfa/sms` | SMS 2FA status, phone enrollment, verify, disable | Authenticated |
+| `GET/POST` | `/api/v1/auth/password/reset` | Check an emailed reset token, or reset the password with it | Emailed token |
+| `GET/POST` | `/api/v1/auth/mfa` | TOTP status, QR setup, verification, disable | Authenticated |
+| `POST` | `/api/v1/auth/mfa/sms` | SMS 2FA phone enrollment, verify, disable | Authenticated |
 | `GET` | `/api/v1/tiers` | List active billing tiers | Authenticated |
 | `POST` | `/api/v1/tiers` | Create new billing tier | Admin |
 | `GET/PATCH/DELETE` | `/api/v1/tiers/:id` | Get, update, or archive billing tier | Admin |
@@ -667,6 +735,8 @@ User guides live at `/docs`; full interactive request and response documentation
 | `PATCH` | `/api/v1/tokens/:id` | Update token name, allowlist, additional services (`additionalServiceIds`), expiration, or status | Authenticated |
 | `DELETE` | `/api/v1/tokens/:id` | Revoke API token | Authenticated |
 | `POST` | `/api/v1/tokens/:id/connect` | Verify domain signing keys and add to token allowlist | Token owner / Admin |
+| `GET` | `/api/v1/tokens/logs` | Query validation usage logs across your tokens (filter by token, service, origin, status, period) | Authenticated |
+| `GET` | `/api/v1/tokens/:id/logs` | Validation usage logs for one token | Token owner / Admin |
 | `GET` | `/api/v1/user/analytics` | User API usage metrics, rate limit headroom & top origins | Authenticated |
 | `GET` | `/api/v1/admin/users` | List platform users with search and pagination | Admin |
 | `POST` | `/api/v1/admin/users` | Create user with assigned role and tier | Admin |
@@ -692,7 +762,8 @@ User guides live at `/docs`; full interactive request and response documentation
 | `GET` | `/api/v1/scopes` | List API permission scopes | Admin |
 | `POST` | `/api/v1/webhooks/stripe` | Stripe billing webhook | `Stripe-Signature` |
 | `POST` | `/api/v1/webhooks/provision` | Generic billing entitlement webhook | `x-webhook-secret` header |
-| `GET` | `/api/health` | Liveness / DB readiness probe | Public |
+| `GET` | `/api/health` | Liveness / DB readiness probe, plus `version`, `commit`, `environment`, and `uptime` | Public |
+| `GET` | `/api/v1/status` | Coarse platform status (`operational` / `degraded` / `down` per component); human-readable page at `/status` | Public |
 | `GET` | `/api/docs` | OpenAPI 3.0 JSON specification | Public |
 | `GET` | `/docs` | User documentation site (guides linking into Swagger) | Public |
 | `GET` | `/docs/api` | Interactive Swagger UI | Public |

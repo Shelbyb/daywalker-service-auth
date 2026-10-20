@@ -394,12 +394,96 @@ const sharedSchemas = {
       },
     },
   },
+  OAuthIntrospectionRequest: {
+    type: "object",
+    required: ["token"],
+    properties: {
+      token: { type: "string", example: "eyJhbGciOiJFZERTQSIsImtpZCI6..." },
+      token_type_hint: {
+        type: "string",
+        enum: ["access_token", "refresh_token"],
+        description: "Optional. Only decides which verifier is tried first; a wrong hint costs a little time, never correctness.",
+        example: "access_token",
+      },
+    },
+  },
+  OAuthIntrospectionResponse: {
+    type: "object",
+    required: ["active"],
+    description: "RFC 7662 §2.2. When `active` is false it is the only property present.",
+    properties: {
+      active: { type: "boolean", example: true },
+      scope: { type: "string", example: "gigpulse devpulse" },
+      client_id: { type: "string", example: "tok_12345" },
+      token_type: { type: "string", enum: ["DPoP"], example: "DPoP" },
+      exp: { type: "integer", example: 1761950400 },
+      iat: { type: "integer", example: 1761949500 },
+      nbf: { type: "integer", example: 1761949500 },
+      sub: { type: "string", example: "tok_12345" },
+      aud: { type: "array", items: { type: "string" }, example: ["gigpulse", "devpulse"] },
+      iss: { type: "string", example: "https://auth.daywalker.dev" },
+      jti: { type: "string", example: "2f1c0f2a-1b8e-4f0b-9a6f-2c9a1c6f1a2b" },
+      cnf: {
+        type: "object",
+        description: "RFC 7800 confirmation claim: the DPoP key thumbprint the token is bound to.",
+        properties: { jkt: { type: "string", example: "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" } },
+      },
+      services: { type: "array", items: { type: "string" }, example: ["gigpulse", "devpulse"] },
+    },
+  },
+  OAuthRevocationRequest: {
+    type: "object",
+    required: ["token"],
+    properties: {
+      token: { type: "string", example: "eyJhbGciOiJFZERTQSIsImtpZCI6..." },
+      token_type_hint: { type: "string", enum: ["access_token", "refresh_token"], example: "refresh_token" },
+    },
+  },
+  AuthorizationServerMetadata: {
+    type: "object",
+    properties: {
+      issuer: { type: "string", example: "https://auth.daywalker.dev" },
+      token_endpoint: { type: "string", example: "https://auth.daywalker.dev/api/v1/oauth/token" },
+      jwks_uri: { type: "string", example: "https://auth.daywalker.dev/.well-known/jwks.json" },
+      introspection_endpoint: { type: "string", example: "https://auth.daywalker.dev/api/v1/oauth/introspect" },
+      revocation_endpoint: { type: "string", example: "https://auth.daywalker.dev/api/v1/oauth/revoke" },
+      grant_types_supported: { type: "array", items: { type: "string" }, example: ["client_credentials", "refresh_token"] },
+      token_endpoint_auth_methods_supported: { type: "array", items: { type: "string" }, example: ["private_key_jwt"] },
+      dpop_signing_alg_values_supported: { type: "array", items: { type: "string" }, example: ["EdDSA", "ES256"] },
+      scopes_supported: { type: "array", items: { type: "string" }, example: ["services:read", "tokens:read"] },
+      service_documentation: { type: "string", example: "https://auth.daywalker.dev/docs" },
+      access_token_lifetime_seconds: { type: "integer", example: 900 },
+      refresh_token_lifetime_seconds: { type: "integer", example: 2592000 },
+    },
+  },
   HealthResponse: {
     type: "object",
     properties: {
       status: { type: "string", enum: ["ok", "degraded"], example: "ok" },
       database: { type: "boolean", example: true },
       valkey: { type: "boolean", example: true },
+      version: { type: "string", example: "1.0.0", description: "APP_VERSION of the running build, or `unknown`." },
+      commit: { type: "string", example: "9f2c1ab4de01", description: "Short APP_COMMIT of the running build, or `unknown`." },
+      environment: { type: "string", example: "production", description: "APP_ENV: `local`, `staging` or `production`." },
+      uptime: { type: "integer", example: 86400, description: "Whole seconds this instance has been serving." },
+    },
+  },
+  PublicStatusResponse: {
+    type: "object",
+    description: "Coarse platform status. Contains no hostnames, versions, latencies or error text.",
+    properties: {
+      status: { type: "string", enum: ["operational", "degraded", "down"], example: "operational" },
+      components: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", enum: ["API", "Database", "Cache", "Email", "Billing"], example: "Database" },
+            state: { type: "string", enum: ["operational", "degraded", "down"], example: "operational" },
+          },
+        },
+      },
+      updatedAt: { type: "string", format: "date-time" },
     },
   },
   TokenConnectRequest: {
@@ -814,6 +898,20 @@ const userPaths = {
       },
     },
   },
+  "/api/v1/status": {
+    get: {
+      tags: ["Health"],
+      summary: "Coarse public platform status",
+      description:
+        "Unauthenticated, consumer-facing health: one state per component so an integrator can tell whether failing calls are their fault or the platform's. Backed by the same checks as the admin System Status page, projected down to `operational` / `degraded` / `down`; integrations that are not configured are omitted rather than reported as outages. The human-readable version is at /status.",
+      responses: {
+        "200": {
+          description: "Current coarse status",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/PublicStatusResponse" } } },
+        },
+      },
+    },
+  },
   "/.well-known/jwks.json": {
     get: {
       tags: ["Authentication"],
@@ -823,6 +921,20 @@ const userPaths = {
         "200": {
           description: "Public JWKS response",
           content: { "application/json": { schema: { $ref: "#/components/schemas/JwksResponse" } } },
+        },
+      },
+    },
+  },
+  "/.well-known/oauth-authorization-server": {
+    get: {
+      tags: ["Authentication"],
+      summary: "Authorization server metadata (RFC 8414)",
+      description:
+        "Discovery document so a standard OAuth client can configure itself from the issuer alone: token, introspection and revocation endpoints, the JWKS URI, the supported grants and the DPoP signing algorithms. Note that `scope` at the token endpoint is a space-delimited list of the service slugs the client's credentials cover, which is per-client; `scopes_supported` lists the management API scopes.",
+      responses: {
+        "200": {
+          description: "Authorization server metadata",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/AuthorizationServerMetadata" } } },
         },
       },
     },
@@ -1658,6 +1770,55 @@ const userPaths = {
         "400": { description: "`invalid_request`, `unsupported_grant_type`, `invalid_scope` (malformed), or `invalid_grant` (refresh token invalid, used, expired or revoked)" },
         "401": { description: "`invalid_client`: missing or invalid RFC 9421 signature or API key (see `code`)" },
         "403": { description: "`access_denied` (allowlist mismatch DOMAIN_MISMATCH, or no service active SERVICE_INACTIVE) or `invalid_scope` (SERVICE_NOT_GRANTED)" },
+      },
+    },
+  },
+  "/api/v1/oauth/introspect": {
+    post: {
+      tags: ["Authentication"],
+      summary: "OAuth 2.0 token introspection (RFC 7662)",
+      description:
+        "Reports whether an access or refresh token this service issued is still live. Local JWKS verification cannot see revocation: an access token stays cryptographically valid for its whole TTL after its session is revoked, so a resource server that needs revocation to take effect immediately asks here. Authenticate as any client, either with a DPoP access token (`Authorization: DPoP <token>` plus a `DPoP` proof) or with an RFC 9421 signed request carrying the API key as Bearer. Unknown, expired, rotated-out and revoked tokens all return the bare `{ \"active\": false }` and nothing else.",
+      security: [{ DPoPAuth: [] }, { BearerAuth: [] }],
+      parameters: [...SIGNATURE_HEADER_PARAMS],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/OAuthIntrospectionRequest" } },
+          "application/x-www-form-urlencoded": { schema: { $ref: "#/components/schemas/OAuthIntrospectionRequest" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Introspection result. `active: false` is returned for any token that is not live.",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/OAuthIntrospectionResponse" } } },
+        },
+        "400": { description: "`invalid_request`: body is not JSON or form-encoded, or `token` is missing" },
+        "401": { description: "`invalid_client`: no caller proof, or an invalid access token, DPoP proof or signature" },
+        "429": { description: "`rate_limit_exceeded`: too many introspection calls from this caller" },
+      },
+    },
+  },
+  "/api/v1/oauth/revoke": {
+    post: {
+      tags: ["Authentication"],
+      summary: "OAuth 2.0 token revocation (RFC 7009)",
+      description:
+        "Revokes the session (refresh token family) the presented token belongs to, which immediately kills its refresh token and every access token issued from it. A client can only revoke a session issued to its own signing key. Per RFC 7009 §2.2 the response is always 200 with an empty body — for valid tokens, unknown tokens and someone else's tokens alike — so the endpoint reveals nothing. Authenticate with a DPoP access token or an RFC 9421 signed request.",
+      security: [{ DPoPAuth: [] }, { BearerAuth: [] }],
+      parameters: [...SIGNATURE_HEADER_PARAMS],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/OAuthRevocationRequest" } },
+          "application/x-www-form-urlencoded": { schema: { $ref: "#/components/schemas/OAuthRevocationRequest" } },
+        },
+      },
+      responses: {
+        "200": { description: "Empty body. Returned whether or not the token existed." },
+        "400": { description: "`invalid_request`: body is not JSON or form-encoded, or `token` is missing" },
+        "401": { description: "`invalid_client`: no caller proof, or an invalid access token, DPoP proof or signature" },
+        "429": { description: "`rate_limit_exceeded`: too many revocation calls from this caller" },
       },
     },
   },

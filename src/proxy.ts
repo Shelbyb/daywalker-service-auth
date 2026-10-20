@@ -65,6 +65,11 @@ export async function proxy(request: NextRequest) {
     "/forgot-password",
     "/reset-password",
     "/api/health",
+    // Coarse platform status, deliberately readable by anyone whose integration is failing
+    "/status",
+    "/api/v1/status",
+    // Generated share image: crawlers fetch it unauthenticated and the path has no dot
+    "/opengraph-image",
     "/api/v1/auth/password/forgot",
     "/api/v1/auth/password/reset",
     "/api/v1/auth/signup",
@@ -75,6 +80,11 @@ export async function proxy(request: NextRequest) {
     "/api/v1/tokens/validate",
     "/api/v1/keys/register",
     "/api/v1/oauth/token",
+    // RFC 7662 / RFC 7009: the route itself authenticates the caller with a DPoP access token or a signature
+    "/api/v1/oauth/introspect",
+    "/api/v1/oauth/revoke",
+    // Served to unauthenticated OAuth clients; also matched by the dot rule above, listed here so it is explicit
+    "/.well-known/oauth-authorization-server",
     "/api/v1/webhooks",
   ];
 
