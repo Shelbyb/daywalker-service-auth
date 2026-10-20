@@ -7,6 +7,7 @@ import { DocsShell, GROUP_STYLE, swaggerHref, tint } from "@/components/docs/Doc
 import { Markdown } from "@/lib/docs/markdown";
 import { DOC_PAGES, docNeighbors, docSections, getDocPage } from "@/lib/docs/pages";
 
+
 export function generateStaticParams() {
   return DOC_PAGES.map((p) => ({ slug: p.slug }));
 }

@@ -15,7 +15,7 @@ describe("OpenAPI / Swagger Servers Configuration", () => {
   const originalSwaggerUrl = process.env.SWAGGER_SERVER_URL;
 
   afterEach(() => {
-    process.env.NODE_ENV = originalNodeEnv;
+    (process.env as Record<string, string | undefined>).NODE_ENV = originalNodeEnv;
     if (originalAppEnv !== undefined) {
       process.env.APP_ENV = originalAppEnv;
     } else {

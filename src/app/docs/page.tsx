@@ -5,6 +5,7 @@ import { faArrowRight, faCode } from "@fortawesome/free-solid-svg-icons";
 import { DocsShell, GROUP_STYLE, swaggerHref, tint } from "@/components/docs/DocsShell";
 import { docNavigation } from "@/lib/docs/pages";
 
+
 export const metadata: Metadata = {
   title: "Docs | Daywalker",
   description: "Guides for issuing, validating and securing Daywalker API tokens, plus the full API reference.",

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import DashboardLoading from "./loading";
 
+
 export default function DashboardLayout({
   children,
 }: {
