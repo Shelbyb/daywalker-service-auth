@@ -208,7 +208,13 @@ describe("OpenAPI Specification Structure & Schema Validity", () => {
     assert(spec.paths["/api/v1/services"], "user spec must include /api/v1/services");
     assert(spec.paths["/api/v1/keys/register"], "user spec must include /api/v1/keys/register");
     assert(spec.paths["/api/v1/oauth/token"], "user spec must include /api/v1/oauth/token");
+    assert(spec.paths["/api/v1/oauth/introspect"], "user spec must include /api/v1/oauth/introspect");
+    assert(spec.paths["/api/v1/oauth/revoke"], "user spec must include /api/v1/oauth/revoke");
     assert(spec.paths["/.well-known/jwks.json"], "user spec must include /.well-known/jwks.json");
+    assert(
+      spec.paths["/.well-known/oauth-authorization-server"],
+      "user spec must include /.well-known/oauth-authorization-server"
+    );
     assert(spec.paths["/api/health"], "user spec must include /api/health");
     assert(spec.paths["/api/v1/auth/password/forgot"], "user spec must include /api/v1/auth/password/forgot");
     assert(spec.paths["/api/v1/auth/password/reset"], "user spec must include /api/v1/auth/password/reset");

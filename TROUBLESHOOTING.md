@@ -2,6 +2,8 @@
 
 This guide covers common issues, error codes, failure modes, and diagnostic workflows when integrating with the **Daywalker API** (`POST /api/v1/tokens/validate`) or using the **`@shelbyb/daywalker-sdk`** (or `@daywalker-sdk`) npm package.
 
+> **The authoritative error list is the [Error code reference](https://auth.daywalker.dev/docs/error-codes) at `/docs/error-codes`** (source: `src/lib/docs/guides/error-codes.ts`). It is generated alongside the handlers and covers every code, including the signing-key, config-bundle and admin endpoints that this guide doesn't. Where the two disagree, the reference wins.
+
 ---
 
 ## Table of Contents
@@ -46,7 +48,7 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
    └── YES
            ▼
 4. Is token ACTIVE and not expired?
-   ├── NO  ─► 401 REVOKED / EXPIRED ("Token has been revoked" / "API token has expired")
+   ├── NO  ─► 401 REVOKED / EXPIRED / INVALID_TOKEN ("Token has been revoked" / "API token has expired")
    └── YES
            ▼
 5. Caller credentials sent (access token or signature)?
@@ -54,6 +56,10 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
    ├── Bad access token / revoked API or signing key ──► 401 INVALID_ACCESS_TOKEN / INVALID_API_KEY
    ├── Invalid Signature ──► 401 / 400 (STALE, REPLAY, DIGEST_MISMATCH, etc.)
    └── OK / none (Pass)
+           ▼
+5b. Has the proven domain been revoked platform-wide?
+   ├── YES ─► 403 DOMAIN_REVOKED ("Domain '<domain>' has been revoked")
+   └── NO (Pass)
            ▼
 6. Does token have an Allowlist?
    ├── YES ─► Domain proven by the access token / signature, or Connecting IP / DNS Proof
@@ -65,8 +71,11 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
    └── YES (first shared service is served)
            ▼
 7. Service Stage & Lifecycle checks:
-   ├── DRAFT   ─► 403 Forbidden ("Service is in draft and cannot be used")
-   ├── TESTING ─► Token owner is ADMIN? (YES ─► Pass; NO ─► 403 Forbidden)
+   ├── REVOKED   ─► 403 SERVICE_REVOKED
+   ├── SUSPENDED ─► 403 SERVICE_SUSPENDED
+   ├── DRAFT     ─► 403 Forbidden ("Service is in draft and cannot be used")
+   ├── TESTING   ─► Token owner is ADMIN? (YES ─► Pass; NO ─► 403 Forbidden)
+   ├── Additional service, owner no longer entitled ─► 403 INVALID_TOKEN
    ├── INACTIVE/ARCHIVED ─► 403 Forbidden ("Service is currently inactive")
    └── ACTIVE (Pass)
            ▼
@@ -84,9 +93,12 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
 | Error Code / Message | Root Cause | Solution |
 |---|---|---|
 | `INVALID_REQUEST`: *"'token' is required in request body"* | Request body is missing `token`, or body was not sent as `application/json`. | Ensure `Content-Type: application/json` is sent with a JSON body: `{"token": "srv_live_..."}`. No service slug is needed. |
-| `DIGEST_MISMATCH`: *"Content-Digest header is required when the request has a body"* | Request has a body and `Signature-Input` includes `content-digest`, but the `Content-Digest` header is missing. | Send `Content-Digest: sha-256=:<base64-sha256-hash>:` matching RFC 9530. |
+| `DIGEST_MISMATCH`: *"Content-Digest header is required when the request has a body"* | The request has a body but no `Content-Digest` header. | Send `Content-Digest: sha-256=:<base64-sha256-hash>:` matching RFC 9530. |
 | `DIGEST_MISMATCH`: *"Content-Digest does not match the request body"* | The body sent differs from the body used to compute the `Content-Digest` (e.g. middleware serialized JSON with extra spaces, or changed encoding). | Compute SHA-256 digest on the exact raw request bytes before sending. Ensure intermediate proxies do not mutate the body. |
-| `MALFORMED_SIGNATURE`: *"Signature-Input is malformed"* | The `Signature-Input` or `Signature` header does not conform to RFC 9421 dictionary format. | Use `@shelbyb/daywalker-sdk` or verify RFC 9421 formatting: `sig1=("@method" "@path" "@authority" "content-digest");created=...;keyid="...";alg="ed25519"`. |
+| `invalid_request` (token, introspection, revocation endpoints) | The body was neither a JSON object nor form-encoded, `token` was missing, or `expires_in` wasn't a number. | Send JSON or `application/x-www-form-urlencoded`. |
+| `invalid_dpop_proof` (token endpoint) | DPoP is mandatory on every grant and refresh; `code` is `DPOP_REQUIRED`, `INVALID_DPOP_PROOF` or `DPOP_REPLAY`. | See [DPoP errors](#dpop-errors). |
+
+Every other signature failure is a **401**, not a 400 — see below.
 
 ### 401 Unauthorized
 
@@ -107,12 +119,20 @@ This guide covers common issues, error codes, failure modes, and diagnostic work
 | `REPLAY_DETECTED`: *"Replay detected: this signature was already used"* | A signature was reused within the 5-minute replay cache window. | Each HTTP request must be signed freshly with a unique signature and timestamp. Never cache signed headers across multiple requests. |
 | `UNKNOWN_KEY`: *"No active key '<keyId>' is registered for this service"* | The `keyid` specified in `Signature-Input` has not been registered or was revoked. | Register the Ed25519 public key using `npx daywalker init` or `POST /api/v1/keys/register`. |
 | `INVALID_SIGNATURE`: *"Signature verification failed"* | Cryptographic Ed25519 signature did not verify against the registered public key. | Check that `DAYWALKER_SIGNING_KEY` corresponds to the registered public key, and that the signature base matches the exact method, path, and authority of the request. |
+| `MISSING_SIGNATURE`: *"Both Signature-Input and Signature headers are required"* | Only one of the two headers was sent, or the token endpoint received no signature at all. | Send both headers. |
+| `MALFORMED_SIGNATURE`: *"Signature-Input is malformed"* | `Signature-Input` couldn't be parsed, is missing `keyid` or `created`, doesn't cover `@method` / `@path` / `@authority`, omits `content-digest` on a request with a body, names a component the request doesn't have, or `Signature` isn't a 64-byte Ed25519 value. | Use `@shelbyb/daywalker-sdk` or verify RFC 9421 formatting: `sig1=("@method" "@path" "@authority" "content-digest");created=...;keyid="...";alg="ed25519"`. |
+| `UNSUPPORTED_ALGORITHM`: *"Signature-Input alg must be \"ed25519\""* | `alg` was something other than `ed25519`. | Sign with Ed25519. |
+| `SESSION_REVOKED` | The refresh token family was revoked — typically after a refresh token was replayed, or after `POST /api/v1/oauth/revoke`. | Authenticate again with `grant_type=client_credentials`. |
 
 ### 403 Forbidden
 
 | Error Code / Message | Root Cause | Solution |
 |---|---|---|
-| `SERVICE_NOT_GRANTED`: *"None of the services this API token covers are included in the calling client's credentials"* | The validated token and the caller's access token (or signing API key) share no service. | Add the service to the caller's API key, or to the validated token (**Also cover these services**, or `additionalServiceIds` on `PATCH /api/v1/tokens/:id`). |
+| `SERVICE_NOT_GRANTED`: *"None of the services this API token covers are included in the calling client's credentials"* | The validated token and the caller's access token (or signing API key) share no service. Also returned as *"This API token doesn't cover any service"* when the token covers none at all. | Add the service to the caller's API key, or to the validated token (**Also cover these services**, or `additionalServiceIds` on `PATCH /api/v1/tokens/:id`). |
+| `DOMAIN_REVOKED`: *"Domain '<domain>' has been revoked"* | The domain your credentials prove was revoked platform-wide (`POST /api/v1/admin/revoke` with `type: "domain"`). | Nothing on your side will fix it; contact an administrator. |
+| `SERVICE_REVOKED` | The resolved service is `REVOKED` (permanently disabled). | Nothing to retry. |
+| `SERVICE_SUSPENDED` | The resolved service is `SUSPENDED` (temporarily disabled). | Wait for an administrator to lift the suspension. |
+| `INVALID_TOKEN` (403, **not** 401) | The token owner lost their entitlement to the *additional* service being resolved. A 401 `INVALID_TOKEN` means a bad token; a 403 means a withdrawn entitlement. | Re-grant the entitlement, or drop the service from the token. |
 | `invalid_scope` / `SERVICE_NOT_GRANTED` (token endpoint) | `scope` named a service the credentials don't cover, or that isn't usable right now (inactive, draft, testing, entitlement revoked), or a refresh tried to widen its scope. The response lists the usable `services`. | Request only listed services, or omit `scope` to get all of them. |
 | `access_denied` / `DOMAIN_MISMATCH` (token endpoint) | The client's own allowlist doesn't match the signing domain or connecting IP. | Add the domain/IP to the client API key's allowlist. |
 | `DOMAIN_MISMATCH`: *"Signed domain '<domain>' is not on this API token's allowlist"* | The request signature was verified for `<domain>`, but that domain is not listed in the token's allowed callers. | In Daywalker Dashboard, navigate to the token, click **Connect**, or edit the token allowlist to include `<domain>` or a matching wildcard `*.<root-domain>`. |
@@ -219,6 +239,7 @@ Services in Daywalker support pre-release lifecycle stages:
 
 ```
 [DRAFT] ───► [TESTING] ───► [ACTIVE] ───► [INACTIVE / ARCHIVED]
+                                └───► [SUSPENDED] / [REVOKED]
 ```
 
 ### Stage Rules & Troubleshooting
@@ -240,6 +261,10 @@ Services in Daywalker support pre-release lifecycle stages:
 4. **`INACTIVE` / `ARCHIVED`**:
    - Validation returns `403 Forbidden: Service is currently inactive`.
 
+5. **`SUSPENDED` / `REVOKED`**:
+   - Checked *before* the stage and active checks: validation returns `403 SERVICE_SUSPENDED` (temporary) or `403 SERVICE_REVOKED` (permanent), and no `licenseKey` is derived.
+   - An admin changes these with `POST /api/v1/admin/services/:id/status`. See [Service lifecycle](https://auth.daywalker.dev/docs/service-lifecycle).
+
 ---
 
 ## 6. Rate Limiting (Sliding Window Mechanics)
@@ -253,8 +278,7 @@ Daywalker uses atomic sliding-window rate limiting backed by Valkey (with in-mem
 - **Sliding Counter**:
   - The window does not reset at the top of the minute or hour.
   - As individual requests roll past 60 seconds (or 3,600 seconds), capacity continuously recovers.
-- **Client Credentials**:
-  - Calls using `X-Client-Id` and `X-Client-Secret` (administrative/system integration) bypass standard rate limits.
+- **Always applied**: both windows are evaluated on every `POST /api/v1/tokens/validate` call, whichever credential the caller presents. `X-Client-Id` / `X-Client-Secret` authenticate the management API in place of a user session; they do **not** lift a token's validation rate limits.
 
 ### Best Practices for High-Volume Services
 
@@ -346,7 +370,11 @@ Your service authenticates once with its client credentials (API key + registere
    Returns a new access token **and a new refresh token**; always store the new one. A refresh token works once: sending an old one again is treated as theft and revokes the whole session family (`invalid_grant`, and access tokens then return `SESSION_REVOKED`), so never refresh from two places at the same time.
 3. **Verify offline**: fetch the JWKS from `https://auth.daywalker.dev/.well-known/jwks.json` and verify the EdDSA JWT with a standard library (such as `jose`) using a strict algorithm allow-list (`["EdDSA"]`), `issuer: "https://auth.daywalker.dev"`, `typ: "at+jwt"`, your own slug as the `audience`, and `clockTolerance` of at most 30 seconds. Never decode a token without verifying it. The `user` claim holds the user's public UUID (`user.id`), `name` and `email`. Access tokens last 5–15 minutes.
 4. **Which services does the access token cover?** Its `services` claim (also `aud`, and the `services` field of the response) lists every service slug the API key covers and may use. A token that doesn't list your service is rejected (`aud` mismatch). Services that are inactive, `DRAFT`, `TESTING` (non-admin owner), or no longer entitled are left out of the list. To narrow it, send `"scope": "my-service"`.
-5. **Session ends** when the API key is revoked, the signing key is removed, the allowlist stops matching, a refresh token is replayed, or after 30 days. Then sign in again with `grant_type=client_credentials`.
+5. **Session ends** when the API key is revoked, the signing key is removed, the allowlist stops matching, a refresh token is replayed, the client calls `POST /api/v1/oauth/revoke`, or after 30 days. Then sign in again with `grant_type=client_credentials`.
+6. **Is this token still live?** Local JWKS verification cannot tell you: an access token stays cryptographically valid for its whole 5–15 minute lifetime even after its session was revoked. Ask `POST /api/v1/oauth/introspect` (RFC 7662) instead — see [section 9](#9-diagnostic-tools--testing-recipes).
+7. **Retiring a session yourself**: `POST /api/v1/oauth/revoke` (RFC 7009) revokes the whole refresh-token family the presented token belongs to, which kills its refresh token and every access token issued from it. Only the client the session was issued to may revoke it, and the response is always `200` with an empty body — so a `200` is not confirmation that the token existed. Confirm with introspection.
+
+All three endpoints, plus the JWKS URL and the supported grants and DPoP algorithms, are advertised at `GET /.well-known/oauth-authorization-server` (RFC 8414).
 
 ---
 
@@ -360,9 +388,29 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \
   -d '{"token": "srv_live_your_token_here"}'
 ```
 
-### Checking Integration Status & Connectivity
+### Is a Token Still Live? (Introspection)
 
-Admins can check the health of PostgreSQL, Valkey, Stripe, SMTP, and Twilio:
+After a revocation — yours, an administrator's, or a refresh-token replay — an access token keeps verifying against the JWKS until it expires. `POST /api/v1/oauth/introspect` is the way to find out whether it is actually still usable. Authenticate as you would anywhere else (a DPoP access token, or an RFC 9421 signed request):
+
+```bash
+curl -X POST https://auth.daywalker.dev/api/v1/oauth/introspect \
+  -H "Authorization: DPoP $ACCESS_TOKEN" \
+  -H "DPoP: $DPOP_PROOF" \
+  -H "Content-Type: application/json" \
+  -d '{"token":"<token to check>","token_type_hint":"access_token"}'
+```
+
+Anything unknown, expired, rotated out, or revoked comes back as the bare `{"active": false}`, which never reveals whether such a token ever existed. Responses are `Cache-Control: no-store`.
+
+### Checking Platform & Integration Status
+
+Anyone can check coarse platform health — use it to tell whether a failure is yours or ours:
+```bash
+curl https://auth.daywalker.dev/api/v1/status
+```
+Each component reports `operational`, `degraded`, or `down`; the same information is rendered as a page at [`/status`](https://auth.daywalker.dev/status). `GET /api/health` additionally reports `version`, `commit`, `environment`, and `uptime` for the instance that answered.
+
+Admins can see the per-integration detail for PostgreSQL, Valkey, Stripe, SMTP, and Twilio:
 ```bash
 curl -X GET https://auth.daywalker.dev/api/v1/admin/status?refresh=1 \
   -H "Authorization: Bearer <ADMIN_SESSION_TOKEN>"

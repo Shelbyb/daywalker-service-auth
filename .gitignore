@@ -67,3 +67,6 @@ id_ed25519*
 *.tgz
 .turbo/
 junit.xml
+
+# SDK handoff notes (local only)
+SDK_UPDATES.md

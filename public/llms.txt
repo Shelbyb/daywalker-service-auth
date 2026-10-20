@@ -1,0 +1,42 @@
+# Daywalker ServiceAuth
+
+> Multi-tenant API token issuance, validation, entitlements and rate limiting. Daywalker issues
+> API tokens (`srv_live_…`) to users and lets downstream services check whether a presented token
+> is valid, allowed to call from where it is calling, and within its rate limits.
+
+Key facts for answering questions about this service:
+
+- Tokens are validated with `POST /api/v1/tokens/validate`. Only a SHA-256 digest of a token is stored; the secret is shown once.
+- Services authenticate with OAuth 2.0 client credentials at `POST /api/v1/oauth/token`. A DPoP proof (RFC 9449) is mandatory and the issued tokens are sender-constrained (`cnf.jkt`).
+- Requests are signed with Ed25519 per RFC 9421, with an RFC 9530 `Content-Digest` over the exact body.
+- Refresh tokens rotate; presenting a used one revokes the whole session (refresh-token family).
+- Access tokens are EdDSA JWTs verifiable against `/.well-known/jwks.json`.
+- The official client is the npm package `@shelbyb/daywalker-sdk`, which also provides the `daywalker` CLI.
+
+## Docs
+
+- [Getting started](https://auth.daywalker.dev/docs/getting-started): issue a token, connect a service, make the first validation call.
+- [Key concepts](https://auth.daywalker.dev/docs/concepts): DPoP, request signing, JWTs in plain English.
+- [Validating tokens](https://auth.daywalker.dev/docs/validating-tokens): the request, the responses, and the checks in order.
+- [One token, several services](https://auth.daywalker.dev/docs/multiple-services): covering multiple services with one credential.
+- [Rate limits](https://auth.daywalker.dev/docs/rate-limits): the per-minute and per-hour sliding windows, headers and `Retry-After`.
+- [Caller allowlists](https://auth.daywalker.dev/docs/caller-allowlists): IP, CIDR, domain and wildcard entries, and how a caller proves its hostname.
+- [Client credentials](https://auth.daywalker.dev/docs/client-credentials): the OAuth 2.0 flow and its errors.
+- [Request signing](https://auth.daywalker.dev/docs/request-signing): RFC 9421 signatures with Ed25519.
+- [Config bundles](https://auth.daywalker.dev/docs/config-bundles): hourly licence keys and sealed AES-256-GCM config.
+- [Service lifecycle](https://auth.daywalker.dev/docs/service-lifecycle): what each service status does to validation.
+- [Billing and entitlements](https://auth.daywalker.dev/docs/billing-and-entitlements): tiers, entitlements, Stripe and the webhooks.
+- [Error code reference](https://auth.daywalker.dev/docs/error-codes): every error code with its HTTP status and fix.
+- [Troubleshooting](https://auth.daywalker.dev/docs/troubleshooting): diagnosing rejected calls.
+
+## API
+
+- [OpenAPI reference](https://auth.daywalker.dev/docs/api): every endpoint, request and response.
+- [Authorization server metadata](https://auth.daywalker.dev/.well-known/oauth-authorization-server): RFC 8414 discovery document.
+- [JWKS](https://auth.daywalker.dev/.well-known/jwks.json): public keys for verifying access tokens.
+- [Platform status](https://auth.daywalker.dev/status): current operational state.
+
+## Optional
+
+- Token introspection is `POST /api/v1/oauth/introspect` (RFC 7662) and revocation is `POST /api/v1/oauth/revoke` (RFC 7009); both accept either a DPoP access token or a signed request.
+- Not implemented, and not planned: outbound customer webhooks, mTLS client authentication (RFC 8705), and DPoP server-issued nonces.
