@@ -37,9 +37,15 @@ Daywalker issues API tokens (¦srv_live_…¦) to your users and lets your servi
 2. Click **Generate token**, pick the service, and optionally tick **Also cover these services** to make one token work for several services.
 3. Copy the secret straight away. It is shown **once**, and only a SHA-256 digest is stored.
 
-# 2. Connect your service
+# 2. Install the SDK and connect your service
 
-Install the SDK and register a signing key for your domain:
+For Node.js we recommend the official npm package, [¦@shelbyb/daywalker-sdk¦](https://www.npmjs.com/package/@shelbyb/daywalker-sdk). It signs requests, gets and refreshes access tokens, creates DPoP proofs and validates tokens for you. The ¦daywalker¦ command-line tool (¦npx daywalker …¦) is **built into the same package**, so there is nothing else to install.
+
+¦¦¦bash
+npm install @shelbyb/daywalker-sdk
+¦¦¦
+
+Then use the package's ¦init¦ command to generate a signing key and register it for your domain:
 
 ¦¦¦bash
 npm install @shelbyb/daywalker-sdk
@@ -128,6 +134,95 @@ No SDK? See [Validating tokens](/docs/validating-tokens) for the raw HTTP reques
 - [Client credentials](/docs/client-credentials): how your service authenticates to Daywalker.
 - [API reference](/docs/api): every endpoint in Swagger UI.
 `).replace(/¡/g, "$"),
+  },
+  {
+    slug: "concepts",
+    title: "Key concepts",
+    description: "Plain-English explanations of DPoP, request signing, JWTs and the other building blocks.",
+    group: "Getting started",
+    body: md(`
+# The short version
+
+You don't need to understand any of this to use Daywalker: the [SDK](https://www.npmjs.com/package/@shelbyb/daywalker-sdk) does it for you. This page explains **what each piece is** and **why it exists**. Each term has a one-line basics answer, then a short note for senior and staff engineers.
+
+# API key
+
+**Basics:** a secret password for your service, sent when it asks for a token. Keep it on the server only.
+
+**Deeper:** it is only used for the client credentials grant. After that, short-lived access tokens do the work, so a leaked API key is much less useful on its own.
+
+# User token (¦srv_live_…¦)
+
+**Basics:** the token your user's app gives you. You ask Daywalker "is this one valid?"
+
+**Deeper:** an opaque, revocable, per-service token checked server side on every call, so revocation takes effect immediately. It can cover several services and be limited to allowed origins.
+
+# Access token (JWT)
+
+**Basics:** a short-lived pass your service gets after proving who it is. It expires, then you refresh it.
+
+**Deeper:** a signed JWT (¦typ: at+jwt¦, EdDSA) with ¦aud¦, ¦services¦ and ¦service_limits¦ claims. Anyone can verify it offline against the [JWKS](/.well-known/jwks.json). Always allow-list the algorithm and check ¦aud¦ and ¦typ¦.
+
+# Client credentials
+
+**Basics:** how a service (not a person) logs in: API key in, access token out.
+
+**Deeper:** the OAuth 2.0 machine-to-machine grant. See [Client credentials](/docs/client-credentials).
+
+# DPoP (RFC 9449)
+
+**Basics:** a stolen access token is useless without a secret key that never leaves your server. Each request carries a small one-time proof made with that key.
+
+**Deeper:** Demonstrating Proof of Possession binds the token to a public key (¦cnf.jkt¦). The proof JWT covers the method (¦htm¦), URL (¦htu¦), time (¦iat¦), a unique ¦jti¦ to stop replay and, for resource calls, ¦ath¦ (a hash of the token). It turns bearer tokens into sender-constrained ones. Proofs last 60 seconds and are single use.
+
+# Request signing (RFC 9421 and RFC 9530)
+
+**Basics:** your server signs each request with a private key, like a signature on a letter. Daywalker checks it against the public key you registered, which proves the call comes from your domain and wasn't changed on the way.
+
+**Deeper:** an Ed25519 HTTP message signature over ¦@method¦, ¦@path¦, ¦@authority¦ and ¦content-digest¦, with ¦created¦, ¦keyid¦ and a nonce. The body hash (¦Content-Digest: sha-256¦, RFC 9530) means tampering or replay is detected. It is the control behind caller allowlists. See [Request signing](/docs/request-signing).
+
+# Ed25519 and EdDSA
+
+**Basics:** the type of key pair used for signatures. Small, fast and hard to misuse.
+
+**Deeper:** the Edwards-curve signature scheme used for HTTP signatures, DPoP proofs and Daywalker's JWTs. Deterministic signatures avoid the nonce-reuse risk of ECDSA. DPoP also accepts ES256.
+
+# JWKS
+
+**Basics:** a public list of Daywalker's signing keys, so you can check its tokens yourself.
+
+**Deeper:** served at [/.well-known/jwks.json](/.well-known/jwks.json). Cache it, and refetch on an unknown ¦kid¦ to survive key rotation.
+
+# Hashing and digests (SHA-256)
+
+**Basics:** a fingerprint of some data. If the data changes, the fingerprint changes.
+
+**Deeper:** used for ¦Content-Digest¦ (body integrity) and the DPoP ¦ath¦ claim.
+
+# Encryption of config bundles (AES-256-GCM)
+
+**Basics:** a service's configuration is delivered locked, and only your service's license key can open it.
+
+**Deeper:** sealed bundles use AES-256-GCM, an authenticated cipher: a wrong key or modified data fails to decrypt rather than returning garbage. The ¦licenseKey¦ is derived per service. The SDK's ¦fetchBundle()¦ and ¦unsealBundle()¦ handle it.
+
+# TLS (HTTPS)
+
+**Basics:** the lock in the browser. Everything between your server and Daywalker is encrypted.
+
+**Deeper:** required for every call. Signatures and DPoP add application-level proof on top; they don't replace TLS.
+
+# Scopes and services
+
+**Basics:** one token can cover several of your apps, and you can ask for only the ones you need.
+
+**Deeper:** ¦scope¦ narrows a grant to a subset of services (least privilege), and the result is listed in ¦services¦ and ¦aud¦. See [One token, several services](/docs/multiple-services).
+
+# Rate limiting
+
+**Basics:** too many requests in a short time get a ¦429¦. Wait for the ¦Retry-After¦ time and try again.
+
+**Deeper:** limits apply per caller and per token; use backoff with jitter. The SDK retries automatically.
+`),
   },
   {
     slug: "validating-tokens",
@@ -348,13 +443,64 @@ req.body = {
 res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
 ¦¦¦
 
-The SDK has no token-management call, so there is no SDK tab: creating tokens is a dashboard or HTTP API operation.
+With the SDK, use the management client. These calls authenticate with a **user session JWT** (not an API key), so you pass it as ¦sessionToken¦:
+
+¦¦¦typescript
+import { createManagementClient } from "@shelbyb/daywalker-sdk";
+
+const mgmt = createManagementClient({
+  authUrl: "${HOST}",
+  sessionToken: () => getSessionJwt(), // string, or a function called per request
+});
+
+const created = await mgmt.createToken({
+  name: "Production",
+  serviceId: gigpulseId,
+  additionalServiceIds: [devpulseId],
+  allowedOrigins: ["gigpulse.example.com", "devpulse.example.com"],
+  expiresAt: new Date(Date.now() + 30 * 864e5),
+});
+
+await mgmt.updateToken(created.id, { additionalServiceIds: [devpulseId] });
+await mgmt.listTokens();
+await mgmt.getToken(created.id);
+await mgmt.connectToken(created.id);
+await mgmt.revokeToken(created.id);
+¦¦¦
+
+Usage logs, with paging:
+
+¦¦¦typescript
+// All tokens; the result may be an array or { logs, nextCursor }
+const page = await mgmt.listTokenLogs({ limit: 50 });
+const logs = Array.isArray(page) ? page : page.logs;
+const next = Array.isArray(page) ? null : page.nextCursor;
+if (next) await mgmt.listTokenLogs({ limit: 50, cursor: next });
+
+// One token
+await mgmt.getTokenLogs(created.id, { limit: 50 });
+¦¦¦
+
+Management calls that fail throw ¦DaywalkerManagementError¦, which carries the HTTP ¦status¦ and the API error ¦code¦:
+
+¦¦¦typescript
+import { DaywalkerManagementError } from "@shelbyb/daywalker-sdk";
+
+try {
+  await mgmt.revokeToken(created.id);
+} catch (err) {
+  if (err instanceof DaywalkerManagementError) console.error(err.status, err.code);
+  else throw err;
+}
+¦¦¦
+
+Use the plain Node.js tab if you would rather not use the SDK.
 
 ¦PATCH /api/v1/tokens/:id¦ with ¦additionalServiceIds¦ replaces the list; omit it to leave it alone. You can only add services you are entitled to.
 
 # Connect each app
 
-Each domain registers its own key with the same API key:
+Each domain registers its own key with the same API key, using the ¦daywalker¦ CLI that ships inside the [¦@shelbyb/daywalker-sdk¦](https://www.npmjs.com/package/@shelbyb/daywalker-sdk) package (install it first with ¦npm install @shelbyb/daywalker-sdk¦):
 
 ¦¦¦bash
 DAYWALKER_API_KEY=srv_live_… npx daywalker init --domain gigpulse.example.com
@@ -469,6 +615,28 @@ res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(r
 
 Optional body fields: ¦scope¦ (a subset of your services) and ¦expires_in¦ (300 to 900 seconds). With the SDK the grant, DPoP key and proofs are handled for you; the other tabs need your own RFC 9421 signature and DPoP proof.
 
+To sign the grant request yourself with the SDK's public ¦signRequest¦ helper (SDK 0.18.2, see ¦examples/auth-signed-oauth-token.ts¦):
+
+¦¦¦typescript
+import { signRequest } from "@shelbyb/daywalker-sdk";
+
+const url = new URL("/api/v1/oauth/token", "${HOST}");
+const body = JSON.stringify({ grant_type: "client_credentials" });
+const signed = await signRequest({
+  method: "POST",
+  path: url.pathname,
+  authority: url.host,
+  body,
+  key: signingKey, // base64 PKCS#8 Ed25519 key
+  keyid: keyId,
+});
+const res = await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: ¦Bearer ¡{apiKey}¦, ...signed },
+  body,
+});
+¦¦¦
+
 ¦¦¦json
 {
   "access_token": "eyJhbGciOiJFZERTQSI…",
@@ -555,6 +723,55 @@ The SDK generates the DPoP key in memory and attaches a fresh proof (with ¦ath�
 const res = await client.fetch("https://api.example.com/data"); // adds Authorization: DPoP + proof
 ¦¦¦
 
+To call an endpoint directly, build the proof yourself with the exported helpers:
+
+¦¦¦typescript
+import { generateDpopKey, createDpopProof } from "@shelbyb/daywalker-sdk";
+
+const key = await generateDpopKey(); // keep it: the token is bound to this key
+const proof = await createDpopProof(key, { method: "POST", url: "${HOST}/api/v1/tokens/validate", accessToken });
+// DPoP: <proof>, Authorization: DPoP <accessToken>
+¦¦¦
+
+# Verify the access token locally
+
+Your own service can check an access token without calling Daywalker. ¦verifyAccessToken¦ enforces EdDSA only, ¦typ: at+jwt¦, the ¦aud¦ and the expiry, and returns typed ¦services¦ and ¦serviceLimits¦:
+
+¦¦¦typescript
+import { daywalker, verifyAccessToken } from "@shelbyb/daywalker-sdk";
+
+const result = await verifyAccessToken({
+  token: accessToken,
+  serviceSlug: "my-service",
+  jwks: await daywalker().fetchJwks(), // from /.well-known/jwks.json
+});
+if (result.valid) console.log(result.services, result.serviceLimits);
+¦¦¦
+
+A DPoP-bound token (¦cnf.jkt¦) still needs its proof checked separately.
+
+If you already have decoded claims, the typed readers are exported too:
+
+¦¦¦typescript
+import { accessTokenServices, accessTokenServiceLimits, accessTokenUser } from "@shelbyb/daywalker-sdk";
+
+const services = accessTokenServices(claims);        // string[]
+const limits = accessTokenServiceLimits(claims);     // Record<string, ServiceLimit>
+const user = accessTokenUser(claims);                // user info or null
+¦¦¦
+
+# Config bundles
+
+A service can fetch its sealed configuration bundle (¦POST /api/v1/services/:slug/bundle¦). The SDK fetches and opens it for you, or you can unseal one yourself with the derived ¦licenseKey¦:
+
+¦¦¦typescript
+import { daywalker, unsealBundle } from "@shelbyb/daywalker-sdk";
+
+const bundle = await daywalker().fetchBundle({ serviceSlug: "my-service" });
+// or, with a sealed body { iv, tag, ciphertext } you already have:
+const opened = await unsealBundle(licenseKey, sealed, "my-service");
+¦¦¦
+
 # Token endpoint errors
 
 | Error | Meaning |
@@ -576,7 +793,7 @@ const res = await client.fetch("https://api.example.com/data"); // adds Authoriz
     body: md(`
 # With the SDK
 
-¦npx daywalker init --domain myservice.example.com¦ generates a key pair, registers the public key and sets ¦DAYWALKER_DOMAIN¦ and ¦DAYWALKER_SIGNING_KEY¦. The SDK then signs every call for you.
+¦npx daywalker init --domain myservice.example.com¦ (the CLI built into [¦@shelbyb/daywalker-sdk¦](https://www.npmjs.com/package/@shelbyb/daywalker-sdk), install with ¦npm install @shelbyb/daywalker-sdk¦) generates a key pair, registers the public key and sets ¦DAYWALKER_DOMAIN¦ and ¦DAYWALKER_SIGNING_KEY¦. The SDK then signs every call for you.
 
 ¦¦¦typescript
 import { Daywalker } from "@shelbyb/daywalker-sdk";
@@ -654,7 +871,33 @@ req.body = { keyId: "key_ed25519_2026_10", domain: "api.myapp.com",
 res = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(req) }
 ¦¦¦
 
-The SDK has no separate manual-registration call: ¦init¦ or a ¦keyStore¦ performs steps 1 and 2 (the curl calls are the equivalent raw requests), and ¦validateToken()¦ performs step 3.
+The management client has the same key operations if you already use it: ¦mgmt.registerKey(body)¦, ¦mgmt.listKeys()¦ and ¦mgmt.revokeKey(keyId)¦.
+
+¦init¦ or a ¦keyStore¦ performs steps 1 and 2 for you, and ¦validateToken()¦ performs step 3. If you want to do the steps yourself from code, the SDK exports library calls for each one:
+
+¦¦¦typescript
+import {
+  registerPublicKey, listSigningKeys, revokeSigningKey, signRequest,
+} from "@shelbyb/daywalker-sdk";
+
+// 1. Register a public key (needs your API key)
+await registerPublicKey({ apiKey: process.env.DAYWALKER_API_KEY!, domain: "myservice.example.com", publicJwk });
+
+// Manage keys
+const { keys } = await listSigningKeys({ apiKey: process.env.DAYWALKER_API_KEY!, domain: "myservice.example.com" });
+await revokeSigningKey({ apiKey: process.env.DAYWALKER_API_KEY!, keyId: keys![0].kid });
+
+// 3. Sign any request (not just validate), e.g. a custom call
+const body = JSON.stringify({ token });
+const headers = await signRequest({
+  method: "POST",
+  path: "/api/v1/tokens/validate",
+  authority: "auth.daywalker.dev",
+  body,
+  key: process.env.DAYWALKER_SIGNING_KEY!,
+});
+// headers: Content-Digest, Signature-Input, Signature
+¦¦¦
 
 **3. Send signed requests:**
 

@@ -10,7 +10,7 @@ export interface CodeTab {
 const KEY = "daywalker-docs-language";
 const listeners = new Set<() => void>();
 
-/** "Node.js SDK" and "Node.js" are the same language: the first word picks the family. */
+/** Exact label wins; otherwise fall back to the same language family ("Node.js" / "Node.js SDK"). */
 const family = (label: string) => label.split(" ")[0]!;
 
 function read(): string {
@@ -32,7 +32,7 @@ function subscribe(cb: () => void) {
 
 function choose(label: string) {
   try {
-    localStorage.setItem(KEY, family(label));
+    localStorage.setItem(KEY, label);
   } catch {
     // Storage can be unavailable; the choice then only lasts until reload.
   }
@@ -45,7 +45,8 @@ export function CodeTabs({ tabs }: { tabs: CodeTab[] }) {
   const preferred = useSyncExternalStore(subscribe, read, () => "");
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [copied, setCopied] = useState(false);
-  const found = tabs.findIndex((t) => family(t.label) === preferred);
+  const exact = tabs.findIndex((t) => t.label === preferred);
+  const found = exact >= 0 ? exact : tabs.findIndex((t) => family(t.label) === family(preferred));
   const active = found < 0 ? 0 : found;
 
   const onKey = (e: KeyboardEvent, i: number) => {

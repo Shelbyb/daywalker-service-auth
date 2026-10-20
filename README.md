@@ -142,7 +142,7 @@ The demo data includes accounts and a wildcard client credential with publicly k
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser. Users manage their name, password, two-factor authentication, and sessions from **Account** (click your name in the navbar).
+Open [https://localhost:3000](https://localhost:3000) in your browser. Users manage their name, password, two-factor authentication, and sessions from **Account** (click your name in the navbar).
 
 ### 7. Configure Email
 Invites, email verification, and password resets need SMTP. As an admin, open **Settings → Email (SMTP)**, enter your provider's details, and click **Test**. Example for [Resend](https://resend.com):
