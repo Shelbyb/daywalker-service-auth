@@ -98,7 +98,10 @@ export async function proxy(request: NextRequest) {
     (p) => pathname === p || pathname.startsWith(p + "/")
   );
 
-  if (isPublic || isPublicStorefrontApi) {
+  // Read-only site state (enabled flags and banners for the caller). Exact path only.
+  const isPublicSiteApi = request.method === "GET" && pathname === "/api/v1/site";
+
+  if (isPublic || isPublicStorefrontApi || isPublicSiteApi) {
     return next();
   }
 

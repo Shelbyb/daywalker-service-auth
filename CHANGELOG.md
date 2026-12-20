@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Administrator feature flags and site banners (this PR)
+
+- Feature flags: named on/off switches. `GET /api/v1/admin/flags` lists them; `PUT /api/v1/admin/flags/:key` with `{ enabled, description? }` creates or updates one. Keys are lowercase, 2–63 characters.
+- Site banners: three slots, one per audience. `GET /api/v1/admin/banners` lists them; `PUT /api/v1/admin/banners/:audience` (ALL, AUTHENTICATED or ANONYMOUS) with `{ enabled, message }` sets one. Messages are at most 500 characters, and an enabled banner needs a message.
+- Public read: `GET /api/v1/site` returns the enabled flags and the banners that apply to the caller. ALL shows to everyone, AUTHENTICATED only to signed-in users, ANONYMOUS only to signed-out visitors. It exposes no other data.
+- Every change is audited (`feature_flag.update`, `site_banner.update`).
+- Schema: `feature_flags`, `site_banners` and the `SiteBannerAudience` enum, added by the additive migration `20261220180000_feature_flags_and_banners`.
+- Not in this change: rendering the banner in the UI, and a flag-evaluation helper in the app code.
+- Tests: flag toggle and public visibility, key validation, banner audience rules, disabled and empty banners, message limits.
+
 ## Administrator platform stats and application switch (this PR)
 
 - New `GET /api/v1/admin/stats` (administrators only): user and admin counts, applications and how many are disabled, active subscriptions, 30-day request and error counts, audit events in the last 24 hours, and the 10 most recent audit entries.
