@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Phase 5, slice 2: secure logo uploads to S3 (this PR)
+
+- Logos are uploaded straight from the browser to a private S3 bucket through a presigned PUT that expires after 5 minutes. The URL is bound to one object key, one content type, and an exact size.
+- Before a logo is accepted, the server checks the stored object: it must sit under the application's own key prefix, be 2 MB or less, have an allowed type (PNG, JPEG or WebP), and start with that type's magic bytes. A file that only claims to be an image is rejected.
+- `POST /api/v1/applications/:id/branding/logo` returns the presigned URL. `POST .../branding/logo/confirm` verifies the upload and sets it as the logo.
+- Branding updates refuse any logo URL that wasn't uploaded for that application. A color-only change no longer clears an existing logo.
+- Configuration: `S3_LOGO_BUCKET`, `AWS_REGION` and `S3_PUBLIC_BASE_URL` are non-secret settings. Credentials come from the host's IAM role. Deploy steps: keep the bucket private with public access blocked, serve logos through a CDN or public base URL, and add a CORS rule that allows PUT from the app's origin.
+- Tests use a fake S3 client. The live bucket, IAM policy and CORS rule need verifying in staging.
+
 ## Phase 5, slice 1: storefronts and branding (this PR)
 
 - `AppBranding` model (display name, colors, https logo URL). Migration is additive.
