@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Edge Terraform stack (this PR)
+
+- `infra/edge/` builds the CloudFront distribution for the platform and hosted pages, an ALB that only the CloudFront managed prefix list can reach, and an edge secret in Secrets Manager (`daywalker/edge/<env>`).
+- The load balancer refuses requests without the edge header (403) and forwards only with the current or previous secret, so rotation needs no downtime.
+- CloudFront uses the `AllViewer` origin request policy so the viewer `Host` reaches the app, and `CachingDisabled` so the app controls caching.
+- DNS: platform host and `*.daywalker.host` point at CloudFront. Certificates are DNS-validated; the CloudFront certificate is in us-east-1.
+- Runbook for apply and secret rotation in `infra/README.md`. Validated with `terraform validate`; not yet planned or applied to AWS.
+- The app still needs `EDGE_SECRET` and `EDGE_SECRET_PREVIOUS` set from this secret, which the ECS stack will provide.
+
 ## Request origin verification and logging (this PR)
 
 - `verifyRequestOrigin` in `src/lib/request-origin.ts` checks an edge secret, that the connection came from a CloudFront address, the host (exact, or a single-label wildcard such as `*.daywalker.host`), that a customer domain is a CNAME to our distribution, and a signed service-to-service request. Each check is reported separately.
