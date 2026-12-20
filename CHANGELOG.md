@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Buyer sign-in on hosted storefronts (this PR)
+
+- Hosted storefront pages (`/store/:uuid`) show a sign-in form to signed-out buyers. It uses the existing login route, including the authenticator-app second factor.
+- The session is the httpOnly cookie set by login, so the token never reaches page JavaScript. Checkout on the same origin sends that cookie; the cookie is `SameSite=lax`, which blocks cross-site POSTs.
+- Signed-in buyers see the plan buttons unchanged. Embedded storefronts keep using the creator-supplied bearer token.
+- Each checkout click sends an `Idempotency-Key`, reused if the request is retried without a server response, so a double-click can't open two Checkout sessions.
+- Not in this change: SMS second factor on the hosted page (use `/login`), and styling for the sign-in form.
+
 ## Idempotency-Key support (this PR)
 
 - Create endpoints accept an `Idempotency-Key` header: `POST /api/v1/applications`, `.../api-keys`, `.../credentials`, `.../plans`, `/api/v1/apps/:uuid/checkout`, and `/api/v1/connect/onboarding`.

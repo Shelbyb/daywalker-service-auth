@@ -2,6 +2,7 @@
 import { useStorefrontStore, type Interval } from "./store";
 import { formatPrice } from "./format";
 import { CheckoutButton } from "./CheckoutButton";
+import { BuyerSignIn } from "./BuyerSignIn";
 
 export interface StorefrontPlan {
   id: string;
@@ -30,6 +31,11 @@ export interface StorefrontProps {
    * sites use the default plain <img>, because next/image only works inside a Next.js app.
    */
   renderLogo?: (src: string) => React.ReactNode;
+  /**
+   * Hosted pages only: whether the request carries a valid session cookie. When false, the sign-in
+   * form is shown. When true, checkout sends the cookie. Embeds leave it unset and use accessToken.
+   */
+  buyerSignedIn?: boolean;
 }
 
 function defaultLogo(src: string) {
@@ -41,7 +47,7 @@ function defaultLogo(src: string) {
  * Embeddable storefront. Colors come from the creator's branding as CSS custom properties,
  * so the creator's styles can override the defaults with plain CSS.
  */
-export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLogo }: StorefrontProps) {
+export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLogo, buyerSignedIn }: StorefrontProps) {
   const interval = useStorefrontStore((s) => s.interval);
   const setInterval = useStorefrontStore((s) => s.setInterval);
 
@@ -58,6 +64,8 @@ export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLog
         {data.branding.logoUrl && renderLogo(data.branding.logoUrl)}
         <h2>{data.branding.displayName}</h2>
       </header>
+
+      {buyerSignedIn === false && <BuyerSignIn />}
 
       {hasAnnual && (
         <div role="group" aria-label="Billing interval" className="sf-toggle">
@@ -90,9 +98,9 @@ export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLog
                 {plan.features.map((f) => <li key={f}>{f}</li>)}
               </ul>
               {free ? (
-                <CheckoutButton apiBase={apiBase} applicationUuid={data.application.uuid} planId={plan.id} interval="month" accessToken={accessToken} label="Get started" />
+                <CheckoutButton apiBase={apiBase} applicationUuid={data.application.uuid} planId={plan.id} interval="month" accessToken={accessToken} useSessionCookie={buyerSignedIn === true} label="Get started" />
               ) : (
-                <CheckoutButton apiBase={apiBase} applicationUuid={data.application.uuid} planId={plan.id} interval={useAnnual ? "year" : "month"} accessToken={accessToken} />
+                <CheckoutButton apiBase={apiBase} applicationUuid={data.application.uuid} planId={plan.id} interval={useAnnual ? "year" : "month"} accessToken={accessToken} useSessionCookie={buyerSignedIn === true} />
               )}
             </li>
           );
