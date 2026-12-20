@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
-import { attachCertificate, hostedLoadBalancerName, ListenerFullError } from "@/lib/hosted-alb";
+import { createDomainDistribution, getDistribution } from "@/lib/hosted-cdn";
 import { getCertificateState } from "@/lib/hosted-certificates";
 
 type Params = { params: Promise<{ id: string }> };
 
 /**
- * POST /api/v1/applications/:id/hosted/domain/activate — once the domain is verified and its certificate
- * is issued, adds the certificate to the hosted load balancer and marks the domain ACTIVE. Idempotent.
- * The owner must point their domain's CNAME at the load balancer; the response says where.
+ * POST /api/v1/applications/:id/hosted/domain/activate — once the domain is verified and its certificate is
+ * issued, creates its CloudFront distribution (once) and returns the CNAME target. The domain is ACTIVE once
+ * CloudFront has deployed it. Calling again refreshes the status. Idempotent.
  */
 export async function POST(request: Request, { params }: Params) {
   const user = await getAuthUser(request);
@@ -25,6 +25,7 @@ export async function POST(request: Request, { params }: Params) {
       customDomain: true,
       customDomainStatus: true,
       customDomainCertificateArn: true,
+      customDomainDistributionId: true,
       owner: { select: { tier: { select: { customDomains: true } } } },
     },
   });
@@ -47,28 +48,31 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 
-  try {
-    await attachCertificate(app.customDomainCertificateArn);
-  } catch (err) {
-    if (err instanceof ListenerFullError) {
-      return NextResponse.json({ error: "Service Unavailable", message: "No room for more custom domains right now. Please contact support." }, { status: 503 });
-    }
-    throw err;
-  }
+  const distribution = app.customDomainDistributionId
+    ? await getDistribution(app.customDomainDistributionId)
+    : await createDomainDistribution(app.customDomain, app.customDomainCertificateArn);
 
+  // Traffic only reaches hosted pages once the owner's CNAME points here, so the domain goes ACTIVE only
+  // after CloudFront has deployed the distribution
+  const deployed = distribution.status === "Deployed";
   const updated = await prisma.application.update({
     where: { id: app.id },
-    data: { customDomainStatus: "ACTIVE" },
+    data: {
+      customDomainDistributionId: distribution.id,
+      customDomainCloudfrontDomain: distribution.domainName,
+      customDomainStatus: deployed ? "ACTIVE" : "VERIFIED",
+    },
     select: { customDomainStatus: true },
   });
   await recordAudit({
     action: "application.hosted_domain.activated",
     actor: { id: user.id, email: user.email, type: "USER" },
-    metadata: { applicationId: app.id, domain: app.customDomain },
+    metadata: { applicationId: app.id, domain: app.customDomain, distributionId: distribution.id },
     request,
   });
   return NextResponse.json({
     customDomainStatus: updated.customDomainStatus,
-    dns: { recordType: "CNAME", name: app.customDomain, value: hostedLoadBalancerName() },
+    deployment: distribution.status,
+    dns: { recordType: "CNAME", name: app.customDomain, value: distribution.domainName },
   });
 }

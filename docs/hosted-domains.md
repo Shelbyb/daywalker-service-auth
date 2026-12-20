@@ -4,57 +4,41 @@ Hosted pages (sign-in and storefront) live at `<slug>.daywalker.host` for every 
 
 ## How a custom domain goes live
 
-1. **Set** the domain (`PUT /api/v1/applications/:id/hosted/domain`). The domain starts as `PENDING`. The owner publishes the TXT record in the response at `_daywalker-verify.<domain>`.
-2. **Verify** (`POST .../hosted/domain/verify`). The domain becomes `VERIFIED` when the TXT record is found.
-3. **Certificate** (`POST .../hosted/domain/certificate`). An ACM certificate is requested in `us-east-1`. The owner publishes the CNAME it returns to prove control of the domain. `GET` on the same path shows the status.
-4. **Activate** (`POST .../hosted/domain/activate`). Once the certificate is `ISSUED`, it's added to the hosted load balancer's HTTPS listener and the domain becomes `ACTIVE`. The response says which CNAME to create. Traffic arrives once that CNAME points at the load balancer.
-5. **Remove** (`DELETE .../hosted/domain`). The certificate is taken off the listener first, so the domain stops being served.
+1. **Set** the domain (`PUT /api/v1/applications/:id/hosted/domain`). It starts as `PENDING`. The response has the TXT record to publish at `_daywalker-verify.<domain>`.
+2. **Verify** (`POST .../hosted/domain/verify`). It becomes `VERIFIED` once the TXT record is found.
+3. **Certificate** (`POST .../hosted/domain/certificate`). An ACM certificate is requested in `us-east-1`. The owner publishes the CNAME it returns to validate the certificate. `GET` on the same path shows the status.
+4. **Activate** (`POST .../hosted/domain/activate`). Once the certificate is `ISSUED`, a CloudFront distribution is created for the domain (only once). The response gives the CNAME to create: the domain points at the distribution's `dXXXX.cloudfront.net` name. The domain becomes `ACTIVE` once CloudFront reports the distribution as `Deployed`. Calling the endpoint again refreshes that status.
+5. **Remove** (`DELETE .../hosted/domain`). The distribution is disabled and its alias removed, so the domain stops being served and can be used again. CloudFront deletes a distribution only when it's disabled and deployed, so the disabled distribution is cleaned up later.
 
 Plans need `customDomains` enabled (see the Tier settings). Administrators can do every step for any application.
 
-## Infrastructure (current design: ALB with SNI)
+## Infrastructure
 
-- One HTTPS listener on the application load balancer. Each customer domain's ACM certificate is added to it (SNI), so there is one origin for everything.
-- Certificates are free. The load balancer is the one already needed for the app, about $16 a month plus usage.
-- The load balancer forwards the `Host` header, so the proxy can route hosted addresses without any change.
+- **One CloudFront distribution per customer domain.** Each has the customer's domain as its only alias, the domain's ACM certificate, and the hosted load balancer as its origin. Caching is off, because hosted pages are dynamic. All viewer headers and cookies are forwarded, so the proxy sees the customer's `Host` and can route it.
+- **Certificates** are ACM certificates in `us-east-1`, which CloudFront requires. They're free.
+- **Customer DNS:** a CNAME from the domain to the distribution's `dXXXX.cloudfront.net` name.
 
 ### Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `HOSTED_ALB_LISTENER_ARN` | ARN of the HTTPS listener that holds customer certificates |
-| `HOSTED_ALB_DNS_NAME` | The load balancer's DNS name, returned to owners as the CNAME target |
-| `AWS_REGION` | Region of the load balancer |
+| `HOSTED_ORIGIN_DOMAIN` | The hosted load balancer's DNS name, used as the CloudFront origin. The origin is HTTPS only. |
 
-Certificates are requested in `us-east-1` regardless of `AWS_REGION`, because that's where ACM certificates must live for CloudFront. Keep that in mind for the per-domain option below.
+### IAM
 
-The IAM role needs `elasticloadbalancing:DescribeListenerCertificates`, `AddListenerCertificates` and `RemoveListenerCertificates` on the listener, and `acm:RequestCertificate` and `acm:DescribeCertificate`.
+- `cloudfront:CreateDistribution`, `GetDistribution`, `GetDistributionConfig`, `UpdateDistribution`
+- `acm:RequestCertificate`, `acm:DescribeCertificate`
 
-### Capacity
+### Quotas
 
-A listener holds **25 certificates by default**. The code refuses to add a 26th and returns `503` to the owner.
+- **Distributions:** 250 per account by default. Request an increase in Service Quotas before the count gets close (about 200), since each customer domain uses one.
+- **Deployment time:** a new distribution takes about 10 to 15 minutes to deploy, and a change to one (such as disabling it) takes about as long. Owners see `VERIFIED` until it's done, and `ACTIVE` after.
+- **Cleanup:** removed domains leave disabled distributions behind. A scheduled job should delete those that are disabled and deployed.
 
-- **First, raise the quota.** Ask for an increase on "Certificates per Application Load Balancer" in Service Quotas. Keep it modest and check the current limit before asking.
-- **Then, add a second load balancer.** Create another ALB with its own HTTPS listener. This needs per-application columns for the listener ARN and DNS name (today they're single environment variables), and the activation route should pick the listener with room.
+### Costs
 
-## Expanding to per-domain CloudFront
+Per-distribution charges are zero. Usage is covered by the always-free tier (1 TB and 10M requests a month), then about $0.085 per GB out. Confirm current prices in the AWS pricing calculator.
 
-Use this when the ALB listener can't grow enough, or when per-domain distributions become cheaper because traffic is very low. Each customer domain then gets its own CloudFront distribution.
+## Alternative considered: ALB with SNI
 
-1. **Create the distribution.** One distribution per domain, with the load balancer as its origin, the customer domain as its only alias, and the domain's ACM certificate (which must already be in `us-east-1`). Forward the `Host` and `Authorization` headers and cookies, and don't cache, because hosted pages are dynamic.
-2. **Store the distribution.** Add a column for its ID and its CloudFront domain name (`dXXXX.cloudfront.net`) on the application, so the activation route can point to it.
-3. **Switch the CNAME.** The owner changes their CNAME from the load balancer name to the CloudFront domain name. Wait for it to propagate before the next step.
-4. **Remove from the ALB.** Call `RemoveListenerCertificates` for the domain's certificate, so it no longer sits on the listener.
-5. **Deploy time.** A new distribution takes about 10 to 15 minutes to deploy, and deleting one takes about as long. Automate the wait, and let the owner see "activating" until it's done.
-6. **Quotas.** The default is 250 distributions per account. Request an increase before the number gets close.
-
-The move is per domain, so customers can be migrated one at a time. The proxy resolves hosted addresses the same way regardless of which path a domain took.
-
-## Costs
-
-| Option | Fixed cost | Usage |
-| --- | --- | --- |
-| ALB with SNI | About $16 a month (shared with the app) | Load balancer capacity units, a few dollars a month at low traffic |
-| Per-domain CloudFront | None | Covered by the always-free tier (1 TB and 10M requests a month), then about $0.085 per GB |
-
-Confirm current prices in the AWS pricing calculator before committing.
+Customer certificates could instead go on the existing load balancer's HTTPS listener (SNI). That costs nothing extra up to 25 domains, but the listener holds only 25 certificates by default, so growth means more load balancers, and changes take seconds rather than minutes. We chose CloudFront so the platform doesn't depend on that per-listener limit.
