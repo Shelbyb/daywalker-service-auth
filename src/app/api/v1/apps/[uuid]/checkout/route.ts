@@ -32,7 +32,7 @@ async function handlePost(request: Request, { params }: Params) {
     where: { uuid },
     include: { owner: { select: { stripeConnectAccountId: true } } },
   });
-  if (!application || application.status !== "ACTIVE") {
+  if (!application || application.status !== "ACTIVE" || application.disabledAt) {
     return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404 });
   }
 

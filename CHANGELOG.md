@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Administrator platform stats and application switch (this PR)
+
+- New `GET /api/v1/admin/stats` (administrators only): user and admin counts, applications and how many are disabled, active subscriptions, 30-day request and error counts, audit events in the last 24 hours, and the 10 most recent audit entries.
+- New `GET /api/v1/admin/applications` lists every application across owners, with the owner's email and switch state. Filter with `?disabled=true|false`.
+- New `PATCH /api/v1/admin/applications/:uuid` with `{ disabled, reason? }` switches any application off or on. Disabling stops its linked services (token validation returns `403 APPLICATION_DISABLED`) and its checkout. Re-enabling clears the reason.
+- Every switch writes an audit record (`application.disable` or `application.enable`) with the administrator as actor. Repeats are audited too.
+- Schema: `applications.disabledAt` and `applications.disabledReason`, added by the additive migration `20261220170000_application_disable`.
+- Not in this change: the admin dashboard UI, disabling a hosted storefront page (checkout is refused, but the page still renders), and the platform logs view beyond recent audit entries.
+- Tests: platform counts, disable and re-enable with audit records, the quota refusal while disabled, and unknown-application handling.
+
 ## Platform Stripe keys live only in Secrets Manager (this PR)
 
 - Fixed: the admin settings page saved the Stripe secret and webhook keys to the database, but the Connect code and legacy billing read different places. All platform Stripe secrets are now read and written only through Secrets Manager.

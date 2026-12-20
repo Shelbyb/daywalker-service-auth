@@ -387,6 +387,9 @@ model Application {
   name        String
   description String?
   status      TokenStatus         @default(ACTIVE)
+  /// Set by an administrator to switch the application off. Its linked services and checkout refuse requests while set.
+  disabledAt     DateTime?
+  disabledReason String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   apiKeys     ApiKey[]

@@ -3,7 +3,12 @@ import { evaluateQuota } from "@/lib/app-plans";
 
 export type ServiceQuotaDecision =
   | { ok: true }
-  | { ok: false; status: 403 | 429; code: "NO_SUBSCRIPTION" | "QUOTA_EXCEEDED"; message: string };
+  | {
+      ok: false;
+      status: 403 | 429;
+      code: "APPLICATION_DISABLED" | "NO_SUBSCRIPTION" | "QUOTA_EXCEEDED";
+      message: string;
+    };
 
 /**
  * Enforces the application plan for a validated token. Only services linked to an application are
@@ -21,6 +26,19 @@ export async function checkServiceQuota(
   now: Date = new Date()
 ): Promise<ServiceQuotaDecision> {
   if (!service.applicationId) return { ok: true };
+
+  const application = await prisma.application.findUnique({
+    where: { id: service.applicationId },
+    select: { disabledAt: true },
+  });
+  if (application?.disabledAt) {
+    return {
+      ok: false,
+      status: 403,
+      code: "APPLICATION_DISABLED",
+      message: `Application for service '${service.name}' is disabled`,
+    };
+  }
 
   const subscription = await prisma.appSubscription.findUnique({
     where: { userId_applicationId: { userId: subscriberId, applicationId: service.applicationId } },
