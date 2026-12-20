@@ -2,6 +2,18 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Phase 5, slice 1: storefronts and branding (this PR)
+
+- `AppBranding` model (display name, colors, https logo URL). Migration is additive.
+- Branding is validated: colors must be 6-digit hex, and logos must be https URLs. Nothing that could inject script or CSS is accepted.
+- `GET /api/v1/apps/:uuid/storefront` is public and read-only, with CORS, for embedding. It returns only active plans, branding, and public application fields. Owner and credential data are never included.
+- `PUT /api/v1/applications/:id/branding` is owner or admin only.
+- React storefront components (`src/components/storefront`): plan cards, monthly/annual toggle with savings shown, trial notice, and a checkout button. Colors are CSS custom properties, so creators can override styles.
+- Client state uses Zustand, persisted to sessionStorage. It holds only the billing interval and selected plan.
+- Hosted page at `/store/:uuid`. Plans stream in behind Suspense.
+- Known gap: hosted pages have no buyer sign-in yet, so subscribing from a hosted page shows "Sign in to subscribe".
+- Known gap: logo upload is not built. Creators host their own https logo for now.
+
 ## Phase 4, slice 2: Stripe Connect onboarding, webhooks and checkout
 
 - Secrets go through a single interface (`src/lib/secrets`). Production reads from AWS Secrets Manager, through `AwsSecretsProvider`, cached for five minutes so rotation takes effect within that window. Startup wiring is in `instrumentation.ts`, and `AWS_REGION` is the only required non-secret setting. Nothing reads secrets from environment variables.
