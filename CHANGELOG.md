@@ -2,6 +2,11 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Remove unused origin daily-count table (this PR)
+
+- Drops `origin_check_daily`, left unused by the per-request origin log. This is the one destructive migration here, at the owner's request; the usual rule for additive-only migrations doesn't apply to it.
+- Origin checks are stored in `origin_check_events` (unchanged).
+
 ## Edge Terraform stack (this PR)
 
 - `infra/edge/` builds the CloudFront distribution for the platform and hosted pages, an ALB that only the CloudFront managed prefix list can reach, and an edge secret in Secrets Manager (`daywalker/edge/<env>`).

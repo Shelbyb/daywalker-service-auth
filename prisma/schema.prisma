@@ -628,19 +628,6 @@ model IdempotencyKey {
   @@map("idempotency_keys")
 }
 
-/// Daily counts of origin verification results. Counts only; no request or client detail is stored.
-model OriginCheckDaily {
-  id        String   @id @default(cuid())
-  day       DateTime @db.Date
-  surface   String
-  outcome   String
-  reason    String   @default("")
-  count     Int      @default(0)
-  updatedAt DateTime @updatedAt
-
-  @@unique([day, surface, outcome, reason])
-  @@map("origin_check_daily")
-}
 
 /// One record per origin check: what the caller claimed and what our edge verified. Kept for 90 days.
 model OriginCheckEvent {
