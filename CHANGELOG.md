@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Custom domains on per-domain CloudFront distributions (this PR)
+
+- `POST .../hosted/domain/activate` creates a CloudFront distribution for a verified domain, once. It has the domain as its only alias, the domain's ACM certificate, and the hosted load balancer as its origin. The response gives the CNAME target. The domain is `ACTIVE` once CloudFront reports the distribution `Deployed`.
+- `DELETE .../hosted/domain` disables the distribution and removes its alias.
+- Configuration: `HOSTED_ORIGIN_DOMAIN`. Details, IAM, quotas and costs are in `docs/hosted-domains.md`.
+- Schema: `applications.customDomainDistributionId` and `customDomainCloudfrontDomain`, added by the additive migration `20261220260000_hosted_cloudfront`.
+- Removes the ALB-with-SNI code from the previous release.
+- Tests: distribution creation with the alias and certificate, activation only after deployment, and disabling on removal, against fake clients.
+
 ## Custom domains go live on the hosted load balancer (this PR)
 
 - `POST /api/v1/applications/:id/hosted/domain/activate` adds a verified domain's certificate to the HTTPS listener on the hosted load balancer (SNI) and marks the domain `ACTIVE`. It returns the CNAME the owner should create. Calls are idempotent. The domain must be `VERIFIED` with an `ISSUED` certificate, otherwise the call returns `409` or `400`.
