@@ -233,3 +233,19 @@ describe("combined origin check", () => {
     assert.strictEqual(report.ok, false);
   });
 });
+
+describe("ranges fetch back-off", () => {
+  it("does not retry an unreachable AWS endpoint for several minutes", async () => {
+    let calls = 0;
+    setRangesForTests(async () => {
+      calls++;
+      throw new Error("offline");
+    });
+    await assert.rejects(getCloudFrontRanges(1_000_000));
+    await assert.rejects(getCloudFrontRanges(1_000_000 + 60_000));
+    assert.strictEqual(calls, 1);
+    await assert.rejects(getCloudFrontRanges(1_000_000 + 6 * 60_000));
+    assert.strictEqual(calls, 2, "after the back-off window, AWS is tried again");
+  });
+});
+

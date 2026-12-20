@@ -69,6 +69,7 @@ const ADMIN_GROUPS: { title: string; links: NavLink[] }[] = [
     links: [
       { label: "Settings", href: "/admin/settings", icon: faGear },
       { label: "System Status", href: "/admin/status", icon: faHeartPulse },
+      { label: "Origin Checks", href: "/admin/origin-checks", icon: faHeartPulse },
     ],
   },
 ];

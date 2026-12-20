@@ -54,6 +54,9 @@ export function ipInRanges(ip: string, ranges: IpRanges): boolean {
 
 type RangesFetcher = () => Promise<unknown>;
 let rangesCache: { at: number; ranges: IpRanges } | null = null;
+/** After a failed fetch, don't retry for a while, so an unreachable AWS endpoint doesn't add a timeout to every request. */
+const RANGES_FAILURE_BACKOFF_MS = 5 * 60 * 1000;
+let rangesFailedAt: number | null = null;
 let rangesFetcher: RangesFetcher | null = null;
 
 /** Parses AWS's ip-ranges.json into the CloudFront IPv4 and IPv6 ranges. */
@@ -72,21 +75,31 @@ export function cloudFrontRangesFrom(doc: unknown): IpRanges {
 /** CloudFront's published ranges, cached for a day. Throws if AWS can't be reached and nothing is cached. */
 export async function getCloudFrontRanges(now: number = Date.now()): Promise<IpRanges> {
   if (rangesCache && now - rangesCache.at < RANGES_TTL_MS) return rangesCache.ranges;
-  const doc = rangesFetcher
-    ? await rangesFetcher()
-    : await fetch(IP_RANGES_URL, { signal: AbortSignal.timeout(5000) }).then((r) => {
-        if (!r.ok) throw new Error(`ip-ranges fetch failed: ${r.status}`);
-        return r.json();
-      });
-  const ranges = cloudFrontRangesFrom(doc);
-  if (ranges.ipv4.length === 0) throw new Error("ip-ranges contained no CloudFront ranges");
-  rangesCache = { at: now, ranges };
-  return ranges;
+  if (rangesFailedAt !== null && now - rangesFailedAt < RANGES_FAILURE_BACKOFF_MS) {
+    throw new Error("ip-ranges unavailable (backing off)");
+  }
+  try {
+    const doc = rangesFetcher
+      ? await rangesFetcher()
+      : await fetch(IP_RANGES_URL, { signal: AbortSignal.timeout(5000) }).then((r) => {
+          if (!r.ok) throw new Error(`ip-ranges fetch failed: ${r.status}`);
+          return r.json();
+        });
+    const ranges = cloudFrontRangesFrom(doc);
+    if (ranges.ipv4.length === 0) throw new Error("ip-ranges contained no CloudFront ranges");
+    rangesCache = { at: now, ranges };
+    rangesFailedAt = null;
+    return ranges;
+  } catch (err) {
+    rangesFailedAt = now;
+    throw err;
+  }
 }
 
 export function setRangesForTests(fetcher: RangesFetcher | null): void {
   rangesFetcher = fetcher;
   rangesCache = null;
+  rangesFailedAt = null;
 }
 
 /** The address our load balancer recorded for the connection (last X-Forwarded-For hop). */

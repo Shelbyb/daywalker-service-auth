@@ -2,6 +2,25 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
+import { setOriginBackendsForTests, type OriginQueue } from "@/lib/origin-events";
+
+// The proxy records origin checks for /api/ requests. Keep them in memory so the test doesn't open Valkey.
+const memoryQueue: OriginQueue = {
+  async push() {},
+  async peek() {
+    return [];
+  },
+  async drop() {},
+  async length() {
+    return 0;
+  },
+  async tryLock() {
+    return false;
+  },
+  async unlock() {},
+  async trimToCap() {},
+};
+setOriginBackendsForTests(memoryQueue, { async insert() {}, async pruneOlderThan() {} });
 
 const UUID = "01a29347-96a0-7df9-a003-6baefa5b1814";
 

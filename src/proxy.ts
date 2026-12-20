@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
 import { getJwtSecret } from "@/lib/env";
+import { logPlatformOrigin } from "@/lib/origin-events";
 
 const COOKIE_NAME = "auth_session_token";
 
@@ -101,6 +102,12 @@ export async function proxy(request: NextRequest) {
     pathname.includes(".")
   ) {
     return NextResponse.next();
+  }
+
+  // Origin verification is recorded for API calls and never refuses here. The proxy's own call to the
+  // hosted resolver is server-to-server, so it isn't counted.
+  if (pathname.startsWith("/api/") && !pathname.startsWith("/api/v1/hosted/resolve")) {
+    void logPlatformOrigin(request, platformHost());
   }
 
   // Hosted pages on a generated or custom domain: serve the application's storefront at "/"
