@@ -1,5 +1,7 @@
 import nodemailer from "nodemailer";
 import { dataStore } from "../data-store";
+import { readVendorSecret } from "../vendor-secrets";
+import { SECRET_NAMES } from "../secrets";
 
 /**
  * Provider-agnostic SMTP email. Connection settings live in system_settings
@@ -41,7 +43,7 @@ export async function getSmtpConfig(): Promise<SmtpConfig> {
     dataStore.getSetting(SMTP_SETTING_KEYS.port),
     dataStore.getSetting(SMTP_SETTING_KEYS.secure),
     dataStore.getSetting(SMTP_SETTING_KEYS.user),
-    dataStore.getSetting(SMTP_SETTING_KEYS.password),
+    readVendorSecret(SECRET_NAMES.smtpPassword),
     dataStore.getSetting(SMTP_SETTING_KEYS.fromEmail),
     dataStore.getSetting(SMTP_SETTING_KEYS.fromName),
   ]);
