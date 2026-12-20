@@ -8,7 +8,10 @@ import { POST as tokenPostRoute } from "@/app/api/v1/tokens/route";
 import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 import { POST as webhookRoute } from "@/app/api/v1/webhooks/provision/route";
 
-describe.skip("End-to-End System Integration Tests", () => {
+// Disabled by default. Run explicitly with: RUN_E2E=1 npm test
+const describeE2E = process.env.RUN_E2E ? describe : describe.skip;
+
+describeE2E("End-to-End System Integration Tests", () => {
   it("should enforce role-based access control (RBAC)", async () => {
     // 1. Regular user tries to create service -> 403 Forbidden
     const { token: userToken } = await createTestSession("USER");
