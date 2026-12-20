@@ -29,6 +29,52 @@ function buildCsp(nonce: string): string {
   ].join("; ");
 }
 
+/** Hostnames of the platform itself: requests on these never go looking for a hosted page. */
+function platformHost(): string | null {
+  const base = process.env.NEXT_PUBLIC_APP_URL;
+  if (!base) return null;
+  try {
+    return new URL(base).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Requests on a non-platform hostname (<slug>.daywalker.host or a customer's own domain) are looked up
+ * through the public resolve endpoint. A match rewrites "/" to that application's hosted storefront;
+ * other paths on those hosts go through the normal flow. Unknown hosts are left alone, so health checks
+ * and internal hostnames keep working.
+ */
+async function hostedRewrite(request: NextRequest): Promise<NextResponse | null> {
+  const host = (request.headers.get("host") ?? "").toLowerCase();
+  const own = platformHost();
+  if (!host || host.startsWith("localhost") || host.startsWith("127.0.0.1") || host === own) return null;
+  if (request.nextUrl.pathname.startsWith("/api/v1/hosted/resolve")) return null;
+  if (!own) return null;
+
+  const origin = `${request.nextUrl.protocol}//${own}`;
+  let uuid: string | null = null;
+  try {
+    const res = await fetch(`${origin}/api/v1/hosted/resolve?host=${encodeURIComponent(host)}`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (res.ok) uuid = ((await res.json()) as { uuid?: string }).uuid ?? null;
+  } catch {
+    return null;
+  }
+  if (!uuid) return null;
+
+  if (request.nextUrl.pathname === "/") {
+    return NextResponse.rewrite(new URL(`/store/${uuid}`, request.url));
+  }
+  // A hosted address serves its storefront and the API the storefront calls, nothing else of the app
+  if (!request.nextUrl.pathname.startsWith("/api/")) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
+  return null;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -57,6 +103,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Hosted pages on a generated or custom domain: serve the application's storefront at "/"
+  const hostedResponse = await hostedRewrite(request);
+  if (hostedResponse) return hostedResponse;
+
   // Public paths
   const publicPaths = [
     "/login",
@@ -77,6 +127,8 @@ export async function proxy(request: NextRequest) {
     "/docs",
     "/api/docs",
     "/api/v1/auth/login",
+    // Maps a hostname to a hosted application; the proxy calls it for generated and custom domains
+    "/api/v1/hosted/resolve",
     "/api/v1/tokens/validate",
     "/api/v1/keys/register",
     "/api/v1/oauth/token",
