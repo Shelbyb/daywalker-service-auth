@@ -382,6 +382,7 @@ model Application {
   updatedAt   DateTime            @updatedAt
   apiKeys     ApiKey[]
   credentials ClientCredential[]
+  plans       AppPlan[]
 
   @@index([ownerId])
   @@map("applications")
@@ -402,4 +403,30 @@ model ApiKey {
 
   @@index([applicationId])
   @@map("api_keys")
+}
+
+/// A pricing plan offered for one application. Separate from the global Tier used for platform accounts.
+/// Money is stored in minor units (cents). A null limit means unlimited.
+model AppPlan {
+  id                 String      @id @default(cuid())
+  uuid               String      @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  applicationId      String
+  application        Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  name               String
+  description        String?
+  currency           String      @default("usd")
+  monthlyPriceCents  Int         @default(0)
+  annualPriceCents   Int?
+  trialDays          Int         @default(0)
+  monthlyRequests    Int?
+  requestsPerHour    Int?
+  monthlyUniqueUsers Int?
+  features           String[]    @default([])
+  isDefault          Boolean     @default(false)
+  status             TokenStatus @default(ACTIVE)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  @@index([applicationId])
+  @@map("app_plans")
 }
