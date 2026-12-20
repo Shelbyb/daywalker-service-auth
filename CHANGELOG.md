@@ -2,6 +2,71 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Custom domains on per-domain CloudFront distributions (this PR)
+
+- `POST .../hosted/domain/activate` creates a CloudFront distribution for a verified domain, once. It has the domain as its only alias, the domain's ACM certificate, and the hosted load balancer as its origin. The response gives the CNAME target. The domain is `ACTIVE` once CloudFront reports the distribution `Deployed`.
+- `DELETE .../hosted/domain` disables the distribution and removes its alias.
+- Configuration: `HOSTED_ORIGIN_DOMAIN`. Details, IAM, quotas and costs are in `docs/hosted-domains.md`.
+- Schema: `applications.customDomainDistributionId` and `customDomainCloudfrontDomain`, added by the additive migration `20261220260000_hosted_cloudfront`.
+- Removes the ALB-with-SNI code from the previous release.
+- Tests: distribution creation with the alias and certificate, activation only after deployment, and disabling on removal, against fake clients.
+
+## Custom domains go live on the hosted load balancer (this PR)
+
+- `POST /api/v1/applications/:id/hosted/domain/activate` adds a verified domain's certificate to the HTTPS listener on the hosted load balancer (SNI) and marks the domain `ACTIVE`. It returns the CNAME the owner should create. Calls are idempotent. The domain must be `VERIFIED` with an `ISSUED` certificate, otherwise the call returns `409` or `400`.
+- `DELETE .../hosted/domain` takes the certificate off the listener before clearing the domain, so the domain stops being served.
+- The listener holds 25 certificates by default. Past that the activation returns `503`.
+- Configuration: `HOSTED_ALB_LISTENER_ARN`, `HOSTED_ALB_DNS_NAME`. Details and the migration path to per-domain CloudFront are in `docs/hosted-domains.md`.
+- Tests: adding and removing certificates, the listener limit, and activation gating against fake AWS clients.
+
+## Certificates for custom domains (this PR)
+
+- Once a custom domain is verified, `POST /api/v1/applications/:id/hosted/domain/certificate` requests an ACM certificate for it, in `us-east-1` (required for CloudFront). The request is made once per domain: repeat calls return the same certificate.
+- The response includes the DNS CNAME the owner publishes to validate the certificate, and ACM's status (`PENDING_VALIDATION`, `ISSUED`, …). `GET` on the same path returns the status without requesting anything.
+- Requests need the owner's plan to include custom domains (or an administrator).
+- The domain doesn't serve hosted pages yet. Attaching it to CloudFront and setting it `ACTIVE` is the next step.
+- Schema: `applications.customDomainCertificateArn`, added by the additive migration `20261220250000_hosted_certificates`.
+- Tests: the ACM request with an idempotency token, validation record parsing, no certificate before verification, and no second certificate.
+
+## Own checkout and order-complete pages (this PR)
+
+- `/store/:uuid/checkout?planId=…&interval=…`: a review step for a plan (name, price, trial, cancellation note), with **Continue to payment**. Payment entry stays on Stripe. Signed-out buyers see the sign-in form instead. A cancelled payment comes back here with a notice.
+- `/store/:uuid/complete`: thanks the buyer and links back to the storefront. It doesn't read the Stripe session; the subscription is confirmed by webhook.
+- Checkout sessions now return buyers to these pages (`success_url` and `cancel_url`) instead of the platform's global `/checkout/*` paths, which don't exist.
+- The storefront editor's preview has tabs for the storefront, checkout and order-complete pages, showing the draft branding. Nothing is saved from the preview.
+- Shared views: `src/components/storefront/OrderViews.tsx`.
+- Not in this change: payment fields on our own page (Stripe Elements). Payment entry stays on Stripe.
+
+## Storefront editor with live preview (this PR)
+
+- New owner page at `/applications/:id/storefront`. It edits the display name and the two colors, and shows the storefront as it will look as you type.
+- Nothing is saved until **Save changes**, which uses the existing `PUT /api/v1/applications/:id/branding`. Invalid colors are flagged and can't be saved.
+- The preview is inert, so clicks in it (such as checkout) don't run.
+- Not in this change: a preview of the checkout and order-complete pages. The storefront has no such pages yet; they come next.
+
+## Service quotas counted in Valkey (this PR)
+
+- Monthly and hourly request counts for an application plan live in Valkey, one counter per subscriber, application, month and hour. The month counter expires after 40 days and the hour counter after 2 hours.
+- A counter goes up only after a validation has succeeded, so denied requests and requests stopped by the rate limit don't use up quota.
+- If Valkey is unavailable, the counts come from the usage log, as before.
+- Requests allowed in parallel can overshoot a limit by the number in flight.
+- Tests: counters per subscriber, application, month and hour, with expiry; a no-op for services without an application.
+
+## Storefront styles for embeds (this PR)
+
+- The storefront stylesheet is published at `/embed/storefront.css`, so sites that embed a storefront can load the same styles as the hosted page: `<link rel="stylesheet" href="https://auth.daywalker.dev/embed/storefront.css">`. Creators override the `--sf-primary` and `--sf-accent` custom properties or add their own rules.
+- The copy in `public/embed/` must match `src/components/storefront/storefront.css`. A test fails when they drift.
+- Not in this change: a sign-in form for embeds. Buyers on embedded storefronts still sign in on the hosted page.
+
+## Logo blur placeholders and priority loading (this PR)
+
+- When a logo is confirmed, the server makes a tiny blurred WebP (8 pixels wide) and stores it as `app_branding.logoBlurDataUrl`. The storefront shows it while the logo loads. If the image can't be decoded, the logo is still saved, just without a placeholder.
+- Hosted storefront logos load with priority, since they sit at the top of the page.
+- Embeds still get a plain `<img>`. They don't use the placeholder.
+- Schema: `app_branding.logoBlurDataUrl`, added by the additive migration `20261220240000_logo_blur_placeholder`.
+- Adds `sharp` as an explicit dependency (it was already installed as a transitive one).
+- Tests: placeholder for a PNG, and null for invalid bytes.
+
 ## Custom domains for hosted pages: owner setup and DNS verification (this PR)
 
 - Owners of a premium plan (`Tier.customDomains`) can point hosted pages at their own domain: `PUT /api/v1/applications/:id/hosted/domain` with `{ domain }`. Administrators can set it for any application. Free plans get `402`.

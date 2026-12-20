@@ -19,7 +19,7 @@ export interface StorefrontPlan {
 
 export interface StorefrontData {
   application: { uuid: string; name: string };
-  branding: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null };
+  branding: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl?: string | null };
   plans: StorefrontPlan[];
 }
 
@@ -62,7 +62,7 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
   return (
     <section style={style} className="sf-root" aria-label={`${data.branding.displayName} plans`}>
       <header className="sf-header">
-        {data.branding.logoUrl && (optimizeLogo ? <StorefrontLogo src={data.branding.logoUrl} /> : defaultLogo(data.branding.logoUrl))}
+        {data.branding.logoUrl && (optimizeLogo ? <StorefrontLogo src={data.branding.logoUrl} blurDataUrl={data.branding.logoBlurDataUrl} /> : defaultLogo(data.branding.logoUrl))}
         <h2>{data.branding.displayName}</h2>
       </header>
 

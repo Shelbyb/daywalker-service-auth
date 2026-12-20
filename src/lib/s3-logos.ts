@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import sharp from "sharp";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
@@ -98,4 +99,23 @@ export async function verifyUploadedLogo(appUuid: string, key: string): Promise<
   if (!type.magic(bytes)) return { ok: false, message: "Uploaded file contents do not match its type" };
 
   return { ok: true, publicUrl: logoPublicUrl(key) };
+}
+
+/** Reads an uploaded logo's bytes. Only call for keys already checked by verifyUploadedLogo. */
+export async function readLogoBytes(key: string): Promise<Buffer> {
+  const obj = await client().send(new GetObjectCommand({ Bucket: config().bucket, Key: key }));
+  return Buffer.from(await obj.Body!.transformToByteArray());
+}
+
+/**
+ * A tiny blurred WebP as a data URL, used as the placeholder while the logo loads. Returns null when
+ * the image can't be decoded, so a bad placeholder never blocks the logo itself.
+ */
+export async function createLogoBlurDataUrl(bytes: Buffer): Promise<string | null> {
+  try {
+    const tiny = await sharp(bytes).resize(8, 8, { fit: "inside" }).webp({ quality: 40 }).toBuffer();
+    return `data:image/webp;base64,${tiny.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
