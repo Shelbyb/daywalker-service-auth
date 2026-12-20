@@ -70,3 +70,4 @@ junit.xml
 
 # SDK handoff notes (local only)
 SDK_UPDATES.md
+dump.rdb
