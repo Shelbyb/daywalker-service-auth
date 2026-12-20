@@ -140,3 +140,44 @@ export async function countConsentedVisitors(applicationId: string, now: Date = 
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Fingerprint identifier (only when the platform allows it and the form's settings do)
+// ---------------------------------------------------------------------------
+
+const FINGERPRINT_PATTERN = /^[0-9a-f]{32,128}$/i;
+
+/** The key the fingerprint identifier is derived with. Never sent anywhere; set CONSENT_FINGERPRINT_SECRET. */
+function fingerprintSecret(): string {
+  const secret = process.env.CONSENT_FINGERPRINT_SECRET || process.env.ENCRYPTION_SECRET;
+  if (!secret) throw new Error("CONSENT_FINGERPRINT_SECRET is not set");
+  return secret;
+}
+
+export function isFingerprint(value: unknown): value is string {
+  return typeof value === "string" && FINGERPRINT_PATTERN.test(value);
+}
+
+/**
+ * Derives a stable identifier from the browser's fingerprint. It is keyed per application and month, so
+ * the same browser gets the same identifier only within a month, and the raw fingerprint is never stored.
+ */
+export function fingerprintVisitorId(applicationId: string, fingerprint: string, now: Date = new Date()): string {
+  return crypto
+    .createHmac("sha256", fingerprintSecret())
+    .update(`${applicationId}:${monthKey(now)}:${fingerprint.toLowerCase()}`)
+    .digest("hex");
+}
+
+// ---------------------------------------------------------------------------
+// Signed-in visitors: identified by the account the site already has, not by a cookie
+// ---------------------------------------------------------------------------
+
+/**
+ * Identifier for a signed-in user, derived from the account id the site already holds. It is hashed
+ * per application, so the raw account id is never stored, and it goes into the same monthly count as
+ * consenting visitors. No cookie is set for signed-in users, whatever they answer.
+ */
+export function accountVisitorMember(applicationId: string, userId: string): string {
+  return crypto.createHash("sha256").update(`account:${applicationId}:${userId}`).digest("hex");
+}
