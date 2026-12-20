@@ -29,13 +29,17 @@ resource "aws_security_group" "db" {
   description = "Postgres from inside the VPC only"
   vpc_id      = var.vpc_id
 
-  ingress {
-    description = "Postgres from the VPC"
-    from_port   = 5432
-    to_port     = 5432
-    protocol    = "tcp"
-    cidr_blocks = [var.vpc_cidr]
-  }
+}
+
+# Separate rule instead of an inline ingress block, so it doesn't conflict with db_from_app in compute.tf.
+resource "aws_security_group_rule" "db_from_vpc" {
+  type              = "ingress"
+  description       = "Postgres from the VPC"
+  from_port         = 5432
+  to_port           = 5432
+  protocol          = "tcp"
+  security_group_id = aws_security_group.db.id
+  cidr_blocks       = [var.vpc_cidr]
 }
 
 resource "aws_db_parameter_group" "postgres16" {

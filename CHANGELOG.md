@@ -2,6 +2,11 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## ElastiCache Valkey for the platform stack (infra/platform)
+
+- `infra/platform/elasticache.tf`: Valkey replication group (2 nodes, multi-AZ, TLS and at-rest encryption, auth token), its subnet group, security group limited to app tasks, and the connection URL in Secrets Manager as `daywalker/<env>/valkey-url`.
+- `infra/platform/database.tf`: the database VPC ingress rule moved to its own resource so it no longer conflicts with the app access rule in `compute.tf`.
+
 ## Edge certificate validation fix (infra/edge)
 
 - `infra/edge/certificates.tf`: the ACM validation record `for_each` now keys on the known domain names instead of values that only exist after apply, so `terraform plan` works before the first apply. No change to the resources created.
