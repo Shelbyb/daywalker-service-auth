@@ -8,6 +8,7 @@ import { recordAudit } from "@/lib/audit";
 import { sendVerificationEmail, sendCompleteSignupEmail } from "@/lib/account-tokens";
 import { isSignupEnabled, resolveSignupService, EMAIL_PATTERN, NAME_MAX_LENGTH } from "@/lib/signup";
 import { resolveApplicationSignup, subscribeNewUser } from "@/lib/app-signup";
+import { checkDiscountCode, redeemDiscountCode } from "@/lib/discount-codes";
 
 // Identical for new, existing, and throttled emails so signup can't be used to discover accounts
 const GENERIC_RESPONSE = {
@@ -54,7 +55,8 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const { name, email, password, serviceSlug, applicationUuid } = body as {
+  const { name, email, password, serviceSlug, applicationUuid, discountCode } = body as {
+    discountCode?: unknown;
     name?: unknown;
     email?: unknown;
     password?: unknown;
@@ -94,6 +96,13 @@ export async function POST(request: Request) {
       : await resolveApplicationSignup(applicationUuid);
   if (requestedApp && !requestedApp.ok) {
     return NextResponse.json({ error: "Bad Request", message: requestedApp.message }, { status: 400 });
+  }
+
+  // A code is optional. When given, it must be usable now and for this signup's application.
+  const hasDiscountCode = discountCode !== undefined && discountCode !== null && discountCode !== "";
+  const requestedDiscount = hasDiscountCode ? await checkDiscountCode(discountCode, requestedApp?.ok ? requestedApp.application.id : null) : null;
+  if (requestedDiscount && !requestedDiscount.ok) {
+    return NextResponse.json({ error: "Bad Request", message: requestedDiscount.message }, { status: 400 });
   }
 
   const { ipAddress } = extractCallerMetadata(request);
@@ -146,9 +155,10 @@ export async function POST(request: Request) {
       passwordHash,
       role: Role.USER,
       tierId,
-      inTransaction: requestedApp?.ok
-        ? (tx, created) => subscribeNewUser(created.id, requestedApp, tx)
-        : undefined,
+      inTransaction: async (tx, created) => {
+        if (requestedApp?.ok) await subscribeNewUser(created.id, requestedApp, tx);
+        if (requestedDiscount?.ok) await redeemDiscountCode(tx, requestedDiscount.code.id, created.id);
+      },
     });
 
     await recordAudit({
@@ -156,7 +166,11 @@ export async function POST(request: Request) {
       actor: { id: user.id, email: user.email, type: "ANONYMOUS" },
       targetType: "user",
       targetId: user.id,
-      metadata: { tierId: user.tierId, serviceSlug: requestedService?.ok ? requestedService.service.slug : null },
+      metadata: {
+        tierId: user.tierId,
+        serviceSlug: requestedService?.ok ? requestedService.service.slug : null,
+        discountCode: requestedDiscount?.ok ? requestedDiscount.code.code : null,
+      },
       request,
     });
 

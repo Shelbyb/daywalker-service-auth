@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Administrator discount codes at signup (this PR)
+
+- Discount codes: a percentage (1–100), optionally limited to one application, with an optional redemption cap and expiry. Codes are stored uppercase and are never deleted.
+- Signup accepts an optional `discountCode`. A code must be active, unexpired, under its cap, and (when scoped) used with that application's signup. Anything else returns `400 "That discount code isn't valid."`, with no account details revealed.
+- A redemption is recorded in the same transaction as the new account. The cap is enforced in one conditional `UPDATE`, so two signups can't both take the last slot.
+- Admin: `GET`/`POST /api/v1/admin/discount-codes`, and `PATCH /api/v1/admin/discount-codes/:id` with `{ active }`. Every create and switch is audited.
+- Schema: `discount_codes` and `discount_redemptions`, added by the additive migration `20261220190000_discount_codes`. The `User` and `Application` models gain back-relations.
+- Not in this change: applying the discount at checkout (Stripe coupons). The redemption and percentage are stored, but charges don't use them yet.
+- Tests: normalization, validity rules, expiry, deactivation, application scoping, the redemption cap, and audit records.
+
 ## Administrator feature flags and site banners (this PR)
 
 - Feature flags: named on/off switches. `GET /api/v1/admin/flags` lists them; `PUT /api/v1/admin/flags/:key` with `{ enabled, description? }` creates or updates one. Keys are lowercase, 2–63 characters.
