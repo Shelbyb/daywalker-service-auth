@@ -13,6 +13,8 @@ import { GET as meRoute } from "@/app/api/v1/auth/me/route";
 import { POST as forgotRoute } from "@/app/api/v1/auth/password/forgot/route";
 import { POST as resetRoute } from "@/app/api/v1/auth/password/reset/route";
 import { POST as createUserRoute } from "@/app/api/v1/admin/users/route";
+import { setSecretsProvider, SECRET_NAMES } from "@/lib/secrets";
+import { MemorySecrets } from "@/lib/secrets/memory";
 import { POST as stripeWebhookRoute } from "@/app/api/v1/webhooks/stripe/route";
 import { createTestSession } from "./helpers";
 
@@ -192,7 +194,7 @@ describe("Billing: Stripe webhook", () => {
   const stripe = new Stripe("sk_test_unused");
 
   before(async () => {
-    await dataStore.setSetting("stripe_webhook_secret", WEBHOOK_SECRET, { isEncrypted: true });
+    setSecretsProvider(new MemorySecrets({ [SECRET_NAMES.stripePlatformWebhookSecret]: WEBHOOK_SECRET }));
   });
 
   function signedRequest(event: object, secret = WEBHOOK_SECRET) {

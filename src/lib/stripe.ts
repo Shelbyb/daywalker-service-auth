@@ -1,12 +1,12 @@
 import Stripe from "stripe";
-import { dataStore } from "./data-store";
+import { getPlatformStripeSecretKey } from "./platform-stripe";
 
 /**
- * Stripe client built from the admin-managed secret key (Settings → Stripe).
+ * Stripe client built from the platform secret key in Secrets Manager (Settings → Stripe).
  * Returns null when no key is configured.
  */
 export async function getStripe(): Promise<Stripe | null> {
-  const secretKey = await dataStore.getSetting("stripe_secret_key");
+  const secretKey = await getPlatformStripeSecretKey();
   if (!secretKey || !/^(sk|rk)_(test|live)_/.test(secretKey)) return null;
   return new Stripe(secretKey, { appInfo: { name: "daywalker-api-service" } });
 }

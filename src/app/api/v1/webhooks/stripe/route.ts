@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
 import { getStripe } from "@/lib/stripe";
+import { getPlatformWebhookSecret } from "@/lib/platform-stripe";
 
 /**
  * Stripe webhook endpoint. Configure in the Stripe Dashboard → Developers → Webhooks:
@@ -15,9 +16,9 @@ import { getStripe } from "@/lib/stripe";
  * Every request is authenticated by verifying the Stripe-Signature header.
  */
 export async function POST(request: Request) {
-  const signingSecret = await dataStore.getSetting("stripe_webhook_secret");
+  const signingSecret = await getPlatformWebhookSecret();
   if (!signingSecret) {
-    console.error("[Stripe Webhook] stripe_webhook_secret is not configured; rejecting request");
+    console.error("[Stripe Webhook] platform webhook secret is not configured; rejecting request");
     return NextResponse.json(
       { error: "Service Unavailable", message: "Stripe webhook is not configured" },
       { status: 503 }

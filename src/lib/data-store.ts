@@ -646,6 +646,17 @@ export const dataStore = {
     });
   },
 
+  async deleteSetting(key: string): Promise<void> {
+    try {
+      await prisma.systemSetting.deleteMany({ where: { key } });
+      return;
+    } catch {
+      // Fallback
+    }
+    await initMemoryDefaults();
+    memorySettings.delete(key);
+  },
+
   async getAllSettings(): Promise<
     Record<string, { value: string; isEncrypted: boolean; description?: string | null }>
   > {

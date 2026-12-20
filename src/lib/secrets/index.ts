@@ -6,6 +6,8 @@
 export interface SecretsProvider {
   /** Returns the secret string for `name`. Throws if it does not exist. */
   getSecret(name: string): Promise<string>;
+  /** Creates the secret if it doesn't exist, or adds a new version. Used by the admin settings page. */
+  putSecret(name: string, value: string): Promise<void>;
 }
 
 interface CacheEntry {
@@ -33,12 +35,18 @@ export class CachedSecrets implements SecretsProvider {
   invalidate(name: string): void {
     this.cache.delete(name);
   }
+
+  async putSecret(name: string, value: string): Promise<void> {
+    await this.inner.putSecret(name, value);
+    this.invalidate(name);
+  }
 }
 
 /** Secret names. Keep every name here so rotation and IAM policies stay auditable. */
 export const SECRET_NAMES = {
   stripeSecretKey: "daywalker/stripe/secret-key",
   stripeConnectWebhookSecret: "daywalker/stripe/connect-webhook-secret",
+  stripePlatformWebhookSecret: "daywalker/stripe/platform-webhook-secret",
 } as const;
 
 let activeProvider: SecretsProvider | null = null;
@@ -57,6 +65,10 @@ export function getSecretsProvider(): SecretsProvider {
 
 export async function getSecret(name: string): Promise<string> {
   return getSecretsProvider().getSecret(name);
+}
+
+export async function putSecret(name: string, value: string): Promise<void> {
+  return getSecretsProvider().putSecret(name, value);
 }
 
 /**

@@ -13,4 +13,8 @@ export class MemorySecrets implements SecretsProvider {
     if (value === undefined) throw new Error(`Secret ${name} not found`);
     return value;
   }
+
+  async putSecret(name: string, value: string): Promise<void> {
+    this.values[name] = value;
+  }
 }
