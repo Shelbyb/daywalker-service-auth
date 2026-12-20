@@ -1,0 +1,11 @@
+# Default owner for everything in the repo.
+*                       @Shelbyb
+
+# Infrastructure, deploy and CI changes.
+/infra/                 @Shelbyb
+/.github/               @Shelbyb
+/.github/workflows/     @Shelbyb
+
+# Licensing service and SDKs.
+/apps/license-api/      @Shelbyb
+/packages/             @Shelbyb
