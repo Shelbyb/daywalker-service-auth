@@ -508,6 +508,8 @@ model Application {
   customDomainDistributionId   String?
   /// The distribution's dXXXX.cloudfront.net name, which the owner's CNAME points at
   customDomainCloudfrontDomain String?
+  /// When true, requests that fail the origin check are refused (not only logged).
+  enforceOrigin                Boolean            @default(false)
   createdAt                    DateTime           @default(now())
   updatedAt                    DateTime           @updatedAt
   apiKeys                      ApiKey[]
@@ -624,4 +626,36 @@ model IdempotencyKey {
   @@unique([scope, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+/// Daily counts of origin verification results. Counts only; no request or client detail is stored.
+model OriginCheckDaily {
+  id        String   @id @default(cuid())
+  day       DateTime @db.Date
+  surface   String
+  outcome   String
+  reason    String   @default("")
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([day, surface, outcome, reason])
+  @@map("origin_check_daily")
+}
+
+/// One record per origin check: what the caller claimed and what our edge verified. Kept for 90 days.
+model OriginCheckEvent {
+  id            String   @id @default(cuid())
+  occurredAt    DateTime @db.Timestamptz(3)
+  surface       String
+  outcome       String
+  failedChecks  String   @default("")
+  claimedHost   String?
+  claimedIp     String?
+  verifiedIp    String?
+  applicationId String?
+  path          String
+
+  @@index([occurredAt])
+  @@index([surface, occurredAt])
+  @@map("origin_check_events")
 }

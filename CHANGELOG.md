@@ -2,15 +2,19 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
-## Request origin verification (this PR)
+## Request origin verification and logging (this PR)
 
 - `verifyRequestOrigin` in `src/lib/request-origin.ts` checks an edge secret, that the connection came from a CloudFront address, the host (exact, or a single-label wildcard such as `*.daywalker.host`), that a customer domain is a CNAME to our distribution, and a signed service-to-service request. Each check is reported separately.
-- CloudFront addresses come from AWS's published `ip-ranges.json` (services `CLOUDFRONT` and `CLOUDFRONT_ORIGIN_FACING`), cached for a day.
+- CloudFront addresses come from AWS's published `ip-ranges.json` (services `CLOUDFRONT` and `CLOUDFRONT_ORIGIN_FACING`), cached for a day. After a failed fetch there is a five-minute back-off, so AWS being unreachable doesn't slow requests.
 - Service calls sign method, path, time, nonce and body with `SERVICE_SECRET`. Timestamps must be within 5 minutes. Nonces are single-use in Valkey, and the check fails closed if Valkey is down.
+- Every `/api/` request is checked in the proxy and recorded, never refused. Each record holds the claimed host, the claimed IP, the verified IP, the route path, the outcome and the failing checks. Records go to a Valkey list, are moved to Postgres every 5 minutes, go straight to Postgres if Valkey is down, and stay in Valkey if Postgres is failing. Table `origin_check_events`, kept 90 days.
+- Applications have `enforceOrigin` (default off). `enforceApplicationOrigin` refuses failed requests only for applications that turn it on. No public REST endpoint calls it yet.
+- Admin dashboard at Admin → Origin Checks, with totals, failing checks and daily counts. API: `GET /api/v1/admin/origin-checks?days=`.
 - Idempotency keys for unauthenticated requests are scoped by the trusted client IP, not raw `X-Forwarded-For`.
 - New environment variables, documented in `.env.example`: `EDGE_SECRET`, `EDGE_SECRET_PREVIOUS`, `EDGE_SECRET_HEADER`, `SERVICE_SECRET`, `SERVICE_SECRET_PREVIOUS`.
-- Not yet wired into routes or `src/proxy.ts`. Design in `docs/request-identity.md`.
-- Tests: `src/tests/request-origin.test.ts`, 20 cases.
+- Migrations: `20261220270000_origin_checks` added `applications.enforceOrigin` and an `origin_check_daily` table that this change no longer uses. Dropping that table needs a separate, reviewed migration, since migrations here must be additive. `20261220280000_origin_check_events` adds the event table.
+- Not yet wired into the hosted and API routes' behaviour beyond logging. Design in `docs/request-identity.md`.
+- Tests: `src/tests/request-origin.test.ts` and `src/tests/origin-events.test.ts`.
 
 ## Client IP from the trusted edge only (this PR)
 

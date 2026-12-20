@@ -37,6 +37,10 @@ Site visitors are asked to accept or decline a consent form before we identify t
 
 **Fingerprinting (off by default, not in use today):** Fingerprinting is off by default. A platform administrator can turn it on, and only for an application whose site owner has also enabled it. It is used only after the visitor accepts the form, and never for a declined or not-given answer. The browser combines these signals into one hash: browser user agent, language list, screen size and colour depth, time zone, and hardware concurrency. Our server turns that hash into an identifier keyed to the application and the month, and it never stores the signals or the raw hash. We don't use canvas, WebGL, audio, font lists, or IP address in the fingerprint. This policy must be updated before any region turns fingerprinting on.
 
+## Security logs for API requests
+
+To check that a request came from where it says, we record one entry per check. Each entry holds the host the request named, the IP address the caller says it connected from, the IP address our network edge verified, the route path (never the query string), whether the check passed, and, for an application's own endpoints, the application ID. These records are used for security and to show platform administrators whether requests are verified. They are not used to identify unique visitors, and they are not linked to the cookie or fingerprint identifiers above. Entries are kept for 90 days. Because they include IP addresses, this section needs legal review before publication.
+
 ## How long we keep it
 
 - Visitor cookies expire at the end of the month.
@@ -49,7 +53,7 @@ Site visitors are asked to accept or decline a consent form before we identify t
 - We don't share identifiers with advertisers.
 - We don't try to link a visitor to a name, email, or account unless they sign in.
 - We don't count people who are not signed in and declined.
-- We don't keep a list of who was counted. Only an approximate total per application per month is kept.
+- We don't keep a list of who was counted for unique-user totals. Only an approximate total per application per month is kept. Security logs, described above, are separate.
 
 ## Site owners
 
