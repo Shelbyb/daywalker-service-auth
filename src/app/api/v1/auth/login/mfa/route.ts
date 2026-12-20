@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyMfaChallenge, createSessionResponse } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
+import { verifyEmailMfaCode } from "@/lib/email-mfa";
 import { decryptData } from "@/lib/encryption";
 import { verifyTotp, hashRecoveryCode } from "@/lib/totp";
 import { checkSmsVerification, describeSmsError } from "@/lib/twilio";
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
     }
 
     const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
-    if (!user || !(user.mfaEnabled || user.smsMfaEnabled)) {
+    if (!user || !(user.mfaEnabled || user.smsMfaEnabled || user.emailMfaEnabled)) {
       return NextResponse.json(
         { error: "Unauthorized", message: "Two-factor authentication is not enabled" },
         { status: 401 }
@@ -52,6 +53,24 @@ export async function POST(request: Request) {
     }
 
     const trimmed = code.trim();
+
+    if (method === "email") {
+      if (!user.emailMfaEnabled) {
+        return NextResponse.json({ error: "Unauthorized", message: "Email sign-in is not enabled" }, { status: 401 });
+      }
+      const ok = await verifyEmailMfaCode(user.id, trimmed);
+      if (!ok) {
+        return NextResponse.json({ error: "Unauthorized", message: "That code is incorrect or has expired." }, { status: 401 });
+      }
+      await recordAudit({
+        action: "auth.login",
+        actor: { id: user.id, email: user.email, type: "USER" },
+        metadata: { mfa: "email" },
+        request,
+      });
+      return createSessionResponse(user);
+    }
+
     const useSms = method === "sms" || (method === undefined && !user.mfaEnabled);
 
     if (useSms && user.smsMfaEnabled && user.phoneNumber && /^\d{4,10}$/.test(trimmed)) {

@@ -87,11 +87,12 @@ export async function POST(request: Request) {
       );
     }
 
-    if (user.mfaEnabled || user.smsMfaEnabled) {
+    if (user.mfaEnabled || user.smsMfaEnabled || user.emailMfaEnabled) {
       // Password verified; the session is only issued after the second factor
       const mfaMethods = [
         ...(user.mfaEnabled ? ["totp"] : []),
         ...(user.smsMfaEnabled && user.phoneNumber ? ["sms"] : []),
+        ...(user.emailMfaEnabled ? ["email"] : []),
       ];
       return NextResponse.json({
         success: true,

@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   }
   const user = await prisma.user.findUnique({
     where: { id: authUser.id },
-    select: { mfaEnabled: true, mfaRecoveryCodes: true, smsMfaEnabled: true, phoneNumber: true },
+    select: { mfaEnabled: true, mfaRecoveryCodes: true, smsMfaEnabled: true, phoneNumber: true, emailMfaEnabled: true },
   });
   const anyMfa = Boolean(user?.mfaEnabled || user?.smsMfaEnabled);
   return NextResponse.json({
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
     // mfaEnabled = authenticator app (TOTP); smsMfaEnabled = Twilio SMS
     mfaEnabled: Boolean(user?.mfaEnabled),
     smsMfaEnabled: Boolean(user?.smsMfaEnabled),
+    emailMfaEnabled: Boolean(user?.emailMfaEnabled),
     maskedPhone: user?.smsMfaEnabled ? maskPhone(user.phoneNumber) : null,
     smsAvailable: await isSmsAvailable(),
     recoveryCodesRemaining: anyMfa ? user!.mfaRecoveryCodes.length : 0,
@@ -72,6 +73,19 @@ export async function POST(request: Request) {
     const user = await prisma.user.findFirst({ where: { id: authUser.id, deletedAt: null } });
     if (!user) {
       return NextResponse.json({ error: "Unauthorized", message: "Account not found" }, { status: 401 });
+    }
+
+    if (action === "email-enable" || action === "email-disable") {
+      if (typeof password !== "string" || !(await comparePassword(password, user.passwordHash))) {
+        return badRequest("Password is incorrect");
+      }
+      const enable = action === "email-enable";
+      if (enable === user.emailMfaEnabled) {
+        return badRequest(enable ? "Email sign-in is already enabled" : "Email sign-in is not enabled");
+      }
+      await prisma.user.update({ where: { id: user.id }, data: { emailMfaEnabled: enable } });
+      await recordAudit({ action: enable ? "auth.mfa.email.enable" : "auth.mfa.email.disable", auth: { user: authUser }, request });
+      return NextResponse.json({ success: true, emailMfaEnabled: enable });
     }
 
     if (action === "setup") {

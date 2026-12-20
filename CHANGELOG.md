@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Email one-time codes as a sign-in option (this PR)
+
+- Profile item: email is now a second sign-in method, an alternative to the authenticator app. A user turns it on in settings with their password (`POST /api/v1/auth/mfa` with `action: "email-enable"` or `"email-disable"`). `GET /api/v1/auth/mfa` reports `emailMfaEnabled`.
+- At sign-in, `POST /api/v1/auth/login` lists `"email"` in `mfaMethods` for these accounts. `POST /api/v1/auth/login/mfa/email` with `{ mfaToken }` emails a six-digit code, rate-limited to 3 sends per 10 minutes.
+- `POST /api/v1/auth/login/mfa` with `{ mfaToken, code, method: "email" }` completes sign-in. Clients must send `method: "email"`, because an email-only account otherwise falls through to the SMS and recovery-code path.
+- Codes expire after 10 minutes, work once, and lock after 5 wrong guesses. Only a salted SHA-256 hash is stored.
+- Schema: `users.emailMfaEnabled` and the `email_mfa_codes` table, added by the additive migration `20261220200000_email_mfa`.
+- Not in this change: email as a second factor on top of the app (not requested), and passkeys.
+- Tests: single use, wrong-guess counting, lockout, expiry, and format checks.
+
 ## Vendor credentials in Secrets Manager (this PR)
 
 - Admin item 4: the SMTP password and the Twilio auth token are stored only in AWS Secrets Manager, as `daywalker/email/smtp-password` and `daywalker/twilio/auth-token`. Saving either writes the secret and removes any database copy. Audit entries name the field, never the value.
