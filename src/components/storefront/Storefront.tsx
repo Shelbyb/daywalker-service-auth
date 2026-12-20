@@ -25,13 +25,23 @@ export interface StorefrontProps {
   data: StorefrontData;
   apiBase: string;
   accessToken: string | null;
+  /**
+   * Renders the logo. Hosted pages pass a next/image renderer for optimization. Embeds on other
+   * sites use the default plain <img>, because next/image only works inside a Next.js app.
+   */
+  renderLogo?: (src: string) => React.ReactNode;
+}
+
+function defaultLogo(src: string) {
+  // eslint-disable-next-line @next/next/no-img-element -- embeds run outside Next.js, where next/image is unavailable
+  return <img src={src} alt="" className="sf-logo" loading="lazy" decoding="async" />;
 }
 
 /**
  * Embeddable storefront. Colors come from the creator's branding as CSS custom properties,
  * so the creator's styles can override the defaults with plain CSS.
  */
-export function Storefront({ data, apiBase, accessToken }: StorefrontProps) {
+export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLogo }: StorefrontProps) {
   const interval = useStorefrontStore((s) => s.interval);
   const setInterval = useStorefrontStore((s) => s.setInterval);
 
@@ -45,8 +55,7 @@ export function Storefront({ data, apiBase, accessToken }: StorefrontProps) {
   return (
     <section style={style} className="sf-root" aria-label={`${data.branding.displayName} plans`}>
       <header className="sf-header">
-        {/* eslint-disable-next-line @next/next/no-img-element -- creator-hosted logos come from arbitrary https hosts; next/image would need every host allow-listed */}
-        {data.branding.logoUrl && <img src={data.branding.logoUrl} alt="" className="sf-logo" loading="lazy" />}
+        {data.branding.logoUrl && renderLogo(data.branding.logoUrl)}
         <h2>{data.branding.displayName}</h2>
       </header>
 

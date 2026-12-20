@@ -1,5 +1,20 @@
 import type { NextConfig } from "next";
 
+/** Hosts that may serve optimized images: the logo bucket (any S3 host in the configured region) and its CDN base. */
+function imageRemotePatterns(): NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]> {
+  const patterns: NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]> = [
+    { protocol: "https", hostname: "*.s3.amazonaws.com" },
+  ];
+  const region = process.env.AWS_REGION;
+  if (region) patterns.push({ protocol: "https", hostname: `*.s3.${region}.amazonaws.com` });
+  const publicBase = process.env.S3_PUBLIC_BASE_URL;
+  if (publicBase) {
+    const url = new URL(publicBase);
+    patterns.push({ protocol: "https", hostname: url.hostname, pathname: "/**" });
+  }
+  return patterns;
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -16,6 +31,9 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 60 * 60 * 24 * 30,
+    deviceSizes: [360, 640, 828, 1080, 1200],
+    imageSizes: [48, 96, 160, 256],
+    remotePatterns: imageRemotePatterns(),
   },
   experimental: {
     // Import only the icons / helpers that are used instead of whole barrel files.
