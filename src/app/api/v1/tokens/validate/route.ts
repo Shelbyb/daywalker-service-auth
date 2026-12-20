@@ -9,6 +9,7 @@ import { deriveServiceStatus } from "@/lib/service-status";
 import { listTokenServices, resolveUsableServices } from "@/lib/token-services";
 import { getOrGenerateServiceSecret, deriveLicenseKey } from "@/lib/service-license";
 import { recordAudit } from "@/lib/audit";
+import { checkServiceQuota } from "@/lib/service-quota";
 
 export async function POST(request: Request) {
   const startTime = Date.now();
@@ -254,6 +255,16 @@ export async function POST(request: Request) {
     // Per-minute and per-hour sliding windows for this token on this service. Each limit
     // comes from the service, falling back to the owner's tier, then a default. A request
     // only counts toward the windows when both allow it.
+    // Application plan: a denied request is logged as such, so it never counts toward the usage it's checked against
+    const callerKeyId = caller.status === "valid" ? (caller as any).keyId ?? null : null;
+    const quota = await checkServiceQuota(service, tokenRecord.userId);
+    if (!quota.ok) {
+      dataStore
+        .recordTokenUsage(tokenRecord.id, service.id, quota.status, ip, userAgent, callerOrigin, headerReferer, quota.code, quota.message, callerKeyId)
+        .catch((err) => console.warn("[Log Error]", err));
+      return NextResponse.json({ valid: false, error: quota.code, message: quota.message }, { status: quota.status });
+    }
+
     const tier = (tokenRecord.user as any)?.tier;
     const perMinute = service.rateLimitPerMinute || tier?.rateLimitPerMinute || 60;
     const perHour = service.rateLimitPerHour || tier?.rateLimitPerHour || 1000;
@@ -296,7 +307,8 @@ export async function POST(request: Request) {
         callerOrigin,
         headerReferer,
         limits.allowed ? null : "RATE_LIMITED",
-        rateLimitExceededMsg
+        rateLimitExceededMsg,
+        callerKeyId
       )
       .catch((err) => console.warn("[Log Error]", err));
 
@@ -326,7 +338,6 @@ export async function POST(request: Request) {
     // Derive hourly license key for this service and caller's keyId
     let licenseKey: string | undefined = undefined;
     let licenseExpiresAt: string | undefined = undefined;
-    const callerKeyId = caller.status === "valid" ? (caller as any).keyId : null;
     if (callerKeyId) {
       try {
         const { secret } = await getOrGenerateServiceSecret(service);

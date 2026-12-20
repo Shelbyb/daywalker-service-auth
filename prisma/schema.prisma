@@ -173,9 +173,13 @@ model Service {
   tokenGrants        ApiTokenService[]
   tokenUsageLogs     TokenUsageLog[]
   signingKeys        ServiceSigningKey[]
+  // Nullable: services without an application are never quota-enforced, so existing consumers are unaffected
+  applicationId      String?
+  application        Application?        @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
+  @@index([applicationId])
   @@map("services")
 }
 
@@ -245,6 +249,8 @@ model TokenUsageLog {
   ipAddress    String?
   userAgent    String?
   timestamp    DateTime @default(now())
+  // Optional attribution: the signing key the caller proved with, when the request was signed. Never gates access.
+  callerKeyId  String?
   apiToken     ApiToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
   service      Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
@@ -387,6 +393,7 @@ model Application {
   credentials ClientCredential[]
   plans       AppPlan[]
   branding    AppBranding?
+  services      Service[]
   subscriptions AppSubscription[]
 
   @@index([ownerId])

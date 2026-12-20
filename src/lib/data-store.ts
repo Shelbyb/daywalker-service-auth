@@ -41,6 +41,8 @@ export interface ServiceData {
   name: string;
   slug: string;
   description: string | null;
+  /** The application this service belongs to, when it's linked; unset in the in-memory fallback */
+  applicationId?: string | null;
   rateLimitPerMinute: number;
   rateLimitPerHour: number;
   maxTokensPerUser: number;
@@ -2227,7 +2229,8 @@ export const dataStore = {
     origin?: string | null,
     referer?: string | null,
     errorCode?: string | null,
-    errorMessage?: string | null
+    errorMessage?: string | null,
+    callerKeyId?: string | null
   ) {
     try {
       await prisma.tokenUsageLog.create({
@@ -2241,6 +2244,7 @@ export const dataStore = {
           referer: referer || null,
           ipAddress: ip || null,
           userAgent: ua || null,
+          callerKeyId: callerKeyId || null,
         },
       });
       await prisma.apiToken.update({
