@@ -2,6 +2,17 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Phase 4, slice 2: Stripe Connect onboarding, webhooks and checkout
+
+- Secrets go through a single interface (`src/lib/secrets`). Production reads from AWS Secrets Manager, through `AwsSecretsProvider`, cached for five minutes so rotation takes effect within that window. Startup wiring is in `instrumentation.ts`, and `AWS_REGION` is the only required non-secret setting. Nothing reads secrets from environment variables.
+- Secret names are defined in one place (`SECRET_NAMES`), so IAM policies and rotation stay auditable.
+- `POST /api/v1/connect/onboarding` creates the creator's Express connected account once and returns an onboarding link.
+- `POST /api/v1/webhooks/stripe-connect` verifies the Stripe signature on the raw body. Each event is claimed once in `processed_webhook_events`, so retries never apply twice. It handles `checkout.session.completed` and `customer.subscription.updated` / `deleted`.
+- `POST /api/v1/apps/:uuid/checkout` starts a subscription for the signed-in buyer on the creator's connected account, with the platform fee from `config/fees.ts`. Creators who have not finished onboarding get 409.
+- Schema: `User.stripeConnectAccountId` and `AppSubscription.stripeSubscriptionId`, both nullable. Migration is additive.
+- Payouts are handled by Stripe Connect automatically, so no payout code was needed.
+- Not covered by automated tests: the live AWS Secrets Manager call. Verify it in staging with the real IAM role before launch.
+
 ## Phase 4, slice 1: platform fees and Stripe Connect checkout (PR #22)
 
 - Added `src/config/fees.ts`, the single place platform fees are set (percent plus fixed cents).
