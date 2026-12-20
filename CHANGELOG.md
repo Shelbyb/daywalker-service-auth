@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Logo blur placeholders and priority loading (this PR)
+
+- When a logo is confirmed, the server makes a tiny blurred WebP (8 pixels wide) and stores it as `app_branding.logoBlurDataUrl`. The storefront shows it while the logo loads. If the image can't be decoded, the logo is still saved, just without a placeholder.
+- Hosted storefront logos load with priority, since they sit at the top of the page.
+- Embeds still get a plain `<img>`. They don't use the placeholder.
+- Schema: `app_branding.logoBlurDataUrl`, added by the additive migration `20261220240000_logo_blur_placeholder`.
+- Adds `sharp` as an explicit dependency (it was already installed as a transitive one).
+- Tests: placeholder for a PNG, and null for invalid bytes.
+
 ## Custom domains for hosted pages: owner setup and DNS verification (this PR)
 
 - Owners of a premium plan (`Tier.customDomains`) can point hosted pages at their own domain: `PUT /api/v1/applications/:id/hosted/domain` with `{ domain }`. Administrators can set it for any application. Free plans get `402`.
