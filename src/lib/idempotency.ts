@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import prisma from "@/lib/prisma";
+import { resolveClientIp } from "@/lib/auth";
 
 /**
  * Idempotency-Key support for create requests.
@@ -15,7 +16,8 @@ export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 export function idempotencyScope(request: Request): string {
   const auth = request.headers.get("authorization") ?? "";
   if (auth) return crypto.createHash("sha256").update(auth).digest("hex");
-  return `ip:${request.headers.get("x-forwarded-for") ?? request.headers.get("x-real-ip") ?? "unknown"}`;
+  // Use the same resolver as rate limits, so a caller can't choose its scope by setting headers.
+  return `ip:${resolveClientIp(request)}`;
 }
 
 const jsonResponse = (status: number, body: unknown) =>

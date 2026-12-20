@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Client IP from the trusted edge only (this PR)
+
+- Idempotency keys for unauthenticated requests are scoped by the same resolved client IP as rate limits. They no longer read raw `X-Forwarded-For`, which a caller could set to choose its own scope.
+- Tests for `resolveClientIp`, `resolveTrustedClientIp`, and idempotency scope in `src/tests/client-ip.test.ts`.
+- Open: `resolveClientIp` still falls back to `X-Real-IP`, which a caller can set. Removing that fallback changes rate-limit behavior when no proxy header is configured, so it is left for a decision.
+
 ## Consent and monthly unique users (this PR)
 
 - Signed-in users are counted once a month by a hash of their account ID, keyed to the application, whether they accept or decline. No cookie is set for them.
