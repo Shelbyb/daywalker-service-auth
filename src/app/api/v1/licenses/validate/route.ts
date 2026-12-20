@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { validateLicense } from "@/lib/licenses";
 import { resolveClientBearer } from "@/lib/client-bearer";
+import { limitsFor } from "@/lib/licenses";
 
 export const dynamic = "force-dynamic";
 
@@ -37,5 +38,7 @@ export async function POST(request: Request) {
     applicationUuid: caller.applicationUuid,
     feature: body.feature as string | undefined,
   });
-  return NextResponse.json(result, { status: 200, headers: { "Cache-Control": "no-store" } });
+  // Every response carries the limit status, so the application can show it even when nothing is enforced.
+  const limits = result.valid ? await limitsFor(result.licenseId) : null;
+  return NextResponse.json({ ...result, limits }, { status: 200, headers: { "Cache-Control": "no-store" } });
 }

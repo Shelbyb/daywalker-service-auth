@@ -690,9 +690,13 @@ model License {
   status        LicenseStatus        @default(ACTIVE)
   revokedAt     DateTime?
   revokedReason String?
+  /// Device limit from the plan. Advisory unless enforceLimits is true. Null means unlimited.
+  maxDevices    Int?
+  enforceLimits Boolean              @default(false)
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
   entitlements  LicenseEntitlement[]
+  devices       LicenseDevice[]
 
   @@index([buyerId])
   @@map("licenses")
@@ -727,4 +731,17 @@ model ClientBearerToken {
 
   @@index([credentialId])
   @@map("client_bearer_tokens")
+}
+
+/// A device that has activated a license. deviceHash is SHA-256 of the client's device identifier.
+model LicenseDevice {
+  id         String   @id @default(cuid())
+  licenseId  String
+  license    License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  deviceHash String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@unique([licenseId, deviceHash])
+  @@map("license_devices")
 }
