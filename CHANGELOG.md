@@ -2,7 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
-## Licensing endpoints: refresh, devices, keys and limit status (this PR)
+## Licensing hardening: encryption, offline window, placeholder previous edge secret (this PR)
+
+- `src/lib/license-token.ts`: the signed token is wrapped in a JWE (`dir`, A256GCM) with `LICENSE_PAYLOAD_KEY`. Tokens that aren't encrypted are refused.
+- Offline window: a token's `exp` is capped at `LICENSE_MAX_OFFLINE_DAYS` (default 30) after issue.
+- `infra/edge/`: `EDGE_SECRET_PREVIOUS` is never empty. Until a rotation sets it, a generated placeholder is stored, so Fargate doesn't reject an empty secret. The load balancer rule for the previous secret is always present.
+- `docs/licensing.md`: encryption, offline window, endpoint table, configuration.
+- Tests: `src/tests/license-token.test.ts` covers the encrypted format, the offline cap, and a re-encrypted forgery.
+- Not in this change: UUID primary keys, the unique-user warnings and quota notices, and the device-limit notifications.
+
+## Licensing endpoints: refresh, devices, keys and limit status
 
 - Schema and additive migration `20261220330000_license_devices`: `license_devices` (hashed device ids), and `licenses.maxDevices` and `licenses.enforceLimits`.
 - `POST /api/v1/licenses/refresh`: the daily check. Issues a fresh token from the database's current entitlements. Expired tokens are refused.

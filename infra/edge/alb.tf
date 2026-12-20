@@ -61,9 +61,8 @@ resource "aws_lb_listener_rule" "edge_current" {
   }
 }
 
-# Optional second rule so the previous secret keeps working during rotation.
+# Second rule so the previous secret keeps working during rotation (a placeholder until then).
 resource "aws_lb_listener_rule" "edge_previous" {
-  count        = var.edge_secret_previous == "" ? 0 : 1
   listener_arn = aws_lb_listener.https.arn
   priority     = 11
 
@@ -75,7 +74,7 @@ resource "aws_lb_listener_rule" "edge_previous" {
   condition {
     http_header {
       http_header_name = var.edge_header_name
-      values           = [var.edge_secret_previous]
+      values           = [local.previous_secret]
     }
   }
 }

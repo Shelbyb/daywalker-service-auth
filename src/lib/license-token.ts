@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { SignJWT, jwtVerify, createLocalJWKSet, importJWK, type JWK, type JWTPayload } from "jose";
+import { SignJWT, jwtVerify, createLocalJWKSet, importJWK, CompactEncrypt, compactDecrypt, type JWK, type JWTPayload } from "jose";
 
 /**
  * License tokens: signed with Ed25519 (EdDSA) and checkable offline with the published public keys.
@@ -9,6 +9,9 @@ import { SignJWT, jwtVerify, createLocalJWKSet, importJWK, type JWK, type JWTPay
 export const LICENSE_ISSUER = "https://auth.daywalker.dev";
 export const LICENSE_AUDIENCE = "daywalker-license";
 export const LICENSE_CLOCK_TOLERANCE_SECONDS = 60;
+/** Longest an offline device may use a token without checking in. Refresh extends it. */
+export const LICENSE_DEFAULT_MAX_OFFLINE_DAYS = 30;
+const PAYLOAD_KEY_ID = "payload-1";
 
 export type LicenseType = "paid" | "trial" | "free";
 
@@ -36,6 +39,31 @@ export interface LicenseSigningKey {
 // ---------------------------------------------------------------------------
 
 let keysOverride: LicenseSigningKey[] | null = null;
+let payloadKeyOverride: Uint8Array | null = null;
+
+/**
+ * The payload key encrypts the signed token (JWE, dir + A256GCM). It is 32 random bytes, base64url, in
+ * LICENSE_PAYLOAD_KEY (Secrets Manager in deployed environments). Every SDK that reads licenses needs it, so
+ * encryption hides the features from casual reading; it is not a secret from a determined SDK user.
+ */
+export function loadPayloadKey(): Uint8Array {
+  if (payloadKeyOverride) return payloadKeyOverride;
+  const raw = process.env.LICENSE_PAYLOAD_KEY;
+  if (!raw) throw new Error("LICENSE_PAYLOAD_KEY is not set");
+  const key = Buffer.from(raw, "base64url");
+  if (key.length !== 32) throw new Error("LICENSE_PAYLOAD_KEY must decode to 32 bytes");
+  return new Uint8Array(key);
+}
+
+export function setPayloadKeyForTests(key: Uint8Array | null): void {
+  payloadKeyOverride = key;
+}
+
+/** Offline window in seconds: LICENSE_MAX_OFFLINE_DAYS, default 30. */
+export function maxOfflineSeconds(): number {
+  const days = Number(process.env.LICENSE_MAX_OFFLINE_DAYS ?? LICENSE_DEFAULT_MAX_OFFLINE_DAYS);
+  return Math.max(1, Math.floor(days)) * 24 * 60 * 60;
+}
 
 /** Keys come from LICENSE_SIGNING_KEYS (JSON), loaded from Secrets Manager in deployed environments. */
 export function loadSigningKeys(): LicenseSigningKey[] {
@@ -95,17 +123,22 @@ export interface IssueInput {
  * Signs a license token. Its `exp` is the earliest application expiry, so an offline device stops
  * accepting it when the first application's entitlement ends.
  */
-export async function issueLicenseToken(input: IssueInput, keys: LicenseSigningKey[] = loadSigningKeys()): Promise<string> {
+export async function issueLicenseToken(
+  input: IssueInput,
+  keys: LicenseSigningKey[] = loadSigningKeys(),
+  payloadKey: Uint8Array = loadPayloadKey()
+): Promise<string> {
   const now = Math.floor((input.now ?? new Date()).getTime() / 1000);
   if (input.apps.length === 0) throw new Error("a license needs at least one application");
-  const exp = Math.min(...input.apps.map((a) => a.exp));
+  // The token stops offline at the earliest entitlement, and never later than the offline window.
+  const exp = Math.min(...input.apps.map((a) => a.exp), now + maxOfflineSeconds());
   if (exp <= now) throw new Error("every entitlement has already expired");
 
   const active = keys.find((k) => k.status === "active");
   if (!active) throw new Error("no active license signing key");
   const key = await importJWK(active.privateJwk, "EdDSA");
 
-  return new SignJWT({ lic: { type: input.type, buyer: input.buyerId }, apps: input.apps } as JWTPayload)
+  const jws = await new SignJWT({ lic: { type: input.type, buyer: input.buyerId }, apps: input.apps } as JWTPayload)
     .setProtectedHeader({ alg: "EdDSA", kid: active.kid, typ: "JWT" })
     .setIssuer(LICENSE_ISSUER)
     .setAudience(LICENSE_AUDIENCE)
@@ -115,6 +148,16 @@ export async function issueLicenseToken(input: IssueInput, keys: LicenseSigningK
     .setNotBefore(now)
     .setExpirationTime(exp)
     .sign(key);
+
+  return new CompactEncrypt(new TextEncoder().encode(jws))
+    .setProtectedHeader({ alg: "dir", enc: "A256GCM", kid: PAYLOAD_KEY_ID, cty: "JWT" })
+    .encrypt(payloadKey);
+}
+
+/** Decrypts the outer layer and returns the signed token inside. Exposed for tests and debugging. */
+export async function openLicenseToken(token: string, payloadKey: Uint8Array = loadPayloadKey()): Promise<string> {
+  const { plaintext } = await compactDecrypt(token, payloadKey);
+  return new TextDecoder().decode(plaintext);
 }
 
 // ---------------------------------------------------------------------------
@@ -128,11 +171,19 @@ export type LicenseCheck =
 /** Verifies signature, issuer, audience, algorithm and time. Doesn't check devices or revocation (that needs the database). */
 export async function verifyLicenseToken(
   token: string,
-  options: { now?: Date; keys?: LicenseSigningKey[] } = {}
+  options: { now?: Date; keys?: LicenseSigningKey[]; payloadKey?: Uint8Array } = {}
 ): Promise<LicenseCheck> {
+  // Tokens are JWE (five segments). Anything else is refused before any key is used.
+  if (token.split(".").length !== 5) return { ok: false, reason: "malformed" };
+  let inner: string;
+  try {
+    inner = await openLicenseToken(token, options.payloadKey ?? loadPayloadKey());
+  } catch {
+    return { ok: false, reason: "malformed" };
+  }
   let header: { kid?: string; alg?: string };
   try {
-    header = JSON.parse(Buffer.from(token.split(".")[0] ?? "", "base64url").toString("utf8"));
+    header = JSON.parse(Buffer.from(inner.split(".")[0] ?? "", "base64url").toString("utf8"));
   } catch {
     return { ok: false, reason: "malformed" };
   }
@@ -144,7 +195,7 @@ export async function verifyLicenseToken(
   const currentTime = Math.floor((options.now ?? new Date()).getTime() / 1000);
 
   try {
-    const { payload } = await jwtVerify(token, jwks, {
+    const { payload } = await jwtVerify(inner, jwks, {
       issuer: LICENSE_ISSUER,
       audience: LICENSE_AUDIENCE,
       algorithms: ["EdDSA"],
