@@ -386,6 +386,7 @@ model Application {
   apiKeys     ApiKey[]
   credentials ClientCredential[]
   plans       AppPlan[]
+  branding    AppBranding?
   subscriptions AppSubscription[]
 
   @@index([ownerId])
@@ -461,4 +462,18 @@ model AppSubscription {
   @@unique([userId, applicationId])
   @@index([applicationId])
   @@map("app_subscriptions")
+}
+
+/// Storefront appearance for an application's hosted and embedded checkout. Logo is an https URL the creator hosts.
+model AppBranding {
+  id            String      @id @default(cuid())
+  applicationId String      @unique
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  displayName   String?
+  primaryColor  String?
+  accentColor  String?
+  logoUrl       String?
+  updatedAt     DateTime    @updatedAt
+
+  @@map("app_branding")
 }
