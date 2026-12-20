@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 
 export const APP_SIGNUP_UNAVAILABLE =
   "This signup link is for an application that isn't available. Check the link or sign up without it.";
@@ -53,9 +54,13 @@ export async function resolveApplicationSignup(rawUuid: unknown): Promise<Applic
  * Subscribes a new user to the application's default plan. Free plans are active at once.
  * Paid plans wait for payment, which Stripe billing (a later phase) will confirm.
  */
-export async function subscribeNewUser(userId: string, result: Extract<ApplicationSignupResult, { ok: true }>) {
+export async function subscribeNewUser(
+  userId: string,
+  result: Extract<ApplicationSignupResult, { ok: true }>,
+  db: Pick<Prisma.TransactionClient, "appSubscription"> = prisma
+) {
   const status = result.plan.monthlyPriceCents === 0 ? "ACTIVE" : "PENDING_PAYMENT";
-  return prisma.appSubscription.create({
+  return db.appSubscription.create({
     data: { userId, applicationId: result.application.id, planId: result.plan.id, status },
     select: { id: true, status: true, applicationId: true, planId: true },
   });

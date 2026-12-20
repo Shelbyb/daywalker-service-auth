@@ -5,6 +5,7 @@ import { captureEmailsForTests } from "@/lib/email/mailer";
 import { isSignupEnabled, setSignupEnabled } from "@/lib/signup";
 import { APP_SIGNUP_UNAVAILABLE, resolveApplicationSignup } from "@/lib/app-signup";
 import { POST as signupRoute } from "@/app/api/v1/auth/signup/route";
+import { dataStore } from "@/lib/data-store";
 
 const PASSWORD = "Correct-Horse-Battery-9";
 let ipCounter = 0;
@@ -106,5 +107,22 @@ describe("Application signup links", () => {
     await signupRoute(json({ name: "X", email: existing.email, password: PASSWORD, applicationUuid: app.uuid }));
     const sub = await prisma.appSubscription.findUnique({ where: { userId_applicationId: { userId: existing.id, applicationId: app.id } } });
     assert.strictEqual(sub, null);
+  });
+
+  it("creates no user when the subscription step fails in the same transaction", async () => {
+    const email = uniqueEmail("atomic");
+    await assert.rejects(
+      () =>
+        dataStore.createUser({
+          email,
+          name: "Atomic",
+          passwordHash: "x",
+          inTransaction: async () => {
+            throw new Error("subscription failed");
+          },
+        }),
+      /subscription failed/
+    );
+    assert.strictEqual(await prisma.user.findUnique({ where: { email } }), null, "no orphan user is left behind");
   });
 });

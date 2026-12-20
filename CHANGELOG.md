@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Signup transaction fix (this PR)
+
+- Closes the Phase 3 known gap. A link signup's user and subscription are now created in one database transaction, so either both exist or neither does.
+- `dataStore.createUser` accepts an `inTransaction` step. That path never falls back to the in-memory store, so a database failure can't leave a user without its subscription.
+- `subscribeNewUser` takes the transaction client.
+- Test: a failing subscription step leaves no user behind.
+
 ## Phase 5, slice 2: secure logo uploads to S3 (this PR)
 
 - Logos are uploaded straight from the browser to a private S3 bucket through a presigned PUT that expires after 5 minutes. The URL is bound to one object key, one content type, and an exact size.

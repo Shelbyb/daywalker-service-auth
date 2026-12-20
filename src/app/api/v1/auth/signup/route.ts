@@ -139,12 +139,16 @@ export async function POST(request: Request) {
     }
 
     const tierId = requestedService?.ok ? requestedService.tierId : (await dataStore.getDefaultTier())?.id ?? null;
+    // The user and any application subscription are created in one transaction: both or neither
     const user = await dataStore.createUser({
       email: cleanEmail,
       name: cleanName,
       passwordHash,
       role: Role.USER,
       tierId,
+      inTransaction: requestedApp?.ok
+        ? (tx, created) => subscribeNewUser(created.id, requestedApp, tx)
+        : undefined,
     });
 
     await recordAudit({
@@ -157,13 +161,12 @@ export async function POST(request: Request) {
     });
 
     if (requestedApp?.ok) {
-      const subscription = await subscribeNewUser(user.id, requestedApp);
       await recordAudit({
         action: "app.subscription.signup",
         actor: { id: user.id, email: user.email, type: "SYSTEM" },
         targetType: "user",
         targetId: user.id,
-        metadata: { applicationId: requestedApp.application.id, planId: requestedApp.plan.id, status: subscription.status },
+        metadata: { applicationId: requestedApp.application.id, planId: requestedApp.plan.id },
         request,
       });
     }
