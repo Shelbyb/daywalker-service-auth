@@ -105,3 +105,18 @@ export function testEmail(to: string, host: string): EmailMessage {
     ),
   };
 }
+
+/** One-time sign-in code for accounts that use email as their second step. */
+export function emailMfaCodeEmail(to: string, code: string, expiresMinutes: number): EmailMessage {
+  return {
+    to,
+    subject: "Your ServiceAuth sign-in code",
+    text: `Your sign-in code is ${code}. It expires in ${expiresMinutes} minutes and can be used once.\n\nIf you didn't try to sign in, change your password.`,
+    html: layout(
+      "Your sign-in code",
+      `<p style="line-height:1.6">Use this code to finish signing in. It expires in ${expiresMinutes} minutes and can be used once.</p>
+<p style="font-size:28px;letter-spacing:6px;font-weight:bold;font-family:monospace">${escapeHtml(code)}</p>
+<p style="font-size:13px;color:#94a3b8">If you didn't try to sign in, change your password.</p>`
+    ),
+  };
+}

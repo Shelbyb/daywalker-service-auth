@@ -47,7 +47,10 @@ model User {
   // SMS two-factor authentication via Twilio Verify. phoneNumber is E.164.
   phoneNumber     String?
   phoneVerifiedAt DateTime?
-  smsMfaEnabled   Boolean   @default(false)
+  smsMfaEnabled   Boolean        @default(false)
+  // Email one-time codes as a sign-in alternative to the authenticator app. Codes live in email_mfa_codes.
+  emailMfaEnabled Boolean        @default(false)
+  emailMfaCodes   EmailMfaCode[]
 
   // Null until the user proves ownership of the inbox (signup link, invite, or password reset)
   emailVerifiedAt DateTime?
@@ -368,6 +371,21 @@ model DiscountRedemption {
   @@unique([codeId, userId])
   @@index([userId])
   @@map("discount_redemptions")
+}
+
+/// One-time code sent by email at sign-in. Only a SHA-256 hash is stored, and each code is single-use.
+model EmailMfaCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@map("email_mfa_codes")
 }
 
 model SystemSetting {
