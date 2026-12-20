@@ -2,6 +2,11 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Edge certificate validation fix (infra/edge)
+
+- `infra/edge/certificates.tf`: the ACM validation record `for_each` now keys on the known domain names instead of values that only exist after apply, so `terraform plan` works before the first apply. No change to the resources created.
+- Staging edge stack applied: CloudFront, ALB, certificates, Secrets Manager edge secret, and DNS for `auth-staging.daywalker.host` and `*.daywalker.host`.
+
 ## Licensing hardening: encryption, offline window, placeholder previous edge secret (this PR)
 
 - `src/lib/license-token.ts`: the signed token is wrapped in a JWE (`dir`, A256GCM) with `LICENSE_PAYLOAD_KEY`. Tokens that aren't encrypted are refused.
