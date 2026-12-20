@@ -9,7 +9,7 @@ describe("logo blur placeholder", () => {
       .png()
       .toBuffer();
     const url = await createLogoBlurDataUrl(png);
-    assert.ok(url?.startsWith("data:image/webp;base64,"));
+    assert.ok(url !== null && url.startsWith("data:image/webp;base64,"));
     assert.ok(url.length < 1000, "placeholder stays tiny");
   });
 

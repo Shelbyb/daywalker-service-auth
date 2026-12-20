@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Service quotas counted in Valkey (this PR)
+
+- Monthly and hourly request counts for an application plan live in Valkey, one counter per subscriber, application, month and hour. The month counter expires after 40 days and the hour counter after 2 hours.
+- A counter goes up only after a validation has succeeded, so denied requests and requests stopped by the rate limit don't use up quota.
+- If Valkey is unavailable, the counts come from the usage log, as before.
+- Requests allowed in parallel can overshoot a limit by the number in flight.
+- Tests: counters per subscriber, application, month and hour, with expiry; a no-op for services without an application.
+
 ## Storefront styles for embeds (this PR)
 
 - The storefront stylesheet is published at `/embed/storefront.css`, so sites that embed a storefront can load the same styles as the hosted page: `<link rel="stylesheet" href="https://auth.daywalker.dev/embed/storefront.css">`. Creators override the `--sf-primary` and `--sf-accent` custom properties or add their own rules.

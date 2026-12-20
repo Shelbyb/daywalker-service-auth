@@ -9,7 +9,7 @@ import { deriveServiceStatus } from "@/lib/service-status";
 import { listTokenServices, resolveUsableServices } from "@/lib/token-services";
 import { getOrGenerateServiceSecret, deriveLicenseKey } from "@/lib/service-license";
 import { recordAudit } from "@/lib/audit";
-import { checkServiceQuota } from "@/lib/service-quota";
+import { checkServiceQuota, recordServiceQuotaUse } from "@/lib/service-quota";
 
 export async function POST(request: Request) {
   const startTime = Date.now();
@@ -352,6 +352,8 @@ export async function POST(request: Request) {
         console.warn("[License Derivation Error]", err);
       }
     }
+
+    recordServiceQuotaUse(service, tokenRecord.userId).catch(() => {});
 
     await recordAudit({
       action: "token.validate_success",
