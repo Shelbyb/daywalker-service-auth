@@ -1,0 +1,199 @@
+resource "aws_ecs_cluster" "main" {
+  name = "daywalker-${var.environment}"
+
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/daywalker/${var.environment}/app"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_iam_role" "execution" {
+  name = "daywalker-${var.environment}-ecs-execution"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "execution" {
+  role       = aws_iam_role.execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+# The execution role reads only the secrets this stack injects.
+resource "aws_iam_role_policy" "execution_secrets" {
+  name = "read-injected-secrets"
+  role = aws_iam_role.execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [var.edge_secret_arn, aws_secretsmanager_secret.database_url.arn]
+    }]
+  })
+}
+
+resource "aws_security_group" "app" {
+  name        = "daywalker-${var.environment}-app"
+  description = "App tasks: only the load balancer may connect"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description     = "From the load balancer"
+    from_port       = var.app_port
+    to_port         = var.app_port
+    protocol        = "tcp"
+    security_groups = [var.load_balancer_security_group_id]
+  }
+
+  egress {
+    description = "HTTPS to AWS APIs and vendors (via endpoints or NAT)"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "Postgres inside the VPC"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
+  }
+}
+
+# Allow the app's security group to reach the database.
+resource "aws_security_group_rule" "db_from_app" {
+  type                     = "ingress"
+  description              = "Postgres from app tasks"
+  from_port                = 5432
+  to_port                  = 5432
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.db.id
+  source_security_group_id = aws_security_group.app.id
+}
+
+resource "aws_ecs_task_definition" "app" {
+  family                   = "daywalker-${var.environment}-app"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = tostring(var.app_cpu)
+  memory                   = tostring(var.app_memory)
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = var.task_role_arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  container_definitions = jsonencode([{
+    name      = "app"
+    image     = var.app_image
+    essential = true
+
+    portMappings = [{ containerPort = var.app_port, protocol = "tcp" }]
+
+    environment = [
+      { name = "NODE_ENV", value = "production" },
+      { name = "CLIENT_IP_HEADER", value = "" },
+      { name = "TRUST_PROXY_HOPS", value = "1" },
+      { name = "EDGE_SECRET_HEADER", value = "x-daywalker-edge" },
+    ]
+
+    secrets = [
+      { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn },
+      { name = "EDGE_SECRET", valueFrom = "${var.edge_secret_arn}:current::" },
+      { name = "EDGE_SECRET_PREVIOUS", valueFrom = "${var.edge_secret_arn}:previous::" },
+    ]
+
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app.name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "app"
+      }
+    }
+
+    healthCheck = {
+      command     = ["CMD-SHELL", "wget -qO- http://127.0.0.1:${var.app_port}/api/health || exit 1"]
+      interval    = 30
+      timeout     = 5
+      retries     = 3
+      startPeriod = 60
+    }
+  }])
+}
+
+resource "aws_ecs_service" "app" {
+  name            = "daywalker-${var.environment}-app"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.app.arn
+  desired_count   = var.app_desired_count
+  launch_type     = "FARGATE"
+
+  health_check_grace_period_seconds = 60
+  enable_execute_command            = false
+
+  network_configuration {
+    subnets          = var.private_subnet_ids
+    security_groups  = [aws_security_group.app.id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = var.target_group_arn
+    container_name   = "app"
+    container_port   = var.app_port
+  }
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+}
+
+resource "aws_appautoscaling_target" "app" {
+  max_capacity       = 10
+  min_capacity       = var.app_desired_count
+  resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.app.name}"
+  scalable_dimension = "ecs:service:DesiredCount"
+  service_namespace  = "ecs"
+}
+
+resource "aws_appautoscaling_policy" "cpu" {
+  name               = "daywalker-${var.environment}-cpu"
+  policy_type        = "TargetTrackingScaling"
+  resource_id        = aws_appautoscaling_target.app.resource_id
+  scalable_dimension = aws_appautoscaling_target.app.scalable_dimension
+  service_namespace  = aws_appautoscaling_target.app.service_namespace
+
+  target_tracking_scaling_policy_configuration {
+    target_value = 60
+
+    predefined_metric_specification {
+      predefined_metric_type = "ECSServiceAverageCPUUtilization"
+    }
+  }
+}
