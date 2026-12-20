@@ -30,8 +30,9 @@ variable "platform_domain" {
 }
 
 variable "hosted_base_domain" {
-  description = "Base domain for generated hosted pages, e.g. daywalker.host. Served as *.<base>."
+  description = "Base domain for generated hosted pages, e.g. daywalker.host. Served as *.<base>. Leave empty to skip the hosted-page wildcard (production uses this)."
   type        = string
+  default     = ""
 }
 
 variable "platform_zone_id" {
@@ -40,8 +41,14 @@ variable "platform_zone_id" {
 }
 
 variable "hosted_zone_id" {
-  description = "Route 53 hosted zone ID for the hosted base domain."
+  description = "Route 53 hosted zone ID for the hosted base domain. Empty when hosted_base_domain is empty."
   type        = string
+  default     = ""
+}
+
+locals {
+  hosted_enabled = var.hosted_base_domain != ""
+  hosted_names   = local.hosted_enabled ? ["*.${var.hosted_base_domain}"] : []
 }
 
 variable "origin_hostname" {

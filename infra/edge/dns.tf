@@ -11,6 +11,7 @@ resource "aws_route53_record" "platform" {
 }
 
 resource "aws_route53_record" "hosted_wildcard" {
+  count   = local.hosted_enabled ? 1 : 0
   zone_id = var.hosted_zone_id
   name    = "*.${var.hosted_base_domain}"
   type    = "A"
@@ -20,4 +21,10 @@ resource "aws_route53_record" "hosted_wildcard" {
     zone_id                = aws_cloudfront_distribution.platform.hosted_zone_id
     evaluate_target_health = false
   }
+}
+
+# Existing staging state tracked the wildcard without a count; keep it in place.
+moved {
+  from = aws_route53_record.hosted_wildcard
+  to   = aws_route53_record.hosted_wildcard[0]
 }

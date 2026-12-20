@@ -35,7 +35,7 @@ resource "aws_acm_certificate_validation" "origin" {
 resource "aws_acm_certificate" "cloudfront" {
   provider                  = aws.us_east_1
   domain_name               = var.platform_domain
-  subject_alternative_names = ["*.${var.hosted_base_domain}"]
+  subject_alternative_names = local.hosted_names
   validation_method         = "DNS"
 
   lifecycle {
@@ -45,10 +45,10 @@ resource "aws_acm_certificate" "cloudfront" {
 
 locals {
   # One validation record per certificate name, keyed by the name (known at plan time).
-  cloudfront_validation = {
-    platform = { domain = var.platform_domain, zone = var.platform_zone_id }
-    hosted   = { domain = "*.${var.hosted_base_domain}", zone = var.hosted_zone_id }
-  }
+  cloudfront_validation = merge(
+    { platform = { domain = var.platform_domain, zone = var.platform_zone_id } },
+    local.hosted_enabled ? { hosted = { domain = "*.${var.hosted_base_domain}", zone = var.hosted_zone_id } } : {}
+  )
 }
 
 resource "aws_route53_record" "cloudfront_validation" {

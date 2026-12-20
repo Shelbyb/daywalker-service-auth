@@ -15,7 +15,7 @@ resource "aws_cloudfront_distribution" "platform" {
   http_version    = "http2and3"
   price_class     = var.price_class
   comment         = "Daywalker ${var.environment} platform and hosted pages"
-  aliases         = [var.platform_domain, "*.${var.hosted_base_domain}"]
+  aliases         = concat([var.platform_domain], local.hosted_names)
 
   origin {
     origin_id   = "alb"
