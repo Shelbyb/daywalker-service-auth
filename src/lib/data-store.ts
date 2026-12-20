@@ -1,5 +1,5 @@
 import { prisma, prismaReadOnly } from "./prisma";
-import { Role, TokenStatus } from "@prisma/client";
+import { Prisma, Role, TokenStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { encryptData, decryptData } from "./encryption";
@@ -1691,6 +1691,11 @@ export const dataStore = {
     tierId?: string | null;
     /** Mark the email as already verified (e.g. an admin set the password directly). */
     emailVerified?: boolean;
+    /**
+     * Runs in the same database transaction as the user insert, so related rows (e.g. a subscription)
+     * are created together or not at all. Errors propagate: this path never falls back to memory.
+     */
+    inTransaction?: (tx: Prisma.TransactionClient, user: { id: string }) => Promise<unknown>;
   }) {
     let finalPasswordHash = data.passwordHash;
     if (!finalPasswordHash && data.password) {
@@ -1699,6 +1704,23 @@ export const dataStore = {
       // Accounts provisioned without a password (e.g. billing webhooks) get an
       // unguessable random password; an admin must set one before they can sign in.
       finalPasswordHash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+    }
+
+    const userData = {
+      email: data.email.toLowerCase().trim(),
+      name: data.name || null,
+      role: data.role || Role.USER,
+      passwordHash: finalPasswordHash,
+      tierId: data.tierId || null,
+      emailVerifiedAt: data.emailVerified ? new Date() : null,
+    };
+    if (data.inTransaction) {
+      const inTransaction = data.inTransaction;
+      return prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({ data: userData, include: { tier: true } });
+        await inTransaction(tx, user);
+        return user;
+      });
     }
 
     try {
