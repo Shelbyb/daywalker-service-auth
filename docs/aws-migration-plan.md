@@ -25,7 +25,11 @@ Some of this is already on AWS: Secrets Manager and S3 are in use, so the move e
 
 - **Compute:** ECS on Fargate, behind an Application Load Balancer (ALB), built from the same `Dockerfile`, with images in ECR. Two tasks minimum to match today's floor, with target-tracking autoscaling on requests per count. App Runner is simpler but is a poorer fit for per-customer domains and shared-memory-free scaling; ECS is the better default if we want the same control as today.
 - **TLS for `auth.daywalker.dev`:** ACM certificate on the ALB, DNS-validated in Route 53.
-- **Hosted pages (`*.daywalker.host` and customer domains):** CloudFront in front of the ALB. CloudFront uses ACM certificates, which must be in `us-east-1`, and they are free. A CloudFront distribution holds up to 100 alternate domain names by default; more needs a quota increase or more distributions. This is the part that scales with customers, so the custom-domain automation (ACM request, DNS validation, CloudFront alias) is written against it.
+- **Hosted pages (`*.daywalker.host` and customer domains):** still to be decided. One CloudFront distribution holds one ACM certificate, and that certificate must cover every alias on it, so a single distribution can't serve many customer domains. Options:
+  1. **One CloudFront distribution per customer domain.** Simple and free per certificate. The account quota is 250 distributions by default, adjustable. Each distribution needs its own alias and certificate.
+  2. **ALB with SNI.** One listener holds several ACM certificates (25 by default, adjustable), so customer domains attach to the existing load balancer. A fixed monthly cost of about $20, which we already pay for the app.
+  3. **CloudFront SaaS Manager.** Built for many tenant domains behind one distribution. More setup and a higher cost, so only worth it at a larger scale.
+  The custom-domain automation is written against whichever option is chosen. Option 2 keeps one origin for everything, so it's the lowest-risk choice to start.
 - **PostgreSQL:** RDS for PostgreSQL 16, a single `db.t4g` instance to start, with a read replica only when traffic needs it. `DATABASE_READ_URL` points at the replica or, until one exists, at the primary.
 - **Valkey:** ElastiCache for Valkey (node-based, `cache.t4g.micro` to start, or serverless if usage is bursty), TLS enabled, `VALKEY_URL` as `rediss://`.
 - **Secrets:** Secrets Manager for the five app secrets above, injected into ECS task definitions. Vendor secrets stay where they are.
