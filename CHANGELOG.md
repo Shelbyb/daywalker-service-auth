@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## SMS second factor on the hosted sign-in page (this PR)
+
+- The sign-in form on hosted storefront pages (`/store/:uuid`) now offers a texted code as well as the authenticator app, when the buyer has SMS enabled and SMS is configured. It uses the same routes as `/login`: `POST /api/v1/auth/login/mfa/sms` to send and `POST /api/v1/auth/login/mfa` with `method: "sms"` to verify.
+- Buyers choose between the two methods when both are enrolled. An expired challenge sends them back to the password step.
+- No API or schema change.
+
 ## Tests for the admin service-link endpoint (this PR)
 
 - Covers `PUT /api/v1/applications/:id/service`, which had no tests: anonymous callers get 401, non-admin owners get 403 even for their own application, unknown applications get 404, a malformed `serviceId` gets 400, and an administrator can link a service but not move it to a second application (409). `serviceId: null` unlinks every service.
