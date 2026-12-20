@@ -2,6 +2,17 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Application quota enforcement: service link and usage attribution (this PR)
+
+- Services can be linked to an application (`Service.applicationId`, nullable). Only administrators can link or unlink, through `PUT /api/v1/applications/:id/service`. Services have no owner in this codebase, so creators can't link their own yet.
+- Token validation enforces the subscriber's plan for linked services only. The chain is: token → service → application → subscription (the token's owner) → plan. Services without an application are untouched, so existing consumers keep working.
+- Denials return `403 NO_SUBSCRIPTION` when there's no active subscription, and `429 QUOTA_EXCEEDED` when the monthly or hourly request limit is reached. Denied requests are logged with their error code and never count toward usage.
+- Usage counts only successful validations on the application's services for the subscriber's tokens. The month is UTC; the hour is a rolling window.
+- Optional attribution: usage logs record the signing key the caller proved with, when the request was signed (`TokenUsageLog.callerKeyId`). It never gates access.
+- Not enforced yet: the monthly unique-users limit, which isn't defined per subscriber. Counts come from the usage log, so they're approximate under bursts. Moving them to Valkey counters is a follow-up.
+- Migration `20261220160000_service_quota_enforcement` is additive.
+- Tests: plan limits, pending and missing subscriptions, rolling hour, subscriber scoping, and an endpoint-level check.
+
 ## Hosted storefront: sign-in access, logo rendering and styles (this PR)
 
 - Fixed: the proxy redirected signed-out visitors on `/store/:uuid` to `/login`, so the sign-in form could never appear. `/store` is now public.
