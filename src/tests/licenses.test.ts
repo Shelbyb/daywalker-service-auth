@@ -62,3 +62,13 @@ test("without an application, a license with no live entitlement is expired", ()
   assert.deepEqual(decideLicense({ verified: ok, revoked: false, now: late }), { valid: false, reason: "expired" });
   assert.equal(decideLicense({ verified: ok, revoked: false, now: NOW }).valid, true);
 });
+
+import { hashDeviceId } from "../lib/licenses";
+
+test("device ids are stored as a hash, stable per id", () => {
+  const h = hashDeviceId("device-123");
+  assert.match(h, /^[0-9a-f]{64}$/);
+  assert.equal(h, hashDeviceId("device-123"));
+  assert.notEqual(h, hashDeviceId("device-124"));
+  assert.ok(!h.includes("device-123"));
+});

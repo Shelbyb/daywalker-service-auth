@@ -2,7 +2,19 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
-## Bearer tokens for license endpoints (this PR)
+## Licensing endpoints: refresh, devices, keys and limit status (this PR)
+
+- Schema and additive migration `20261220330000_license_devices`: `license_devices` (hashed device ids), and `licenses.maxDevices` and `licenses.enforceLimits`.
+- `POST /api/v1/licenses/refresh`: the daily check. Issues a fresh token from the database's current entitlements. Expired tokens are refused.
+- `POST /api/v1/licenses/devices` activates a device. At a limit the license enforces, it returns 409 `device_limit_reached` with renew and remove links.
+- `DELETE /api/v1/licenses/devices/:deviceId` removes a device.
+- `GET /.well-known/license-keys.json` publishes the public keys.
+- Every license response includes `limits`, for example `{"devices": {"max": 3, "current": 1, "enforced": false}}`.
+- All license endpoints use the application's bearer token.
+- Tests: `src/tests/licenses.test.ts` (device id hashing added).
+- Not yet: payload encryption, the offline cap, usage warnings and quota notices, and UUID primary keys. See the discussion in the reply.
+
+## Bearer tokens for license endpoints
 
 - Schema and additive migration `20261220320000_client_bearer_tokens`: `client_bearer_tokens` stores the SHA-256 hash of each token, its expiry and revocation.
 - `POST /api/v1/licenses/token`: exchanges the application's client credentials (with the `licenses:validate` scope) for a 15-minute bearer token (`dwb_...`).
