@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Idempotency-Key support (this PR)
+
+- Create endpoints accept an `Idempotency-Key` header: `POST /api/v1/applications`, `.../api-keys`, `.../credentials`, `.../plans`, `/api/v1/apps/:uuid/checkout`, and `/api/v1/connect/onboarding`.
+- Keys are scoped to the caller (hash of the Authorization header, or IP when absent) and to the key itself. A retry with the same body replays the stored response with `Idempotent-Replayed: true`. Reusing a key with a different body returns 422. A retry while the first request is still running returns 409.
+- Keys are released when the handler returns 5xx or throws, so the client can retry. Stored records expire after 24 hours.
+- Stripe calls are idempotent too: Connect account creation uses a per-user key, and the caller's key is forwarded to Checkout session creation.
+- Migration `20261220150000_idempotency_keys` is additive.
+- Tests: replay, 422 on conflicting body, separate creates without a key, concurrent same-key requests run once, and retry after a 5xx.
+
 ## Signup transaction fix (this PR)
 
 - Closes the Phase 3 known gap. A link signup's user and subscription are now created in one database transaction, so either both exist or neither does.

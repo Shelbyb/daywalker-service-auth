@@ -1,3 +1,4 @@
+import { withIdempotency } from "@/lib/idempotency";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { createApplication, listApplications } from "@/lib/applications";
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const auth = await requireAuth(request, "applications:write");
   if (auth.response) return auth.response;
 
@@ -44,3 +45,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Internal Server Error", message: "Failed to create application" }, { status: 500 });
   }
 }
+
+export const POST = withIdempotency(handlePost);

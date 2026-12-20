@@ -1,3 +1,4 @@
+import { withIdempotency } from "@/lib/idempotency";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { getManagedApplication } from "@/lib/applications";
@@ -20,7 +21,7 @@ export async function GET(request: Request, { params }: Params) {
   return NextResponse.json({ success: true, plans });
 }
 
-export async function POST(request: Request, { params }: Params) {
+async function handlePost(request: Request, { params }: Params) {
   const auth = await requireAuth(request, "applications:write");
   if (auth.response) return auth.response;
 
@@ -44,3 +45,5 @@ export async function POST(request: Request, { params }: Params) {
     { status: 201 }
   );
 }
+
+export const POST = withIdempotency(handlePost);

@@ -1,3 +1,4 @@
+import { withIdempotency } from "@/lib/idempotency";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -5,7 +6,7 @@ import { createOnboardingLink, ensureConnectAccount, getConnectStripe } from "@/
 import { siteUrl } from "@/lib/site-url";
 
 /** POST /api/v1/connect/onboarding — creates the creator's connected account (once) and returns an onboarding link. */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const auth = await requireAuth(request, "applications:write");
   if (auth.response) return auth.response;
 
@@ -25,3 +26,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Internal Server Error", message: "Could not start Stripe onboarding" }, { status: 500 });
   }
 }
+
+export const POST = withIdempotency(handlePost);

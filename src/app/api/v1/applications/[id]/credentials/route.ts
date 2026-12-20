@@ -1,3 +1,4 @@
+import { withIdempotency } from "@/lib/idempotency";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { createApplicationCredential, getManagedApplication } from "@/lib/applications";
@@ -5,7 +6,7 @@ import { createApplicationCredential, getManagedApplication } from "@/lib/applic
 type Params = { params: Promise<{ id: string }> };
 
 /** POST /api/v1/applications/:id/credentials — returns the client secret once. */
-export async function POST(request: Request, { params }: Params) {
+async function handlePost(request: Request, { params }: Params) {
   const auth = await requireAuth(request, "applications:write");
   if (auth.response) return auth.response;
 
@@ -33,3 +34,5 @@ export async function POST(request: Request, { params }: Params) {
     { status: 201 }
   );
 }
+
+export const POST = withIdempotency(handlePost);

@@ -1,3 +1,4 @@
+import { withIdempotency } from "@/lib/idempotency";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { createApiKey, getManagedApplication, listApiKeys } from "@/lib/applications";
@@ -17,7 +18,7 @@ export async function GET(request: Request, { params }: Params) {
 }
 
 /** POST /api/v1/applications/:id/api-keys — returns the API key once. */
-export async function POST(request: Request, { params }: Params) {
+async function handlePost(request: Request, { params }: Params) {
   const auth = await requireAuth(request, "applications:write");
   if (auth.response) return auth.response;
 
@@ -41,3 +42,5 @@ export async function POST(request: Request, { params }: Params) {
     { status: 201 }
   );
 }
+
+export const POST = withIdempotency(handlePost);
