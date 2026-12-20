@@ -519,6 +519,7 @@ model Application {
   services                     Service[]
   subscriptions                AppSubscription[]
   discountCodes                DiscountCode[]
+  features                     ApplicationFeature[]
 
   @@index([ownerId])
   @@map("applications")
@@ -596,6 +597,27 @@ model AppSubscription {
 }
 
 /// Storefront appearance for an application's hosted and embedded checkout. Logo is an https URL the creator hosts.
+/// A feature a creator lists for an application. displayText is shown to buyers; key is what the application checks.
+/// The license carries <application uuid>:<key>. See docs/licensing.md.
+model ApplicationFeature {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// Buyer-facing name
+  displayName   String
+  /// Buyer-facing description (plain text)
+  description   String      @default("")
+  /// Identifier the application checks, e.g. appname:premium:ai. Never shown to buyers.
+  key           String
+  sortOrder     Int         @default(0)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([applicationId, key])
+  @@index([applicationId, sortOrder])
+  @@map("application_features")
+}
+
 model AppBranding {
   id              String      @id @default(cuid())
   applicationId   String      @unique
