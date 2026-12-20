@@ -170,40 +170,14 @@ export function fingerprintVisitorId(applicationId: string, fingerprint: string,
 }
 
 // ---------------------------------------------------------------------------
-// Signed-in visitors who declined (or were never asked): aggregate only
+// Signed-in visitors: identified by the account the site already has, not by a cookie
 // ---------------------------------------------------------------------------
 
-export function signedInCountKey(applicationId: string, month: string): string {
-  return `consent:signedin:${applicationId}:${month}`;
-}
-
 /**
- * Adds a signed-in visitor who declined or wasn't asked to this month's aggregate. Only a hash of the
- * account id is stored, inside a HyperLogLog, so no individual is recorded. Fails open like the other count.
+ * Identifier for a signed-in user, derived from the account id the site already holds. It is hashed
+ * per application, so the raw account id is never stored, and it goes into the same monthly count as
+ * consenting visitors. No cookie is set for signed-in users, whatever they answer.
  */
-export async function recordSignedInVisitor(applicationId: string, userId: string, now: Date = new Date()): Promise<boolean> {
-  const key = signedInCountKey(applicationId, monthKey(now));
-  const member = crypto.createHash("sha256").update(`${applicationId}:${userId}`).digest("hex");
-  try {
-    await valkey.pfadd(key, member);
-    await valkey.expire(key, VALKEY_KEY_TTL_SECONDS);
-    return true;
-  } catch (err) {
-    console.warn("[Consent] Valkey unavailable, signed-in visitor not counted:", (err as Error).message);
-    return false;
-  }
-}
-
-/**
- * Monthly unique users for an application: consenting visitors plus signed-in visitors who declined or
- * weren't asked. A signed-in visitor who also accepted can be counted in both, since their identifier
- * and account hash differ. Null when Valkey is unavailable.
- */
-export async function countMonthlyUniqueUsers(applicationId: string, now: Date = new Date()): Promise<number | null> {
-  const month = monthKey(now);
-  try {
-    return await valkey.pfcount(visitorCountKey(applicationId, month), signedInCountKey(applicationId, month));
-  } catch {
-    return null;
-  }
+export function accountVisitorMember(applicationId: string, userId: string): string {
+  return crypto.createHash("sha256").update(`account:${applicationId}:${userId}`).digest("hex");
 }

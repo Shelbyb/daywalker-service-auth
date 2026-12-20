@@ -15,7 +15,7 @@ This policy covers two groups:
 
 For account holders we store what's needed to run the account: email, name, password hash, and any multi-factor settings they choose. This is covered by our account terms, not this unique-user policy.
 
-When a signed-in account holder uses a Daywalker application, we count them once per month. We record their account ID, not their name, email or anything else about them.
+When a signed-in account holder uses a site that runs the Daywalker form, we count them once per month. The count uses a hash of their account ID, keyed to that application. We don't store the account ID itself, and we don't store their name, email or anything else about them. We don't set a cookie or fingerprint for signed-in visitors.
 
 ## What we collect about site visitors
 
@@ -27,13 +27,15 @@ Site visitors are asked to accept or decline a consent form before we identify t
 - We record the identifier in an approximate count of unique visitors per application per month. Counts use a HyperLogLog, so they're accurate to about 1%.
 - We don't store a list of visitor identifiers. The count holds only the number of unique visitors, not who they are.
 
-**If a visitor declines, or the form is off for their region:**
+**If a visitor is signed in to the site:** we count them once per month by the hashed account identifier, whether they accept or decline. They get no cookie.
+
+**If a visitor is not signed in and declines, or the form is off for their region:**
 - We don't issue any identifier, and we don't store anything about them.
-- We don't count them as a unique visitor. We count them only if they sign in to an account, as described above.
+- We don't count them.
 
 **Region:** To decide whether to show the form, we read the visitor's country or state from the request headers set by our network provider. We don't store the region with the visitor's record.
 
-**Fingerprinting (off by default):** A platform administrator can allow site owners to offer a fingerprint-based identifier as an alternative to the cookie. This only happens after the visitor accepts the form. Before we turn this on for any region, we will update this policy to describe exactly what signals are used.
+**Fingerprinting (off by default, not in use today):** Fingerprinting is off by default. A platform administrator can turn it on, and only for an application whose site owner has also enabled it. It is used only after the visitor accepts the form, and never for a declined or not-given answer. The browser combines these signals into one hash: browser user agent, language list, screen size and colour depth, time zone, and hardware concurrency. Our server turns that hash into an identifier keyed to the application and the month, and it never stores the signals or the raw hash. We don't use canvas, WebGL, audio, font lists, or IP address in the fingerprint. This policy must be updated before any region turns fingerprinting on.
 
 ## How long we keep it
 
@@ -46,7 +48,8 @@ Site visitors are asked to accept or decline a consent form before we identify t
 - We don't sell visitor data.
 - We don't share identifiers with advertisers.
 - We don't try to link a visitor to a name, email, or account unless they sign in.
-- We don't count people who declined.
+- We don't count people who are not signed in and declined.
+- We don't keep a list of who was counted. Only an approximate total per application per month is kept.
 
 ## Site owners
 
@@ -54,8 +57,12 @@ Site owners set the consent text and choose which regions show the form. They mu
 
 ## Your choices
 
-- **Visitors:** decline the consent form, or clear the `sa_vid` cookie at any time. Declining means you're not counted.
+- **Visitors:** decline the consent form, or clear the `sa_vid` cookie at any time. If you're not signed in and decline, you're not counted.
 - **Account holders:** you can request a copy of your account data, correct it, or delete your account. Contact us at [CONTACT EMAIL].
+
+## If our counting service is down
+
+If the count store is unavailable, we fail open: the visitor's answer is still honoured and the form still works, but that visit isn't added to the count. Nothing is retried or stored elsewhere.
 
 ## Changes
 

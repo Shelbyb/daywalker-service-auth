@@ -7,6 +7,9 @@ import {
   newVisitorId,
   secondsUntilMonthEnd,
   type ConsentLevel,
+  accountVisitorMember,
+  fingerprintVisitorId,
+  isFingerprint,
 } from "@/lib/consent";
 
 const on: ConsentLevel = { enabled: true, text: "App text", fingerprintEnabled: false, disabledRegions: [] };
@@ -71,5 +74,31 @@ describe("visitor cookie", () => {
 
   it("produces a valid v4 identifier", () => {
     assert.match(newVisitorId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+});
+
+describe("signed-in and fingerprint identifiers", () => {
+  it("gives a signed-in user the same member per application, and different across applications", () => {
+    assert.strictEqual(accountVisitorMember("app-1", "user-9"), accountVisitorMember("app-1", "user-9"));
+    assert.notStrictEqual(accountVisitorMember("app-1", "user-9"), accountVisitorMember("app-2", "user-9"));
+    assert.ok(!accountVisitorMember("app-1", "user-9").includes("user-9"), "raw account id must not appear");
+  });
+
+  it("accepts only hex fingerprints of a sane length", () => {
+    assert.ok(isFingerprint("a".repeat(32)));
+    assert.ok(!isFingerprint("a".repeat(31)));
+    assert.ok(!isFingerprint("zz".repeat(20)));
+    assert.ok(!isFingerprint(undefined));
+  });
+
+  it("derives a fingerprint identifier per application and month, without the raw value", () => {
+    process.env.CONSENT_FINGERPRINT_SECRET = "test-secret-for-fingerprints";
+    const fp = "ab".repeat(16);
+    const jan = new Date("2026-01-15T00:00:00Z");
+    const feb = new Date("2026-02-15T00:00:00Z");
+    assert.strictEqual(fingerprintVisitorId("app-1", fp, jan), fingerprintVisitorId("app-1", fp, jan));
+    assert.notStrictEqual(fingerprintVisitorId("app-1", fp, jan), fingerprintVisitorId("app-1", fp, feb));
+    assert.notStrictEqual(fingerprintVisitorId("app-1", fp, jan), fingerprintVisitorId("app-2", fp, jan));
+    assert.ok(!fingerprintVisitorId("app-1", fp, jan).includes(fp));
   });
 });

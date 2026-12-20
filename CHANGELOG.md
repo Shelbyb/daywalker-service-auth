@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Consent and monthly unique users (this PR)
+
+- Signed-in users are counted once a month by a hash of their account ID, keyed to the application, whether they accept or decline. No cookie is set for them.
+- Anonymous visitors who accept get the cookie identifier, or a fingerprint identifier when the platform admin toggle and the application setting allow it and the SDK sends a valid hash. Declined or not-given answers store and count nothing.
+- `consent` is optional on `POST /api/v1/consent/identify`; omitted means not given.
+- Fail-open counting when Valkey is down, unchanged.
+- Design in `docs/consent-unique-users.md`. Privacy policy draft updated in `docs/privacy-policy.md`; fingerprinting is off by default and must be updated before any region turns it on. Needs lawyer review.
+- Tests: account and fingerprint identifiers in `src/tests/consent.test.ts`.
+
 ## Custom domains on per-domain CloudFront distributions (this PR)
 
 - `POST .../hosted/domain/activate` creates a CloudFront distribution for a verified domain, once. It has the domain as its only alias, the domain's ACM certificate, and the hosted load balancer as its origin. The response gives the CNAME target. The domain is `ACTIVE` once CloudFront reports the distribution `Deployed`.
