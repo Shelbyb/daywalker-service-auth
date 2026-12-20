@@ -7,6 +7,14 @@ All notable changes to this project are recorded here, one section per platform-
 - Covers `PUT /api/v1/applications/:id/service`, which had no tests: anonymous callers get 401, non-admin owners get 403 even for their own application, unknown applications get 404, a malformed `serviceId` gets 400, and an administrator can link a service but not move it to a second application (409). `serviceId: null` unlinks every service.
 - No behavior change.
 
+## CORS for consent endpoints and allowed sites (this PR)
+
+- Applications have a list of allowed sites (`allowedOrigins`), set by the owner or an administrator with `PUT /api/v1/applications/:id/origins`. Origins must be https (or http://localhost for development), with no path or wildcard. Up to 20.
+- `GET /api/v1/consent/config` and `POST /api/v1/consent/identify` send CORS headers only to origins on that list. `identify` allows credentials, so the visitor cookie can be sent cross-site. Preflight (`OPTIONS`) is handled for both.
+- Unregistered origins get no CORS headers and the browser blocks the call.
+- Schema: `applications.allowedOrigins`, added by the additive migration `20261220220000_application_allowed_origins`.
+- Tests: origin validation and reflection only for listed origins.
+
 ## Consent settings, consent-gated visitor counts, and privacy policy (this PR)
 
 - Consent form settings at three levels: platform (administrators), account and application. Each level sets whether the form is on, its text, whether fingerprinting is offered, and the regions where it's hidden. Administrators can turn it off for everyone with the platform switch.

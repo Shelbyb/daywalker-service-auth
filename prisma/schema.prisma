@@ -490,6 +490,8 @@ model Application {
   /// Set by an administrator to switch the application off. Its linked services and checkout refuse requests while set.
   disabledAt     DateTime?
   disabledReason String?
+  /// Origins allowed to call the consent endpoints from a browser (e.g. https://shop.example.com)
+  allowedOrigins String[]           @default([])
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   apiKeys        ApiKey[]

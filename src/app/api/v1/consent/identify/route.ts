@@ -8,6 +8,7 @@ import {
   visitorSetCookieHeader,
   recordConsentedVisitor,
 } from "@/lib/consent";
+import { corsHeadersFor } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +29,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Bad Request", message: "applicationUuid and consent (true or false) are required" }, { status: 400 });
   }
 
-  const app = await prisma.application.findUnique({ where: { uuid: body.applicationUuid }, select: { id: true, status: true, disabledAt: true } });
+  const app = await prisma.application.findUnique({
+    where: { uuid: body.applicationUuid },
+    select: { id: true, status: true, disabledAt: true, allowedOrigins: true },
+  });
+  // Credentials are allowed, so the origin must be exact. Unregistered origins get no CORS headers.
+  const cors = corsHeadersFor(request.headers.get("origin"), app?.allowedOrigins ?? [], true);
   if (!app || app.status !== "ACTIVE" || app.disabledAt) {
-    return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404 });
+    return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404, headers: cors });
   }
 
   const region = normalizeRegion(request.headers.get("cf-region-code") ?? request.headers.get("cf-ipcountry") ?? (typeof body.region === "string" ? body.region : null));
@@ -39,7 +45,7 @@ export async function POST(request: Request) {
   if (!consent.enabled || body.consent === false) {
     return NextResponse.json(
       { success: true, identified: false, reason: consent.enabled ? "declined" : consent.reason },
-      { headers: { "Cache-Control": "no-store" } }
+      { headers: { "Cache-Control": "no-store", ...cors } }
     );
   }
 
@@ -47,8 +53,15 @@ export async function POST(request: Request) {
   const counted = await recordConsentedVisitor(app.id, visitorId);
   const response = NextResponse.json(
     { success: true, identified: true, counted },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers: { "Cache-Control": "no-store", ...cors } }
   );
   response.headers.append("Set-Cookie", visitorSetCookieHeader(visitorId));
   return response;
+}
+
+/** Preflight for browsers on registered sites. Allows the cookie to be sent cross-origin. */
+export async function OPTIONS(request: Request) {
+  const uuid = new URL(request.url).searchParams.get("applicationUuid");
+  const app = uuid ? await prisma.application.findUnique({ where: { uuid }, select: { allowedOrigins: true } }) : null;
+  return new NextResponse(null, { status: 204, headers: corsHeadersFor(request.headers.get("origin"), app?.allowedOrigins ?? [], true) });
 }
