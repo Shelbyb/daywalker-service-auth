@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Custom domains go live on the hosted load balancer (this PR)
+
+- `POST /api/v1/applications/:id/hosted/domain/activate` adds a verified domain's certificate to the HTTPS listener on the hosted load balancer (SNI) and marks the domain `ACTIVE`. It returns the CNAME the owner should create. Calls are idempotent. The domain must be `VERIFIED` with an `ISSUED` certificate, otherwise the call returns `409` or `400`.
+- `DELETE .../hosted/domain` takes the certificate off the listener before clearing the domain, so the domain stops being served.
+- The listener holds 25 certificates by default. Past that the activation returns `503`.
+- Configuration: `HOSTED_ALB_LISTENER_ARN`, `HOSTED_ALB_DNS_NAME`. Details and the migration path to per-domain CloudFront are in `docs/hosted-domains.md`.
+- Tests: adding and removing certificates, the listener limit, and activation gating against fake AWS clients.
+
 ## Certificates for custom domains (this PR)
 
 - Once a custom domain is verified, `POST /api/v1/applications/:id/hosted/domain/certificate` requests an ACM certificate for it, in `us-east-1` (required for CloudFront). The request is made once per domain: repeat calls return the same certificate.
