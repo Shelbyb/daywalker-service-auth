@@ -28,12 +28,16 @@ export async function getConnectWebhookSecret(): Promise<string> {
  */
 export async function ensureConnectAccount(stripe: Stripe, user: { id: string; email: string; stripeConnectAccountId: string | null }): Promise<string> {
   if (user.stripeConnectAccountId) return user.stripeConnectAccountId;
-  const account = await stripe.accounts.create({
-    type: "express",
-    email: user.email,
-    capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-    metadata: { platformUserId: user.id },
-  });
+  // One connected account per user: the key makes a retried request return the same account
+  const account = await stripe.accounts.create(
+    {
+      type: "express",
+      email: user.email,
+      capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
+      metadata: { platformUserId: user.id },
+    },
+    { idempotencyKey: `connect-account:${user.id}` }
+  );
   await prisma.user.update({ where: { id: user.id }, data: { stripeConnectAccountId: account.id } });
   return account.id;
 }

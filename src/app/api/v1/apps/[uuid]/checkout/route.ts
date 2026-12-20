@@ -1,3 +1,4 @@
+import { withIdempotency } from "@/lib/idempotency";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -11,7 +12,7 @@ type Params = { params: Promise<{ uuid: string }> };
  * POST /api/v1/apps/:uuid/checkout — starts a subscription for the signed-in buyer.
  * Body: { planId, interval: "month" | "year" }. Returns a Stripe Checkout URL on the creator's account.
  */
-export async function POST(request: Request, { params }: Params) {
+async function handlePost(request: Request, { params }: Params) {
   const auth = await requireAuth(request);
   if (auth.response) return auth.response;
 
@@ -68,10 +69,14 @@ export async function POST(request: Request, { params }: Params) {
 
   try {
     const stripe = await getConnectStripe();
-    const session = await stripe.checkout.sessions.create(sessionParams, built.requestOptions);
+    // The caller's Idempotency-Key also goes to Stripe, so a retry can't create a second session
+    const idempotencyKey = request.headers.get("idempotency-key") ?? undefined;
+    const session = await stripe.checkout.sessions.create(sessionParams, { ...built.requestOptions, ...(idempotencyKey ? { idempotencyKey } : {}) });
     return NextResponse.json({ success: true, url: session.url });
   } catch (err) {
     console.error("[Checkout Error]", err);
     return NextResponse.json({ error: "Internal Server Error", message: "Could not start checkout" }, { status: 500 });
   }
 }
+
+export const POST = withIdempotency(handlePost);

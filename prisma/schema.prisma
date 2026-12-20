@@ -477,3 +477,20 @@ model AppBranding {
 
   @@map("app_branding")
 }
+
+/// Stored result of a create request sent with an Idempotency-Key header, replayed on retries.
+model IdempotencyKey {
+  id           String    @id @default(cuid())
+  scope        String
+  key          String
+  route        String
+  requestHash  String
+  responseStatus Int?
+  responseBody String?
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
