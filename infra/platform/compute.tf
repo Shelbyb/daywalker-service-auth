@@ -30,6 +30,12 @@ resource "aws_iam_role_policy_attachment" "execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+# App secrets generated with openssl and stored out of band; looked up by name.
+data "aws_secretsmanager_secret" "app" {
+  for_each = toset(["encryption-secret", "jwt-secret", "webhook-secret", "consent-fingerprint-secret"])
+  name     = "daywalker/${var.environment}/${each.key}"
+}
+
 # The execution role reads only the secrets this stack injects.
 resource "aws_iam_role_policy" "execution_secrets" {
   name = "read-injected-secrets"
@@ -38,9 +44,12 @@ resource "aws_iam_role_policy" "execution_secrets" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue"]
-      Resource = [var.edge_secret_arn, aws_secretsmanager_secret.database_url.arn]
+      Effect = "Allow"
+      Action = ["secretsmanager:GetSecretValue"]
+      Resource = concat(
+        [var.edge_secret_arn, aws_secretsmanager_secret.database_url.arn, aws_secretsmanager_secret.valkey_url.arn],
+        [for s in data.aws_secretsmanager_secret.app : s.arn]
+      )
     }]
   })
 }
@@ -112,12 +121,18 @@ resource "aws_ecs_task_definition" "app" {
       { name = "CLIENT_IP_HEADER", value = "" },
       { name = "TRUST_PROXY_HOPS", value = "1" },
       { name = "EDGE_SECRET_HEADER", value = "x-daywalker-edge" },
+      { name = "AWS_REGION", value = var.region },
     ]
 
     secrets = [
       { name = "DATABASE_URL", valueFrom = aws_secretsmanager_secret.database_url.arn },
       { name = "EDGE_SECRET", valueFrom = "${var.edge_secret_arn}:current::" },
       { name = "EDGE_SECRET_PREVIOUS", valueFrom = "${var.edge_secret_arn}:previous::" },
+      { name = "VALKEY_URL", valueFrom = aws_secretsmanager_secret.valkey_url.arn },
+      { name = "ENCRYPTION_SECRET", valueFrom = data.aws_secretsmanager_secret.app["encryption-secret"].arn },
+      { name = "JWT_SECRET", valueFrom = data.aws_secretsmanager_secret.app["jwt-secret"].arn },
+      { name = "WEBHOOK_SECRET", valueFrom = data.aws_secretsmanager_secret.app["webhook-secret"].arn },
+      { name = "CONSENT_FINGERPRINT_SECRET", valueFrom = data.aws_secretsmanager_secret.app["consent-fingerprint-secret"].arn },
     ]
 
     logConfiguration = {
