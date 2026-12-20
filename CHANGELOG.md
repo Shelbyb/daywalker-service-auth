@@ -2,7 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
-## License data model and validate endpoint (this PR)
+## Bearer tokens for license endpoints (this PR)
+
+- Schema and additive migration `20261220320000_client_bearer_tokens`: `client_bearer_tokens` stores the SHA-256 hash of each token, its expiry and revocation.
+- `POST /api/v1/licenses/token`: exchanges the application's client credentials (with the `licenses:validate` scope) for a 15-minute bearer token (`dwb_...`).
+- `POST /api/v1/licenses/validate` now requires `Authorization: Bearer`. The bearer identifies the application; a different `applicationUuid` gets 403.
+- `src/lib/client-bearer.ts`: issue, parse and resolve bearer tokens. Revoked, expired, or inactive credentials and applications are refused.
+- Tests: `src/tests/client-bearer.test.ts`.
+
+## License data model and validate endpoint
 
 - Schema and additive migration `20261220310000_licenses`: `licenses` (buyer, type, status, revocation) and `license_entitlements` (one per application: expiry and feature keys).
 - `src/lib/licenses.ts`: `issueLicense` stores the rows and signs the token; `validateLicense` verifies the signature and dates, then checks revocation in the database.

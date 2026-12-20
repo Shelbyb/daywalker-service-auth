@@ -293,6 +293,8 @@ model ClientCredential {
   createdAt        DateTime                   @default(now())
   updatedAt        DateTime                   @updatedAt
 
+  bearerTokens ClientBearerToken[]
+
   @@index([clientId])
   @@map("client_credentials")
 }
@@ -711,4 +713,18 @@ model LicenseEntitlement {
   @@unique([licenseId, applicationId])
   @@index([applicationId])
   @@map("license_entitlements")
+}
+
+/// Short-lived bearer token issued from a client credential. Only the SHA-256 hash is stored.
+model ClientBearerToken {
+  id           String           @id @default(cuid())
+  tokenHash    String           @unique
+  credentialId String
+  credential   ClientCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime         @default(now())
+
+  @@index([credentialId])
+  @@map("client_bearer_tokens")
 }
