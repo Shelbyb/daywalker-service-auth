@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { normalizeRegion, resolveConsentForApplication } from "@/lib/consent";
+import { corsHeadersFor } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
 
@@ -14,15 +15,26 @@ export async function GET(request: Request) {
   if (!applicationUuid) {
     return NextResponse.json({ error: "Bad Request", message: "applicationUuid is required" }, { status: 400 });
   }
-  const app = await prisma.application.findUnique({ where: { uuid: applicationUuid }, select: { id: true, status: true, disabledAt: true } });
+  const app = await prisma.application.findUnique({
+    where: { uuid: applicationUuid },
+    select: { id: true, status: true, disabledAt: true, allowedOrigins: true },
+  });
+  const cors = corsHeadersFor(request.headers.get("origin"), app?.allowedOrigins ?? [], false);
   if (!app || app.status !== "ACTIVE" || app.disabledAt) {
-    return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404 });
+    return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404, headers: cors });
   }
 
   const region = normalizeRegion(request.headers.get("cf-region-code") ?? request.headers.get("cf-ipcountry") ?? params.get("region"));
   const consent = await resolveConsentForApplication(app.id, region);
   return NextResponse.json(
     { success: true, consent: { enabled: consent.enabled, text: consent.text, fingerprintEnabled: consent.fingerprintEnabled } },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers: { "Cache-Control": "no-store", ...cors } }
   );
+}
+
+/** Preflight for browsers on registered sites. */
+export async function OPTIONS(request: Request) {
+  const uuid = new URL(request.url).searchParams.get("applicationUuid");
+  const app = uuid ? await prisma.application.findUnique({ where: { uuid }, select: { allowedOrigins: true } }) : null;
+  return new NextResponse(null, { status: 204, headers: corsHeadersFor(request.headers.get("origin"), app?.allowedOrigins ?? [], false) });
 }

@@ -102,8 +102,8 @@ export async function proxy(request: NextRequest) {
   const isPublicSiteApi = request.method === "GET" && pathname === "/api/v1/site";
   // Consent form lookup and the visitor's answer. Called by hosted pages and the SDK; exact paths only.
   const isPublicConsentApi =
-    (request.method === "GET" && pathname === "/api/v1/consent/config") ||
-    (request.method === "POST" && pathname === "/api/v1/consent/identify");
+    ((request.method === "GET" || request.method === "OPTIONS") && pathname === "/api/v1/consent/config") ||
+    ((request.method === "POST" || request.method === "OPTIONS") && pathname === "/api/v1/consent/identify");
 
   if (isPublic || isPublicStorefrontApi || isPublicSiteApi || isPublicConsentApi) {
     return next();
