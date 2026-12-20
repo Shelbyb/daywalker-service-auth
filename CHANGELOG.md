@@ -2,6 +2,11 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Tests for the admin service-link endpoint (this PR)
+
+- Covers `PUT /api/v1/applications/:id/service`, which had no tests: anonymous callers get 401, non-admin owners get 403 even for their own application, unknown applications get 404, a malformed `serviceId` gets 400, and an administrator can link a service but not move it to a second application (409). `serviceId: null` unlinks every service.
+- No behavior change.
+
 ## Email one-time codes as a sign-in option (this PR)
 
 - Profile item: email is now a second sign-in method, an alternative to the authenticator app. A user turns it on in settings with their password (`POST /api/v1/auth/mfa` with `action: "email-enable"` or `"email-disable"`). `GET /api/v1/auth/mfa` reports `emailMfaEnabled`.
