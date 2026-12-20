@@ -80,6 +80,7 @@ export async function getStorefront(uuid: string) {
       primaryColor: app.branding?.primaryColor ?? null,
       accentColor: app.branding?.accentColor ?? null,
       logoUrl: app.branding?.logoUrl ?? null,
+      logoBlurDataUrl: app.branding?.logoUrl ? (app.branding?.logoBlurDataUrl ?? null) : null,
     },
     plans: app.plans.map((p) => ({
       id: p.id,

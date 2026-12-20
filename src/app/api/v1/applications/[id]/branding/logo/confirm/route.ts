@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { getManagedApplication } from "@/lib/applications";
-import { verifyUploadedLogo } from "@/lib/s3-logos";
+import { createLogoBlurDataUrl, readLogoBytes, verifyUploadedLogo } from "@/lib/s3-logos";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,10 +21,11 @@ export async function POST(request: Request, { params }: Params) {
   try {
     const result = await verifyUploadedLogo(application.uuid, body.key);
     if (!result.ok) return NextResponse.json({ error: "Bad Request", message: result.message }, { status: 400 });
+    const blur = await createLogoBlurDataUrl(await readLogoBytes(body.key));
     const branding = await prisma.appBranding.upsert({
       where: { applicationId: application.id },
-      update: { logoUrl: result.publicUrl },
-      create: { applicationId: application.id, logoUrl: result.publicUrl },
+      update: { logoUrl: result.publicUrl, logoBlurDataUrl: blur },
+      create: { applicationId: application.id, logoUrl: result.publicUrl, logoBlurDataUrl: blur },
     });
     return NextResponse.json({ success: true, branding });
   } catch (err) {
