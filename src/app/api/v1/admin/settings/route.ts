@@ -3,7 +3,15 @@ import { requireAdmin } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
 import { stripeModeFromKey } from "@/lib/stripe";
+import { getPlatformStripeSecretKey, getPlatformWebhookSecret } from "@/lib/platform-stripe";
+import { putSecret, SECRET_NAMES } from "@/lib/secrets";
 import Stripe from "stripe";
+
+/** Shows the first 7 and last 4 characters. Stored separately from the secret as non-secret display text. */
+function maskKey(key: string): string {
+  if (key.length <= 10) return "••••••••";
+  return `${key.substring(0, 7)}...${key.substring(key.length - 4)}`;
+}
 
 export async function GET(request: Request) {
   const adminAuth = await requireAdmin(request, "settings:read");
@@ -14,16 +22,14 @@ export async function GET(request: Request) {
   try {
     const rawSettings = await dataStore.getAllSettings();
     
-    // Mask sensitive keys for secure display in UI
-    const maskKey = (key: string | undefined | null) => {
-      if (!key) return "";
-      if (key.length <= 10) return "••••••••";
-      return `${key.substring(0, 7)}...${key.substring(key.length - 4)}`;
-    };
-
+    // Secrets are never read back: only the masked display text stored at save time is returned
     const pubKey = rawSettings["stripe_publishable_key"]?.value || "";
-    const secKey = rawSettings["stripe_secret_key"]?.value || "";
-    const whSec = rawSettings["stripe_webhook_secret"]?.value || "";
+    const secKeyMasked = rawSettings["stripe_secret_key_masked"]?.value || "";
+    const [hasSecret, hasWebhook] = await Promise.all([
+      getPlatformStripeSecretKey().then(Boolean),
+      getPlatformWebhookSecret().then(Boolean),
+    ]);
+    const whSecMasked = rawSettings["stripe_webhook_secret_masked"]?.value || "";
     const currency = rawSettings["stripe_currency"]?.value || "usd";
     const testMode = rawSettings["stripe_test_mode"]?.value !== "false";
 
@@ -31,10 +37,10 @@ export async function GET(request: Request) {
       success: true,
       settings: {
         stripe_publishable_key: pubKey,
-        stripe_secret_key_masked: maskKey(secKey),
-        stripe_has_secret_key: Boolean(secKey && secKey.length > 5),
-        stripe_webhook_secret_masked: maskKey(whSec),
-        stripe_has_webhook_secret: Boolean(whSec && whSec.length > 5),
+        stripe_secret_key_masked: secKeyMasked,
+        stripe_has_secret_key: hasSecret,
+        stripe_webhook_secret_masked: whSecMasked,
+        stripe_has_webhook_secret: hasWebhook,
         stripe_currency: currency,
         stripe_test_mode: testMode,
       },
@@ -67,10 +73,7 @@ export async function POST(request: Request) {
 
     // Handle "test_connection" action
     if (action === "test_connection") {
-      const secKey =
-        stripe_secret_key ||
-        (await dataStore.getSetting("stripe_secret_key")) ||
-        "";
+      const secKey = stripe_secret_key || (await getPlatformStripeSecretKey()) || "";
       if (!secKey || secKey.length < 5) {
         return NextResponse.json(
           {
@@ -112,18 +115,19 @@ export async function POST(request: Request) {
       });
     }
 
+    // Secrets go to Secrets Manager only. The database keeps masked display text, and any older copy of the key is removed.
     if (stripe_secret_key !== undefined && stripe_secret_key.trim().length > 0) {
-      await dataStore.setSetting("stripe_secret_key", stripe_secret_key.trim(), {
-        isEncrypted: true,
-        description: "Stripe Secret Key",
-      });
+      const value = stripe_secret_key.trim();
+      await putSecret(SECRET_NAMES.stripeSecretKey, value);
+      await dataStore.setSetting("stripe_secret_key_masked", maskKey(value), { isEncrypted: false, description: "Masked Stripe Secret Key" });
+      await dataStore.deleteSetting("stripe_secret_key");
     }
 
     if (stripe_webhook_secret !== undefined && stripe_webhook_secret.trim().length > 0) {
-      await dataStore.setSetting("stripe_webhook_secret", stripe_webhook_secret.trim(), {
-        isEncrypted: true,
-        description: "Stripe Webhook Signing Secret",
-      });
+      const value = stripe_webhook_secret.trim();
+      await putSecret(SECRET_NAMES.stripePlatformWebhookSecret, value);
+      await dataStore.setSetting("stripe_webhook_secret_masked", maskKey(value), { isEncrypted: false, description: "Masked Stripe Webhook Secret" });
+      await dataStore.deleteSetting("stripe_webhook_secret");
     }
 
     if (stripe_currency !== undefined) {

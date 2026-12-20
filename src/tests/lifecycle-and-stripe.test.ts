@@ -1,6 +1,10 @@
+import { POST as adminSettingsRoute } from "@/app/api/v1/admin/settings/route";
+import { setSecretsProvider, SECRET_NAMES } from "@/lib/secrets";
+import { MemorySecrets } from "@/lib/secrets/memory";
 import { test, describe, before } from "node:test";
 import assert from "node:assert";
 import { dataStore } from "../lib/data-store";
+import { createTestSession } from "./helpers";
 
 describe("Tier & Service Lifecycles, Soft Deletes & Stripe Settings", () => {
   let createdServiceId: string;
@@ -139,22 +143,34 @@ describe("Tier & Service Lifecycles, Soft Deletes & Stripe Settings", () => {
     );
   });
 
-  test("should store and retrieve encrypted Stripe gateway settings securely", async () => {
-    const testSecretKey = "sk_test_51MockEncryptionVerificationSecretKey2026";
-    await dataStore.setSetting("stripe_secret_key", testSecretKey, {
-      isEncrypted: true,
-      description: "Test Stripe Secret Key",
-    });
+  test("stores the Stripe secret in Secrets Manager, never in the database", async () => {
+    const secrets = new MemorySecrets();
+    setSecretsProvider(secrets);
+    try {
+      const { token } = await createTestSession("ADMIN");
+      const testSecretKey = "sk_test_51MockEncryptionVerificationSecretKey2026";
+      // An older copy in the database must be removed when the key is saved
+      await dataStore.setSetting("stripe_secret_key", "sk_test_legacy_copy_removed_on_save_0001", { isEncrypted: true });
 
-    const retrievedKey = await dataStore.getSetting("stripe_secret_key");
-    assert.strictEqual(
-      retrievedKey,
-      testSecretKey,
-      "Decrypted retrieved key should match input plaintext"
-    );
+      const res = await adminSettingsRoute(
+        new Request("http://localhost/api/v1/admin/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ stripe_secret_key: testSecretKey }),
+        })
+      );
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(await secrets.getSecret(SECRET_NAMES.stripeSecretKey), testSecretKey);
+      assert.strictEqual(await dataStore.getSetting("stripe_secret_key"), null, "legacy database copy must be removed");
 
-    const allSettings = await dataStore.getAllSettings();
-    assert.strictEqual(allSettings["stripe_secret_key"]?.value, testSecretKey);
-    assert.strictEqual(allSettings["stripe_secret_key"]?.isEncrypted, true);
+      const all = await dataStore.getAllSettings();
+      assert.strictEqual(all["stripe_secret_key_masked"]?.value, "sk_test...2026");
+      assert.ok(
+        !Object.values(all).some((setting) => setting.value.includes(testSecretKey)),
+        "the full key must not be stored in any setting"
+      );
+    } finally {
+      setSecretsProvider(null);
+    }
   });
 });

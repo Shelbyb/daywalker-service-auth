@@ -68,7 +68,7 @@ describe("Secrets access", () => {
   it("caches a secret until the TTL passes, and refetches after invalidation", async () => {
     let now = 0;
     let reads = 0;
-    const inner = { getSecret: async () => (++reads).toString() };
+    const inner = { getSecret: async () => (++reads).toString(), putSecret: async () => {} };
     const cached = new CachedSecrets(inner, 1000, () => now);
     assert.strictEqual(await cached.getSecret("a"), "1");
     assert.strictEqual(await cached.getSecret("a"), "1");

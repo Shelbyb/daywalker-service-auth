@@ -1,4 +1,9 @@
-import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import {
+  CreateSecretCommand,
+  GetSecretValueCommand,
+  PutSecretValueCommand,
+  SecretsManagerClient,
+} from "@aws-sdk/client-secrets-manager";
 import type { SecretsProvider } from "./index";
 
 /**
@@ -19,5 +24,14 @@ export class AwsSecretsProvider implements SecretsProvider {
       throw new Error(`Secret ${name} has no string value`);
     }
     return res.SecretString;
+  }
+
+  async putSecret(name: string, value: string): Promise<void> {
+    try {
+      await this.client.send(new PutSecretValueCommand({ SecretId: name, SecretString: value }));
+    } catch (err) {
+      if ((err as { name?: string }).name !== "ResourceNotFoundException") throw err;
+      await this.client.send(new CreateSecretCommand({ Name: name, SecretString: value }));
+    }
   }
 }

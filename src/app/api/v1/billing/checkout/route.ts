@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { getAppUrl } from "@/lib/env";
 import { getStripe, isSimulatedCheckoutAllowed, stripeModeFromKey } from "@/lib/stripe";
+import { getPlatformStripeSecretKey } from "@/lib/platform-stripe";
 import { isServiceVisibleTo } from "@/lib/service-status";
 
 export async function POST(request: Request) {
@@ -189,7 +190,7 @@ export async function POST(request: Request) {
     // Access is granted by the Stripe webhook once payment succeeds, not here.
     return NextResponse.json({
       success: true,
-      mode: stripeModeFromKey((await dataStore.getSetting("stripe_secret_key")) || ""),
+      mode: stripeModeFromKey((await getPlatformStripeSecretKey()) || ""),
       sessionId: session.id,
       checkoutUrl: session.url,
       currency,

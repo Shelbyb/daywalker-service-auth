@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Platform Stripe keys live only in Secrets Manager (this PR)
+
+- Fixed: the admin settings page saved the Stripe secret and webhook keys to the database, but the Connect code and legacy billing read different places. All platform Stripe secrets are now read and written only through Secrets Manager.
+- Secret names: `daywalker/stripe/secret-key` (shared with Connect) and `daywalker/stripe/platform-webhook-secret` (legacy webhook).
+- The database keeps only masked display text. Saving a key removes any older database copy.
+- Legacy checkout, the legacy webhook and the admin test-connection read from Secrets Manager and fail closed if a secret is missing.
+- Deploy notes: the app's IAM role needs `secretsmanager:CreateSecret` and `secretsmanager:PutSecretValue` on the `daywalker/stripe/*` secrets. After deploying, re-save the platform Stripe keys in Admin → Settings, because existing database copies aren't migrated automatically.
+
 ## Application quota enforcement: service link and usage attribution (this PR)
 
 - Services can be linked to an application (`Service.applicationId`, nullable). Only administrators can link or unlink, through `PUT /api/v1/applications/:id/service`. Services have no owner in this codebase, so creators can't link their own yet.
