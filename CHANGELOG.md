@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Certificates for custom domains (this PR)
+
+- Once a custom domain is verified, `POST /api/v1/applications/:id/hosted/domain/certificate` requests an ACM certificate for it, in `us-east-1` (required for CloudFront). The request is made once per domain: repeat calls return the same certificate.
+- The response includes the DNS CNAME the owner publishes to validate the certificate, and ACM's status (`PENDING_VALIDATION`, `ISSUED`, …). `GET` on the same path returns the status without requesting anything.
+- Requests need the owner's plan to include custom domains (or an administrator).
+- The domain doesn't serve hosted pages yet. Attaching it to CloudFront and setting it `ACTIVE` is the next step.
+- Schema: `applications.customDomainCertificateArn`, added by the additive migration `20261220250000_hosted_certificates`.
+- Tests: the ACM request with an idempotency token, validation record parsing, no certificate before verification, and no second certificate.
+
 ## Own checkout and order-complete pages (this PR)
 
 - `/store/:uuid/checkout?planId=…&interval=…`: a review step for a plan (name, price, trial, cancellation note), with **Continue to payment**. Payment entry stays on Stripe. Signed-out buyers see the sign-in form instead. A cancelled payment comes back here with a notice.
