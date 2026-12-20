@@ -19,20 +19,21 @@ enum TokenStatus {
 }
 
 model User {
-  id            String            @id @default(cuid())
+  id                  String               @id @default(cuid())
   // Stable public identifier (RFC 9562 UUID v7) put in the JWT `user.id` claim; never the internal id
-  uuid          String            @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  email         String            @unique
-  name          String?
-  passwordHash  String
-  role          Role              @default(USER)
-  tierId        String?
-  tier          Tier?             @relation(fields: [tierId], references: [id], onDelete: SetNull)
-  entitlements  UserEntitlement[]
-  apiTokens     ApiToken[]
-  accountTokens AccountToken[]
-  applications  Application[]
-  appSubscriptions AppSubscription[]
+  uuid                String               @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  email               String               @unique
+  name                String?
+  passwordHash        String
+  role                Role                 @default(USER)
+  tierId              String?
+  tier                Tier?                @relation(fields: [tierId], references: [id], onDelete: SetNull)
+  entitlements        UserEntitlement[]
+  apiTokens           ApiToken[]
+  accountTokens       AccountToken[]
+  applications        Application[]
+  appSubscriptions    AppSubscription[]
+  discountRedemptions DiscountRedemption[]
 
   // Incremented to revoke every outstanding session JWT for this user
   sessionVersion Int @default(0)
@@ -51,10 +52,10 @@ model User {
   // Null until the user proves ownership of the inbox (signup link, invite, or password reset)
   emailVerifiedAt DateTime?
 
-  stripeCustomerId     String? @unique
+  stripeCustomerId       String? @unique
   // Creator's Stripe Connect (Express) account. Payouts go here; Stripe pays out to them.
   stripeConnectAccountId String? @unique
-  stripeSubscriptionId String? @unique
+  stripeSubscriptionId   String? @unique
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -197,25 +198,25 @@ model UserEntitlement {
 }
 
 model ApiToken {
-  id                 String            @id @default(cuid())
+  id                 String              @id @default(cuid())
   name               String
   keyPrefix          String
-  tokenHash          String            @unique
+  tokenHash          String              @unique
   userId             String
   serviceId          String
-  allowedOrigins     String[]          @default([])
-  status             TokenStatus       @default(ACTIVE)
+  allowedOrigins     String[]            @default([])
+  status             TokenStatus         @default(ACTIVE)
   expiresAt          DateTime?
   lastUsedAt         DateTime?
   deletedAt          DateTime?
-  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  service            Service           @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service            Service             @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   usageLogs          TokenUsageLog[]
   signingKeys        ServiceSigningKey[]
   // Extra services this one token also covers (the primary one is serviceId)
   additionalServices ApiTokenService[]
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 
   @@index([tokenHash])
   @@index([userId, serviceId])
@@ -336,6 +337,39 @@ model SiteBanner {
   @@map("site_banners")
 }
 
+/// Percentage discount a new account can enter at signup. Codes are stored uppercase.
+model DiscountCode {
+  id              String               @id @default(cuid())
+  code            String               @unique
+  percentOff      Int
+  applicationId   String?
+  application     Application?         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  maxRedemptions  Int?
+  redemptionCount Int                  @default(0)
+  expiresAt       DateTime?
+  active          Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  redemptions     DiscountRedemption[]
+
+  @@index([applicationId])
+  @@map("discount_codes")
+}
+
+/// One redemption per account per code, recorded when the account is created.
+model DiscountRedemption {
+  id        String       @id @default(cuid())
+  codeId    String
+  code      DiscountCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@unique([codeId, userId])
+  @@index([userId])
+  @@map("discount_redemptions")
+}
+
 model SystemSetting {
   id          String   @id @default(cuid())
   key         String   @unique
@@ -412,24 +446,25 @@ model RevokedDomain {
 
 /// A user's application. Groups client credentials and API keys. Phase 1 of the platform revamp.
 model Application {
-  id          String              @id @default(cuid())
-  uuid        String              @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  ownerId     String
-  owner       User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  status      TokenStatus         @default(ACTIVE)
+  id             String             @id @default(cuid())
+  uuid           String             @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  ownerId        String
+  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  status         TokenStatus        @default(ACTIVE)
   /// Set by an administrator to switch the application off. Its linked services and checkout refuse requests while set.
   disabledAt     DateTime?
   disabledReason String?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  apiKeys     ApiKey[]
-  credentials ClientCredential[]
-  plans       AppPlan[]
-  branding    AppBranding?
-  services      Service[]
-  subscriptions AppSubscription[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  apiKeys        ApiKey[]
+  credentials    ClientCredential[]
+  plans          AppPlan[]
+  branding       AppBranding?
+  services       Service[]
+  subscriptions  AppSubscription[]
+  discountCodes  DiscountCode[]
 
   @@index([ownerId])
   @@map("applications")
@@ -474,7 +509,7 @@ model AppPlan {
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
-  subscriptions      AppSubscription[]
+  subscriptions AppSubscription[]
 
   @@index([applicationId])
   @@map("app_plans")
@@ -488,18 +523,18 @@ enum SubscriptionStatus {
 
 /// A user's subscription to one application plan. Created at signup from an application link.
 model AppSubscription {
-  id            String             @id @default(cuid())
-  uuid          String             @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  userId        String
-  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  applicationId String
-  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  planId        String
-  plan          AppPlan            @relation(fields: [planId], references: [id], onDelete: Restrict)
-  status        SubscriptionStatus @default(ACTIVE)
-  stripeSubscriptionId String? @unique
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  id                   String             @id @default(cuid())
+  uuid                 String             @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  userId               String
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId        String
+  application          Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  planId               String
+  plan                 AppPlan            @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status               SubscriptionStatus @default(ACTIVE)
+  stripeSubscriptionId String?            @unique
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   @@unique([userId, applicationId])
   @@index([applicationId])
@@ -513,7 +548,7 @@ model AppBranding {
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   displayName   String?
   primaryColor  String?
-  accentColor  String?
+  accentColor   String?
   logoUrl       String?
   updatedAt     DateTime    @updatedAt
 
@@ -522,15 +557,15 @@ model AppBranding {
 
 /// Stored result of a create request sent with an Idempotency-Key header, replayed on retries.
 model IdempotencyKey {
-  id           String    @id @default(cuid())
-  scope        String
-  key          String
-  route        String
-  requestHash  String
+  id             String   @id @default(cuid())
+  scope          String
+  key            String
+  route          String
+  requestHash    String
   responseStatus Int?
-  responseBody String?
-  createdAt    DateTime  @default(now())
-  expiresAt    DateTime
+  responseBody   String?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
 
   @@unique([scope, key])
   @@index([expiresAt])
