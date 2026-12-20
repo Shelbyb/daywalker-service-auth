@@ -32,6 +32,7 @@ model User {
   apiTokens     ApiToken[]
   accountTokens AccountToken[]
   applications  Application[]
+  appSubscriptions AppSubscription[]
 
   // Incremented to revoke every outstanding session JWT for this user
   sessionVersion Int @default(0)
@@ -383,6 +384,7 @@ model Application {
   apiKeys     ApiKey[]
   credentials ClientCredential[]
   plans       AppPlan[]
+  subscriptions AppSubscription[]
 
   @@index([ownerId])
   @@map("applications")
@@ -427,6 +429,33 @@ model AppPlan {
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
+  subscriptions      AppSubscription[]
+
   @@index([applicationId])
   @@map("app_plans")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PENDING_PAYMENT
+  CANCELED
+}
+
+/// A user's subscription to one application plan. Created at signup from an application link.
+model AppSubscription {
+  id            String             @id @default(cuid())
+  uuid          String             @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  userId        String
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId String
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  planId        String
+  plan          AppPlan            @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status        SubscriptionStatus @default(ACTIVE)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([userId, applicationId])
+  @@index([applicationId])
+  @@map("app_subscriptions")
 }
