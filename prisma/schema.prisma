@@ -388,6 +388,22 @@ model EmailMfaCode {
   @@map("email_mfa_codes")
 }
 
+/// Consent-form settings at one level: PLATFORM (one row), USER (scopeId = user id) or APPLICATION (scopeId = application id).
+/// The most specific enabled-or-disabled row wins, except a PLATFORM disable is absolute.
+model ConsentConfig {
+  id                 String   @id @default(cuid())
+  scope              String
+  scopeId            String?
+  enabled            Boolean  @default(false)
+  text               String   @default("We use a cookie to count unique visitors. Accept or decline below.")
+  fingerprintEnabled Boolean  @default(false)
+  disabledRegions    String[] @default([])
+  updatedAt          DateTime @updatedAt
+
+  @@unique([scope, scopeId])
+  @@map("consent_configs")
+}
+
 model SystemSetting {
   id          String   @id @default(cuid())
   key         String   @unique

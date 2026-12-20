@@ -7,6 +7,18 @@ All notable changes to this project are recorded here, one section per platform-
 - Covers `PUT /api/v1/applications/:id/service`, which had no tests: anonymous callers get 401, non-admin owners get 403 even for their own application, unknown applications get 404, a malformed `serviceId` gets 400, and an administrator can link a service but not move it to a second application (409). `serviceId: null` unlinks every service.
 - No behavior change.
 
+## Consent settings, consent-gated visitor counts, and privacy policy (this PR)
+
+- Consent form settings at three levels: platform (administrators), account and application. Each level sets whether the form is on, its text, whether fingerprinting is offered, and the regions where it's hidden. Administrators can turn it off for everyone with the platform switch.
+- `GET /api/v1/consent/config` (public): what the SDK or a hosted page shows for an application and region.
+- `POST /api/v1/consent/identify` (public): records a visitor's answer. Accepting sets a monthly first-party `sa_vid` cookie and counts the visitor once for the month. Declining, or a form that's off for the region, issues no identifier and counts nothing.
+- `GET`/`PUT /api/v1/consent/settings` (authenticated): read and change a level. Platform changes are administrator-only; account changes are the account or an administrator; application changes are the owner or an administrator. Changes are audited by field name.
+- Visitor counts use a HyperLogLog in Valkey, expiring after 45 days. If Valkey is down, the count is skipped and nothing is stored elsewhere.
+- `docs/privacy-policy.md`: a draft that describes these behaviors, for legal review.
+- Not in this change: fingerprint issuance (the setting exists, but no fingerprint is generated), cross-origin access for embeds (CORS on `identify` needs an explicit allowlist), the SDK's injected script (in the other repo), and the analytics dashboard.
+- Schema: `consent_configs`, added by the additive migration `20261220210000_consent_settings`.
+- Tests: resolution order, platform kill switch, region matching, fingerprint gating, cookie attributes and month-end expiry.
+
 ## Email one-time codes as a sign-in option (this PR)
 
 - Profile item: email is now a second sign-in method, an alternative to the authenticator app. A user turns it on in settings with their password (`POST /api/v1/auth/mfa` with `action: "email-enable"` or `"email-disable"`). `GET /api/v1/auth/mfa` reports `emailMfaEnabled`.
