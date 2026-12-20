@@ -13,8 +13,11 @@ const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 type Stored = { ContentType?: string; ContentLength?: number; bytes?: Buffer };
 
 /** Fake S3: answers HeadObject and GetObject from an in-memory store. Presigning stays local. */
+// Fake credentials: presigning signs locally and never contacts AWS, but the signer still needs a key pair
+const FAKE_CREDENTIALS = { accessKeyId: "AKIATESTONLY", secretAccessKey: "test-only-secret" };
+
 function fakeS3(objects: Record<string, Stored>): S3Client {
-  const client = new S3Client({ region: "us-east-1" });
+  const client = new S3Client({ region: "us-east-1", credentials: FAKE_CREDENTIALS });
   (client as unknown as { send: (cmd: { input: { Key: string }; constructor: { name: string } }) => Promise<unknown> }).send = async (cmd) => {
     const obj = objects[cmd.input.Key];
     if (!obj) throw new Error("NotFound");
@@ -39,6 +42,7 @@ describe("Logo uploads to S3", () => {
     process.env.S3_LOGO_BUCKET = "test-logo-bucket";
     process.env.AWS_REGION = "us-east-1";
     process.env.S3_PUBLIC_BASE_URL = "https://logos.test.example";
+    setS3ForTests(fakeS3({}));
     owner = await createTestSession("USER", "logoowner");
     other = await createTestSession("USER", "logoother");
     const app = await prisma.application.create({ data: { ownerId: owner.user.id, name: "Logo App" } });
