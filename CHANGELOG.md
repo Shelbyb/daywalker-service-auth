@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Storefront styles for embeds (this PR)
+
+- The storefront stylesheet is published at `/embed/storefront.css`, so sites that embed a storefront can load the same styles as the hosted page: `<link rel="stylesheet" href="https://auth.daywalker.dev/embed/storefront.css">`. Creators override the `--sf-primary` and `--sf-accent` custom properties or add their own rules.
+- The copy in `public/embed/` must match `src/components/storefront/storefront.css`. A test fails when they drift.
+- Not in this change: a sign-in form for embeds. Buyers on embedded storefronts still sign in on the hosted page.
+
 ## Logo blur placeholders and priority loading (this PR)
 
 - When a logo is confirmed, the server makes a tiny blurred WebP (8 pixels wide) and stores it as `app_branding.logoBlurDataUrl`. The storefront shows it while the logo loads. If the image can't be decoded, the logo is still saved, just without a placeholder.
