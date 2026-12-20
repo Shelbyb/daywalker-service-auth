@@ -304,6 +304,38 @@ model ClientCredentialUsageLog {
   @@map("client_credential_usage_logs")
 }
 
+/// Named on/off switch read by the app. Only administrators change it; the public site endpoint exposes the enabled map.
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  enabled     Boolean  @default(false)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+enum SiteBannerAudience {
+  /// Shown to everyone
+  ALL
+  /// Shown only to signed-in users
+  AUTHENTICATED
+  /// Shown only to signed-out visitors
+  ANONYMOUS
+}
+
+/// One banner slot per audience. Disabled or empty banners are not shown.
+model SiteBanner {
+  id        String             @id @default(cuid())
+  audience  SiteBannerAudience @unique
+  message   String             @default("")
+  enabled   Boolean            @default(false)
+  updatedAt DateTime           @updatedAt
+
+  @@map("site_banners")
+}
+
 model SystemSetting {
   id          String   @id @default(cuid())
   key         String   @unique
