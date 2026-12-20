@@ -29,6 +29,11 @@ resource "aws_security_group" "db" {
   description = "Postgres from inside the VPC only"
   vpc_id      = var.vpc_id
 
+  # Ingress rules are managed as separate aws_security_group_rule resources.
+  lifecycle {
+    ignore_changes = [ingress]
+  }
+
 }
 
 # Separate rule instead of an inline ingress block, so it doesn't conflict with db_from_app in compute.tf.
