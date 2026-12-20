@@ -31,6 +31,16 @@ All notable changes to this project are recorded here, one section per platform-
 - `src/lib/client-bearer.ts`: issue, parse and resolve bearer tokens. Revoked, expired, or inactive credentials and applications are refused.
 - Tests: `src/tests/client-bearer.test.ts`.
 
+## License service rebuild: apps/license-api and shared packages (this PR)
+
+- Replaces the earlier licensing layer with the multi-tenant design: `apps/license-api` (Fastify, Drizzle, Postgres), `packages/license-tokens` (public-key verification only), `packages/server-sdk`, and `packages/desktop-sdk`.
+- Vendor writes (secret key): customers, licenses (upsert with epoch rules), license keys, revoke, logout-everywhere, device deactivation, web check, introspection, webhook endpoints.
+- Desktop (publishable key to activate, refresh token to refresh): activation with seat cap and idempotent re-activation, rotation, `refresh_reused`, `device_mismatch`, `license_inactive`.
+- Entitlements are EdDSA JWS with `typ: ent+jwt`; the desktop SDK verifies before saving and keeps the Keychain interface separate.
+- Webhooks: outbound signed deliveries with retries; inbound verified by HMAC with a five-minute tolerance and replay protection.
+- Operator CLI and a docker-compose Postgres. Tests run against Postgres: 48 pass.
+- Removed the old `/api/v1/licenses/*` routes, the `/.well-known/license-keys.json` route, and their libraries and tests. The Prisma license tables remain until a drop migration is approved.
+
 ## License data model and validate endpoint
 
 - Schema and additive migration `20261220310000_licenses`: `licenses` (buyer, type, status, revocation) and `license_entitlements` (one per application: expiry and feature keys).
