@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Hosted storefront: sign-in access, logo rendering and styles (this PR)
+
+- Fixed: the proxy redirected signed-out visitors on `/store/:uuid` to `/login`, so the sign-in form could never appear. `/store` is now public.
+- Fixed: `GET /api/v1/apps/:uuid/storefront` returned 401 without a session, which broke embeds. Only that exact GET path is public. Checkout and the other app routes still require a session.
+- Fixed: the hosted page passed a render function into a client component, which React rejects. Hosted logos now use `next/image` through a client component, selected by an `optimizeLogo` flag. Embeds still get a plain `<img>`.
+- Fixed: the hosted page used the configured site URL for checkout requests. It now uses same-origin paths, so the session cookie is sent.
+- Added default storefront styles (`storefront.css`), scoped to the storefront and using the creator's brand colors.
+- Test: proxy public-path regression tests.
+- Browser-checked locally: signed-out sign-in form, sign-in with the session cookie set, and checkout reaching the route with the cookie.
+
 ## Buyer sign-in on hosted storefronts (this PR)
 
 - Hosted storefront pages (`/store/:uuid`) show a sign-in form to signed-out buyers. It uses the existing login route, including the authenticator-app second factor.
