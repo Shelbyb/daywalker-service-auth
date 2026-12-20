@@ -52,6 +52,8 @@ model User {
   emailVerifiedAt DateTime?
 
   stripeCustomerId     String? @unique
+  // Creator's Stripe Connect (Express) account. Payouts go here; Stripe pays out to them.
+  stripeConnectAccountId String? @unique
   stripeSubscriptionId String? @unique
 
   deletedAt DateTime?
@@ -452,6 +454,7 @@ model AppSubscription {
   planId        String
   plan          AppPlan            @relation(fields: [planId], references: [id], onDelete: Restrict)
   status        SubscriptionStatus @default(ACTIVE)
+  stripeSubscriptionId String? @unique
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 

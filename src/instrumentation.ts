@@ -15,6 +15,10 @@ export async function register() {
     throw err;
   }
 
+  // Secrets (Stripe keys, webhook secrets, vendor configs) come from AWS Secrets Manager
+  const { initSecretsFromAws } = await import("./lib/secrets");
+  await initSecretsFromAws();
+
   if (process.env.NODE_ENV !== "production") return;
   if (process.env.DISABLE_SCHEDULED_MAINTENANCE === "true") return;
 
