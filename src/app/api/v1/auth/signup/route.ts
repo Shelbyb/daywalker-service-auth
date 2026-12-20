@@ -7,6 +7,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { recordAudit } from "@/lib/audit";
 import { sendVerificationEmail, sendCompleteSignupEmail } from "@/lib/account-tokens";
 import { isSignupEnabled, resolveSignupService, EMAIL_PATTERN, NAME_MAX_LENGTH } from "@/lib/signup";
+import { resolveApplicationSignup, subscribeNewUser } from "@/lib/app-signup";
 
 // Identical for new, existing, and throttled emails so signup can't be used to discover accounts
 const GENERIC_RESPONSE = {
@@ -53,11 +54,12 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const { name, email, password, serviceSlug } = body as {
+  const { name, email, password, serviceSlug, applicationUuid } = body as {
     name?: unknown;
     email?: unknown;
     password?: unknown;
     serviceSlug?: unknown;
+    applicationUuid?: unknown;
   };
 
   const cleanName = typeof name === "string" ? name.trim() : "";
@@ -84,6 +86,14 @@ export async function POST(request: Request) {
       : await resolveSignupService(serviceSlug);
   if (requestedService && !requestedService.ok) {
     return NextResponse.json({ error: "Bad Request", message: requestedService.message }, { status: 400 });
+  }
+  // Application links subscribe the new account to the application's default plan.
+  const requestedApp =
+    applicationUuid === undefined || applicationUuid === null || applicationUuid === ""
+      ? null
+      : await resolveApplicationSignup(applicationUuid);
+  if (requestedApp && !requestedApp.ok) {
+    return NextResponse.json({ error: "Bad Request", message: requestedApp.message }, { status: 400 });
   }
 
   const { ipAddress } = extractCallerMetadata(request);
@@ -145,6 +155,18 @@ export async function POST(request: Request) {
       metadata: { tierId: user.tierId, serviceSlug: requestedService?.ok ? requestedService.service.slug : null },
       request,
     });
+
+    if (requestedApp?.ok) {
+      const subscription = await subscribeNewUser(user.id, requestedApp);
+      await recordAudit({
+        action: "app.subscription.signup",
+        actor: { id: user.id, email: user.email, type: "SYSTEM" },
+        targetType: "user",
+        targetId: user.id,
+        metadata: { applicationId: requestedApp.application.id, planId: requestedApp.plan.id, status: subscription.status },
+        request,
+      });
+    }
 
     if (requestedService?.ok) {
       const { service } = requestedService;
