@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Own checkout and order-complete pages (this PR)
+
+- `/store/:uuid/checkout?planId=…&interval=…`: a review step for a plan (name, price, trial, cancellation note), with **Continue to payment**. Payment entry stays on Stripe. Signed-out buyers see the sign-in form instead. A cancelled payment comes back here with a notice.
+- `/store/:uuid/complete`: thanks the buyer and links back to the storefront. It doesn't read the Stripe session; the subscription is confirmed by webhook.
+- Checkout sessions now return buyers to these pages (`success_url` and `cancel_url`) instead of the platform's global `/checkout/*` paths, which don't exist.
+- The storefront editor's preview has tabs for the storefront, checkout and order-complete pages, showing the draft branding. Nothing is saved from the preview.
+- Shared views: `src/components/storefront/OrderViews.tsx`.
+- Not in this change: payment fields on our own page (Stripe Elements). Payment entry stays on Stripe.
+
 ## Storefront editor with live preview (this PR)
 
 - New owner page at `/applications/:id/storefront`. It edits the display name and the two colors, and shows the storefront as it will look as you type.

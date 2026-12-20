@@ -54,8 +54,9 @@ async function handlePost(request: Request, { params }: Params) {
     interval,
     connectedAccountId,
     customerEmail: buyer.email,
-    successUrl: `${siteUrl()}/checkout/success`,
-    cancelUrl: `${siteUrl()}/checkout/cancel`,
+    // The storefront's own pages: the buyer returns to this application's order-complete page
+    successUrl: `${siteUrl()}/store/${uuid}/complete?session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${siteUrl()}/store/${uuid}/checkout?planId=${encodeURIComponent(plan.id)}&interval=${interval}&cancelled=1`,
   });
   if (!built.ok) return NextResponse.json({ error: "Bad Request", message: built.message }, { status: 400 });
 

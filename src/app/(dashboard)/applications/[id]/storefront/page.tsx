@@ -2,11 +2,18 @@
 
 import { use, useEffect, useState } from "react";
 import { Storefront, type StorefrontData } from "@/components/storefront/Storefront";
+import { CheckoutView, OrderCompleteView } from "@/components/storefront/OrderViews";
 import "@/components/storefront/storefront.css";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
 type Draft = { displayName: string; primaryColor: string; accentColor: string };
+type PreviewView = "store" | "checkout" | "complete";
+const VIEWS: Array<{ id: PreviewView; label: string }> = [
+  { id: "store", label: "Storefront" },
+  { id: "checkout", label: "Checkout" },
+  { id: "complete", label: "Order complete" },
+];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -25,6 +32,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<PreviewView>("store");
 
   useEffect(() => {
     (async () => {
@@ -120,8 +128,24 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
 
       <div>
         <p className="mb-2 text-xs text-slate-400">Preview (not saved)</p>
+        <div role="tablist" aria-label="Preview page" className="mb-2 flex gap-1">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => setView(v.id)}
+              className={`rounded-md px-3 py-1 text-xs font-semibold ${view === v.id ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"}`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
         <div className="rounded-xl border border-slate-800 bg-white p-4 text-slate-900" inert>
-          <Storefront data={previewData} apiBase="" accessToken={null} />
+          {view === "store" && <Storefront data={previewData} apiBase="" accessToken={null} />}
+          {view === "checkout" && <CheckoutView data={previewData} planId={previewData.plans[0]?.id ?? null} interval="month" preview />}
+          {view === "complete" && <OrderCompleteView data={previewData} />}
         </div>
       </div>
     </div>
