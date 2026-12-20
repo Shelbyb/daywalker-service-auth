@@ -9,14 +9,19 @@ resource "aws_acm_certificate" "origin" {
 }
 
 resource "aws_route53_record" "origin_validation" {
-  for_each = {
-    for dvo in aws_acm_certificate.origin.domain_validation_options : dvo.domain_name => dvo
-  }
+  # Keys are the known domain names, so the plan does not depend on apply-time values.
+  for_each = toset([var.origin_hostname])
 
-  zone_id         = var.platform_zone_id
-  name            = each.value.resource_record_name
-  type            = each.value.resource_record_type
-  records         = [each.value.resource_record_value]
+  zone_id = var.platform_zone_id
+  name = one([
+    for dvo in aws_acm_certificate.origin.domain_validation_options : dvo.resource_record_name if dvo.domain_name == each.key
+  ])
+  type = one([
+    for dvo in aws_acm_certificate.origin.domain_validation_options : dvo.resource_record_type if dvo.domain_name == each.key
+  ])
+  records = [one([
+    for dvo in aws_acm_certificate.origin.domain_validation_options : dvo.resource_record_value if dvo.domain_name == each.key
+  ])]
   ttl             = 60
   allow_overwrite = true
 }
@@ -39,24 +44,26 @@ resource "aws_acm_certificate" "cloudfront" {
 }
 
 locals {
-  # The two names share validation records when they are the same name, so de-duplicate by name.
+  # One validation record per certificate name, keyed by the name (known at plan time).
   cloudfront_validation = {
-    for dvo in aws_acm_certificate.cloudfront.domain_validation_options : dvo.resource_record_name => {
-      name  = dvo.resource_record_name
-      type  = dvo.resource_record_type
-      value = dvo.resource_record_value
-      zone  = endswith(dvo.domain_name, var.hosted_base_domain) ? var.hosted_zone_id : var.platform_zone_id
-    }
+    platform = { domain = var.platform_domain, zone = var.platform_zone_id }
+    hosted   = { domain = "*.${var.hosted_base_domain}", zone = var.hosted_zone_id }
   }
 }
 
 resource "aws_route53_record" "cloudfront_validation" {
   for_each = local.cloudfront_validation
 
-  zone_id         = each.value.zone
-  name            = each.value.name
-  type            = each.value.type
-  records         = [each.value.value]
+  zone_id = each.value.zone
+  name = one([
+    for dvo in aws_acm_certificate.cloudfront.domain_validation_options : dvo.resource_record_name if dvo.domain_name == each.value.domain
+  ])
+  type = one([
+    for dvo in aws_acm_certificate.cloudfront.domain_validation_options : dvo.resource_record_type if dvo.domain_name == each.value.domain
+  ])
+  records = [one([
+    for dvo in aws_acm_certificate.cloudfront.domain_validation_options : dvo.resource_record_value if dvo.domain_name == each.value.domain
+  ])]
   ttl             = 60
   allow_overwrite = true
 }
