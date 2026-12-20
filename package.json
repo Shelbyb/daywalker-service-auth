@@ -26,6 +26,7 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
+    "@aws-sdk/client-acm": "^3.1194.0",
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/client-secrets-manager": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
