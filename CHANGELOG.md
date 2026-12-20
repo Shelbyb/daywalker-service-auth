@@ -2,7 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
-## Feature identifiers for licenses (this PR)
+## License data model and validate endpoint (this PR)
+
+- Schema and additive migration `20261220310000_licenses`: `licenses` (buyer, type, status, revocation) and `license_entitlements` (one per application: expiry and feature keys).
+- `src/lib/licenses.ts`: `issueLicense` stores the rows and signs the token; `validateLicense` verifies the signature and dates, then checks revocation in the database.
+- `POST /api/v1/licenses/validate` takes `{ token, applicationUuid?, feature? }` and returns `valid`, a reason when not valid, and the application's expiry and whether `feature` is granted.
+- Tests: `src/tests/licenses.test.ts`.
+- Not yet: refresh, devices, JWKS endpoint, and issuing on checkout.
+
+## Feature identifiers for licenses
 
 - `docs/licensing.md`: limits (devices, unique users, requests) are optional and advisory; only expiration is required. Adds the feature catalogue (display text for buyers, `key` for the application), identifier rules, the `<application UUID>:<key>` license form, and a full decoded example payload.
 - `src/lib/license-features.ts`: validates feature keys (1 to 80 characters, up to 4 `:` segments, lowercase), builds and parses the license feature id.
