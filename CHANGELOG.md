@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## License tokens: design and signing (this PR)
+
+- `docs/licensing.md`: how licenses work. Signed Ed25519 tokens, a daily check that doesn't depend on time of day, expiry as the offline cutoff, device limits with renewal and removal links, short-lived trial licenses, bundles with per-application expiry and features, and the build order.
+- `src/lib/license-token.ts`: issues and verifies license tokens with `jose`, EdDSA only. Key rotation keeps old keys verify-only. Publishes public keys (JWKS) without private parts.
+- Verification rejects a bad signature, unknown key, other algorithms, wrong issuer or audience, expired and not-yet-valid tokens.
+- Tests: `src/tests/license-token.test.ts`.
+- No database model or endpoints yet; those are the next steps in the design.
+
 ## VPC, ECS Fargate and RDS Terraform (this PR)
 
 - `infra/network/`: VPC across 2 or 3 AZs, public and private subnets, NAT (shared for staging, per AZ for production), and interface endpoints for ECR, Secrets Manager, CloudWatch Logs and STS, plus an S3 gateway endpoint.
