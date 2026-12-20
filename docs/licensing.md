@@ -37,15 +37,86 @@ nbf   not before (= iat)
 exp   earliest application expiry in the license
 kid   header: signing key ID
 lic   { type: "paid" | "trial" | "free", buyer: account UUID }
-apps  [ { id: app UUID, name, exp, features: ["..."] } ]
+apps  [ { id: app UUID, name, exp, features: ["<app UUID>:<key>", ...] } ]
 ```
 
+### Example: decoded payload
+
+A license for a bundle of two applications. The first has the premium AI feature.
+
+```json
+{
+  "iss": "https://auth.daywalker.dev",
+  "aud": "daywalker-license",
+  "sub": "5c2b7e10-3f8a-4d2e-9b6c-1a0e4f7d9c31",
+  "jti": "a9d41f62-0c3e-4b8a-8e57-2f6d1b9c0e44",
+  "iat": 1799913600,
+  "nbf": 1799913600,
+  "exp": 1802505600,
+  "lic": {
+    "type": "paid",
+    "buyer": "e1f3c9a7-6b2d-4a58-9c0f-7d4e2b8a1f63"
+  },
+  "apps": [
+    {
+      "id": "0190f3a2-7c1e-7d4b-9a2f-6e1c8b3d5a10",
+      "name": "AI Studio",
+      "exp": 1802505600,
+      "features": [
+        "0190f3a2-7c1e-7d4b-9a2f-6e1c8b3d5a10:appname:premium:ai",
+        "0190f3a2-7c1e-7d4b-9a2f-6e1c8b3d5a10:appname:export:pdf"
+      ]
+    },
+    {
+      "id": "0190f4b1-2d3e-7a6c-8b1d-9e0f2a4c6b87",
+      "name": "Team Reports",
+      "exp": 1804089600,
+      "features": []
+    }
+  ]
+}
+```
+
+The header is `{"alg":"EdDSA","kid":"2026-12-a","typ":"JWT"}`. The signature is the third segment. Here `exp` is 1802505600 (the earliest entitlement, AI Studio), so the whole license stops working at that time, even though Team Reports runs longer.
+
+A free or trial license has the same shape, with `lic.type` set to `free` or `trial`, and with empty `features` lists where the creator has not defined any.
+
 Free and trial licenses use the same format, with a short `exp` and `type` set to `trial`. Trials don't renew without a paid plan.
+
+## Limits are optional
+
+Plan limits (max devices, monthly unique users, requests) are suggestions shown with the tier, like features. They are **not enforced by default**. A creator can set a value, and the platform can turn enforcement on later for a plan.
+
+The only required part of a license is its **expiration**. Free tiers may leave every other field empty. A free tier has no payment, so its expiry is the only thing that ends it.
+
+## Features and their identifiers
+
+Each application has a **feature catalogue**. Each entry has two parts:
+
+| Field | Who sees it | Example |
+| --- | --- | --- |
+| Display text (name and description) | Buyers, on the product page | "Premium AI Assistant": "Unlimited drafts, priority models, and team sharing." |
+| Identifier (`key`) | The application, in the license | `appname:premium:ai` |
+
+The identifier is what the application checks. It is written by the creator and must be stable, because licenses carry it. Rules:
+
+- 1 to 80 characters: lowercase letters, digits, `-` and `_`, with `:` separating segments.
+- Up to 4 segments. Each segment starts with a letter or digit.
+- Unique within the application.
+- Never shown to buyers. Display text can change at any time; the identifier shouldn't.
+
+In a license, the identifier is prefixed with the application's UUID so that two applications can't collide:
+
+```
+<application UUID>:<key>        e.g.  0190f3a2-7c1e-7d4b-9a2f-6e1c8b3d5a10:appname:premium:ai
+```
+
+The license token does not encrypt this data. It is signed, which means anyone can read it and nobody can change it. Feature names are not secret, so this is fine. Do not put secrets in a license.
 
 ## Devices
 
 - A device is a stable identifier the SDK or client sends (hashed). Hosted pages use a per-buyer-session identifier. Plain API callers send their own.
-- Each plan has a **max devices** value, set by the creator when they set up a paid tier. Null means unlimited.
+- A plan may set a **max devices** value. It is advisory unless enforcement is on for that plan.
 - Activation adds a device to the license. Refresh and validate count only devices already active.
 - When the limit is reached, the API refuses the new device:
 
@@ -95,4 +166,5 @@ Migrations stay additive.
 ## Open decisions
 
 - Revocation cap for offline use (see Daily check).
-- Whether a free plan needs a device limit.
+- Whether enforcement of limits is per plan, per application, or both.
+- Whether the signed payload should also be encrypted (JWE). Today it is readable and signed.

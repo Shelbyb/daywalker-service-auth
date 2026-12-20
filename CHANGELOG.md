@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Feature identifiers for licenses (this PR)
+
+- `docs/licensing.md`: limits (devices, unique users, requests) are optional and advisory; only expiration is required. Adds the feature catalogue (display text for buyers, `key` for the application), identifier rules, the `<application UUID>:<key>` license form, and a full decoded example payload.
+- `src/lib/license-features.ts`: validates feature keys (1 to 80 characters, up to 4 `:` segments, lowercase), builds and parses the license feature id.
+- Tests: `src/tests/license-features.test.ts`.
+- No database model for the catalogue yet; that's the next step.
+
 ## License tokens: design and signing (this PR)
 
 - `docs/licensing.md`: how licenses work. Signed Ed25519 tokens, a daily check that doesn't depend on time of day, expiry as the offline cutoff, device limits with renewal and removal links, short-lived trial licenses, bundles with per-application expiry and features, and the build order.
