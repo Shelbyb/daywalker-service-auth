@@ -30,7 +30,7 @@ Some of this is already on AWS: Secrets Manager and S3 are in use, so the move e
 - **Valkey:** ElastiCache for Valkey (node-based, `cache.t4g.micro` to start, or serverless if usage is bursty), TLS enabled, `VALKEY_URL` as `rediss://`.
 - **Secrets:** Secrets Manager for the five app secrets above, injected into ECS task definitions. Vendor secrets stay where they are.
 - **DNS:** Route 53 for `daywalker.dev` and a new hosted zone for `daywalker.host`.
-- **Infrastructure as code:** one Terraform (or OpenTofu) configuration in `infra/`, with separate `staging` and `production` state. Nothing is created by hand, so the stack can be rebuilt.
+- **Infrastructure as code:** one Terraform configuration in `infra/`, with separate `staging` and `production` state. Nothing is created by hand, so the stack can be rebuilt.
 
 **Rough monthly cost, before traffic** (approximate; confirm in the AWS pricing calculator before committing):
 
@@ -75,14 +75,19 @@ Following the standing rule: each phase is a PR, marked ready, and merged.
 
 1. **Finish the code roadmap** on DigitalOcean first, so the move carries no new features: custom-domain verification and status, the ACM and CloudFront automation written against a configurable provider, and the remaining items in the roadmap (quotas, profile, consent fingerprints).
 2. **Code changes for AWS** (section 3, items 1 and 3): client-IP handling with tests, and the migration-as-a-task option. Still deployable to DigitalOcean.
-3. **IaC for staging** in `infra/`: VPC, ALB, ECS, RDS, ElastiCache, Route 53, ACM, Secrets Manager, ECR, CloudFront for hosted pages.
+3. **IaC for staging** in `infra/` (Terraform): VPC, ALB, ECS, RDS, ElastiCache, Route 53, ACM, Secrets Manager, ECR, CloudFront for hosted pages.
 4. **Staging deploy and verification** (section 4, step 1).
 5. **Production infrastructure** from the same IaC, and the dress rehearsal (step 2).
 6. **Cutover** (step 3), then a week on standby before decommissioning DigitalOcean.
 
-## 6. Open questions
+## 6. Decisions and open items
 
-- **"Verify Connect".** The roadmap lists Connect as something to verify in staging alongside Secrets Manager and S3. The codebase has no Amazon Connect integration that I can find. If Connect means something else (a contact-center integration, or the consent or OAuth "connect" flows), tell me which and I'll add it to the staging checks.
-- **IaC tool.** Terraform or OpenTofu is the default proposed here. Confirm before `infra/` is written.
-- **Region.** The app is in NYC on DigitalOcean. Proposed AWS region: `us-east-1`, which also keeps CloudFront certificates in the same region. Confirm.
+**Decided**
+
+- **Infrastructure as code:** Terraform, one configuration in `infra/` with separate `staging` and `production` state.
+- **Region:** `us-east-1` for everything, which also keeps CloudFront certificates in the same region.
+
+**Open**
+
+- **"Verify Connect".** The roadmap lists Connect as something to verify in staging alongside Secrets Manager and S3. The codebase has no Amazon Connect integration, and the person who wrote the list has to say what it means. Until then it is not in the staging checks.
 - **Production database sizing and Multi-AZ.** Decide once staging shows real load and the budget is known.
