@@ -1,6 +1,6 @@
 # How the platform knows which host and API a request is for
 
-Status: design, from AWS documentation. Not yet tested against a live stack.
+Status: `verifyRequestOrigin` is implemented in `src/lib/request-origin.ts` and unit-tested. Not yet wired into the routes, and not tested against a live stack.
 
 ## The question
 
@@ -38,3 +38,30 @@ A request reaches the platform in three different ways, and each needs a clear a
 
 - Staging test: a request through CloudFront arrives at the app with the viewer `Host` (e.g. a hosted slug), and a direct request to the ALB without the secret header gets 403.
 - Log one real request and confirm which headers the app receives, before relying on this in production.
+
+## The verification function
+
+`verifyRequestOrigin(request, expectation)` in `src/lib/request-origin.ts` runs each requested check and reports each one as `pass`, `fail` or `skipped`. The request passes only when every requested check passes.
+
+| Check | Option | How it works |
+| --- | --- | --- |
+| Edge secret | `requireEdgeSecret` | CloudFront adds the `EDGE_SECRET_HEADER` value (default `x-daywalker-edge`). Compared in constant time against `EDGE_SECRET` and `EDGE_SECRET_PREVIOUS`. Values shorter than 32 characters are ignored. |
+| Peer is CloudFront | `requireCloudFrontPeer` | The address our ALB recorded (last `X-Forwarded-For` hop, per `TRUST_PROXY_HOPS`) must be in AWS's `ip-ranges.json`, services `CLOUDFRONT` or `CLOUDFRONT_ORIGIN_FACING`. Ranges are cached for 24 hours. |
+| IP address | (inside peer check) | `ipInRanges` uses Node's `net.BlockList`, for IPv4, IPv6 and IPv4-mapped IPv6. Malformed addresses never match. |
+| Host / subdomain / wildcard | `hosts` | Exact host, or `*.daywalker.host`, which matches exactly one label. `daywalker.host` itself, and `a.b.daywalker.host`, do not match. A wildcard must be the whole first label. |
+| Custom domain | `customDomainCname` | The customer's domain must have a CNAME to our distribution's `*.cloudfront.net` name. Ownership is still proven separately by the TXT record. |
+| Service call | `serviceSignature` | Header `x-daywalker-service: v1 t=<unix> n=<nonce> s=<hmac>`. HMAC-SHA256 with `SERVICE_SECRET` (or `SERVICE_SECRET_PREVIOUS`) over method, path and query, timestamp, nonce and SHA-256 of the body. Timestamp must be within 5 minutes. Each nonce is stored in Valkey with `SET NX` for 10 minutes, so a replay is refused. If Valkey is unavailable, the request is refused (fail closed). |
+
+### Why these methods
+
+- The **edge secret** shows the request went through our CloudFront. It can leak, so it is rotated and checked at both the ALB and the app.
+- The **CloudFront ranges** show the connection came from CloudFront. They are AWS-published, so they stay accurate without us maintaining a list. This is stronger when the ALB security group is also limited to the CloudFront managed prefix list (`com.amazonaws.global.cloudfront.origin-facing`).
+- **Host checks** only say what the viewer claims. They are reliable only together with the two checks above, because any client can send any `Host` header to the ALB if it can reach it.
+- The **CNAME check** is what makes a customer domain trustworthy. A claimed host with no CNAME to us is refused.
+- The **service signature** replaces a plain shared header. A plain header can be captured and replayed. The signature covers the path and body, so it can't be moved to another request.
+
+### Not done
+
+- Wiring into `src/proxy.ts` and the API routes. Turning this on changes live behaviour, so it should go in after staging tests.
+- The ALB listener rule and the security group in Terraform (see `infra/`).
+- Rotating `EDGE_SECRET` and `SERVICE_SECRET` on a schedule.

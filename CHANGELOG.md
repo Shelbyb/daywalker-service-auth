@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Request origin verification (this PR)
+
+- `verifyRequestOrigin` in `src/lib/request-origin.ts` checks an edge secret, that the connection came from a CloudFront address, the host (exact, or a single-label wildcard such as `*.daywalker.host`), that a customer domain is a CNAME to our distribution, and a signed service-to-service request. Each check is reported separately.
+- CloudFront addresses come from AWS's published `ip-ranges.json` (services `CLOUDFRONT` and `CLOUDFRONT_ORIGIN_FACING`), cached for a day.
+- Service calls sign method, path, time, nonce and body with `SERVICE_SECRET`. Timestamps must be within 5 minutes. Nonces are single-use in Valkey, and the check fails closed if Valkey is down.
+- Idempotency keys for unauthenticated requests are scoped by the trusted client IP, not raw `X-Forwarded-For`.
+- New environment variables, documented in `.env.example`: `EDGE_SECRET`, `EDGE_SECRET_PREVIOUS`, `EDGE_SECRET_HEADER`, `SERVICE_SECRET`, `SERVICE_SECRET_PREVIOUS`.
+- Not yet wired into routes or `src/proxy.ts`. Design in `docs/request-identity.md`.
+- Tests: `src/tests/request-origin.test.ts`, 20 cases.
+
 ## Client IP from the trusted edge only (this PR)
 
 - Idempotency keys for unauthenticated requests are scoped by the same resolved client IP as rate limits. They no longer read raw `X-Forwarded-For`, which a caller could set to choose its own scope.
