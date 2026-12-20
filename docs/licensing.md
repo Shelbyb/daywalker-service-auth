@@ -15,12 +15,14 @@ One license can cover several applications (a bundle). Each application in it ha
 3. **Public keys** are published at `/.well-known/license-keys.json` (JWKS). The SDK fetches them and caches them, so it can check a token offline.
 4. **Issuing.** On checkout, or on renewal, the server builds the claims, signs them with the active key, and returns the token.
 5. **Checking.** Anyone with the public key can verify the signature and the expiry, with no network call.
+6. **Encryption.** The signed token is wrapped in a JWE (`dir` with A256GCM), using `LICENSE_PAYLOAD_KEY` (32 random bytes, base64url, in Secrets Manager). The wrapper hides the buyer's features and identifiers from people who read the token. It is not secret from the SDK, which must hold the key to read the license, so a determined developer can still decrypt it. A token that isn't encrypted is refused.
+7. **Offline window.** A token's `exp` is never later than `LICENSE_MAX_OFFLINE_DAYS` (default 30) after it is issued, even when the entitlements run longer. A device that stays offline past that stops accepting the token until it refreshes online.
 
 ## Daily check
 
 - The SDK checks the license **once a day**, at any time, against `POST /api/v1/licenses/refresh`. The time of day doesn't matter.
 - If the check succeeds, the server returns a fresh token. If the subscription is paid, its expiry moves to the end of the next billing period.
-- If the device is offline, the SDK keeps using its current token until its `exp`. It does not need to reach us.
+- If the device is offline, the SDK keeps using its current token until its `exp`, which is at most the offline window away. It does not need to reach us during that time.
 - Each token's `exp` is the **earliest** expiry of its applications. Once that passes, it stops working offline.
 
 Trade-off: a refund or chargeback reaches an offline device only when the token expires or the device next checks online. The maximum exposure is the time left on the token. For annual plans that can be up to a year. A cap such as `LICENSE_MAX_OFFLINE_DAYS` can limit it; that is an open decision.
@@ -168,3 +170,25 @@ Migrations stay additive.
 - Revocation cap for offline use (see Daily check).
 - Whether enforcement of limits is per plan, per application, or both.
 - Whether the signed payload should also be encrypted (JWE). Today it is readable and signed.
+
+
+## Endpoints
+
+All license endpoints take `Authorization: Bearer dwb_...`, from `POST /api/v1/licenses/token` with the application's client credentials (scope `licenses:validate`). The bearer identifies the application.
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/v1/licenses/token` | Exchange client credentials for a 15-minute bearer token |
+| `POST /api/v1/licenses/validate` | `{token, feature?}`: is the license valid, and for this application, its expiry and whether `feature` is granted |
+| `POST /api/v1/licenses/refresh` | `{token}`: the daily check. Returns a fresh token |
+| `POST /api/v1/licenses/devices` | `{token, deviceId}`: activate a device. 409 `device_limit_reached` at an enforced limit |
+| `DELETE /api/v1/licenses/devices/:deviceId` | `{token}`: remove a device |
+| `GET /.well-known/license-keys.json` | Public keys (no bearer needed) |
+
+Every response for a license includes `limits`, for example `{"devices": {"max": 3, "current": 1, "enforced": false}}`.
+
+## Configuration
+
+- `LICENSE_SIGNING_KEYS`: JSON signing keys, one active.
+- `LICENSE_PAYLOAD_KEY`: base64url, 32 bytes, for the JWE wrapper.
+- `LICENSE_MAX_OFFLINE_DAYS`: offline window, default 30.

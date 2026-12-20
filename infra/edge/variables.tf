@@ -62,7 +62,7 @@ variable "edge_rotation_id" {
 }
 
 variable "edge_secret_previous" {
-  description = "Previous edge secret, still accepted during rotation. Empty when there is none. Sensitive; pass with TF_VAR_edge_secret_previous."
+  description = "Previous edge secret, still accepted during rotation. Empty uses a generated placeholder so EDGE_SECRET_PREVIOUS is never empty. Sensitive; pass with TF_VAR_edge_secret_previous."
   type        = string
   default     = ""
   sensitive   = true

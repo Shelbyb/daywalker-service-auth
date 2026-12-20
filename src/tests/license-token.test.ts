@@ -1,7 +1,7 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert";
 import crypto from "node:crypto";
-import { SignJWT, importJWK } from "jose";
+import { SignJWT, importJWK, CompactEncrypt } from "jose";
 import {
   issueLicenseToken,
   verifyLicenseToken,
@@ -9,6 +9,9 @@ import {
   publicJwks,
   validateKeySet,
   setSigningKeysForTests,
+  setPayloadKeyForTests,
+  openLicenseToken,
+  maxOfflineSeconds,
   LICENSE_ISSUER,
   LICENSE_AUDIENCE,
   type LicenseSigningKey,
@@ -28,7 +31,12 @@ const apps = (exp1: Date, exp2: Date) => [
   { id: "app-2", name: "Reports", exp: sec(exp2), features: ["pdf"] },
 ];
 
-afterEach(() => setSigningKeysForTests(null));
+const PAYLOAD_KEY = new Uint8Array(crypto.randomBytes(32));
+setPayloadKeyForTests(PAYLOAD_KEY);
+afterEach(() => {
+  setSigningKeysForTests(null);
+  setPayloadKeyForTests(PAYLOAD_KEY);
+});
 
 describe("issuing and verifying", () => {
   it("round-trips a license and sets exp to the earliest application expiry", async () => {
@@ -59,9 +67,14 @@ describe("issuing and verifying", () => {
   it("rejects a tampered payload", async () => {
     const keys = [newKey("k1")];
     const token = await issueLicenseToken({ licenseId: "l", type: "paid", buyerId: "b", apps: apps(new Date(NOW.getTime() + DAY), new Date(NOW.getTime() + DAY)), now: NOW }, keys);
-    const [h, , s] = token.split(".");
+    const inner = await openLicenseToken(token, PAYLOAD_KEY);
+    const [h, , s] = inner.split(".");
     const forged = Buffer.from(JSON.stringify({ iss: LICENSE_ISSUER, aud: LICENSE_AUDIENCE, sub: "l", exp: sec(NOW) + 9999999, iat: sec(NOW), nbf: sec(NOW), apps: [], lic: { type: "paid", buyer: "b" } })).toString("base64url");
-    const result = await verifyLicenseToken(`${h}.${forged}.${s}`, { now: NOW, keys });
+    // Re-encrypting the forged inner token still fails: the signature check runs on the inner token.
+    const tampered = await new CompactEncrypt(new TextEncoder().encode(`${h}.${forged}.${s}`))
+      .setProtectedHeader({ alg: "dir", enc: "A256GCM", kid: "payload-1", cty: "JWT" })
+      .encrypt(PAYLOAD_KEY);
+    const result = await verifyLicenseToken(tampered, { now: NOW, keys });
     assert.deepStrictEqual(result, { ok: false, reason: "bad-signature" });
   });
 
@@ -110,7 +123,8 @@ describe("rotation", () => {
     assert.strictEqual((await verifyLicenseToken(oldToken, { now: NOW, keys: rotated })).ok, true);
 
     const newToken = await issueLicenseToken({ licenseId: "l", type: "paid", buyerId: "b", apps: apps(new Date(NOW.getTime() + 5 * DAY), new Date(NOW.getTime() + 5 * DAY)), now: NOW }, rotated);
-    assert.ok(JSON.parse(Buffer.from(newToken.split(".")[0], "base64url").toString()).kid === "k2");
+    const innerHeader = (await openLicenseToken(newToken, PAYLOAD_KEY)).split(".")[0];
+    assert.ok(JSON.parse(Buffer.from(innerHeader, "base64url").toString()).kid === "k2");
   });
 
   it("publishes public keys only, for every key still in use", () => {
@@ -142,5 +156,30 @@ describe("entitlements", () => {
     assert.strictEqual(entitlementFor(result.claims, "app-1", NOW)?.features[0], "export");
     assert.strictEqual(entitlementFor(result.claims, "app-2", new Date(NOW.getTime() + 11 * DAY)), null);
     assert.strictEqual(entitlementFor(result.claims, "missing", NOW), null);
+  });
+});
+
+describe("encryption and offline window", () => {
+  it("refuses an unencrypted three-part token", async () => {
+    const keys = [newKey("k1")];
+    const token = await issueLicenseToken({ licenseId: "l", type: "paid", buyerId: "b", apps: apps(new Date(NOW.getTime() + DAY), new Date(NOW.getTime() + DAY)), now: NOW }, keys);
+    const inner = await openLicenseToken(token, PAYLOAD_KEY);
+    assert.deepStrictEqual(await verifyLicenseToken(inner, { now: NOW, keys }), { ok: false, reason: "malformed" });
+  });
+
+  it("a token encrypted with another key is malformed", async () => {
+    const keys = [newKey("k1")];
+    const token = await issueLicenseToken({ licenseId: "l", type: "paid", buyerId: "b", apps: apps(new Date(NOW.getTime() + DAY), new Date(NOW.getTime() + DAY)), now: NOW }, keys);
+    const other = new Uint8Array(crypto.randomBytes(32));
+    assert.deepStrictEqual(await verifyLicenseToken(token, { now: NOW, keys, payloadKey: other }), { ok: false, reason: "malformed" });
+  });
+
+  it("caps the token's life at the offline window, even when entitlements run longer", async () => {
+    const keys = [newKey("k1")];
+    const token = await issueLicenseToken({ licenseId: "l", type: "paid", buyerId: "b", apps: apps(new Date(NOW.getTime() + 365 * DAY), new Date(NOW.getTime() + 365 * DAY)), now: NOW }, keys);
+    const inner = await openLicenseToken(token, PAYLOAD_KEY);
+    const payload = JSON.parse(Buffer.from(inner.split(".")[1], "base64url").toString());
+    assert.strictEqual(payload.exp, sec(NOW) + maxOfflineSeconds());
+    assert.ok(payload.apps[0].exp > payload.exp);
   });
 });
