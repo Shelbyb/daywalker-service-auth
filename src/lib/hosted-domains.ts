@@ -99,3 +99,43 @@ export async function resolveHostedApplicationUuid(host: string | null | undefin
   });
   return app?.uuid ?? null;
 }
+
+// ---------------------------------------------------------------------------
+// Custom-domain verification: the owner publishes a TXT record with the token, and we look for it.
+// ---------------------------------------------------------------------------
+
+/** Name of the TXT record the owner creates to prove control of a custom domain. */
+export function verificationRecordName(host: string): string {
+  return `_daywalker-verify.${host}`;
+}
+
+/** True when any TXT record (each split into chunks, as DNS returns them) equals the expected token. */
+export function txtRecordsContainToken(records: string[][], token: string): boolean {
+  return records.some((chunks) => chunks.join("") === token);
+}
+
+export type TxtResolver = (name: string) => Promise<string[][]>;
+
+let txtResolver: TxtResolver | null = null;
+
+/** Test hook: replaces the DNS lookup used by verification. */
+export function setTxtResolverForTests(resolver: TxtResolver | null): void {
+  txtResolver = resolver;
+}
+
+/** Looks up the verification record. A missing record or a DNS error counts as not verified. */
+export async function domainVerificationRecordMatches(host: string, token: string): Promise<boolean> {
+  try {
+    const records = txtResolver
+      ? await txtResolver(verificationRecordName(host))
+      : await (await import("node:dns/promises")).resolveTxt(verificationRecordName(host));
+    return txtRecordsContainToken(records, token);
+  } catch {
+    return false;
+  }
+}
+
+/** New random token for a custom domain's verification record. */
+export function newVerificationToken(): string {
+  return crypto.randomBytes(24).toString("base64url");
+}

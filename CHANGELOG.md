@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Custom domains for hosted pages: owner setup and DNS verification (this PR)
+
+- Owners of a premium plan (`Tier.customDomains`) can point hosted pages at their own domain: `PUT /api/v1/applications/:id/hosted/domain` with `{ domain }`. Administrators can set it for any application. Free plans get `402`.
+- The response gives the TXT record to publish: `_daywalker-verify.<domain>` with a random value.
+- `POST /api/v1/applications/:id/hosted/domain/verify` looks the record up. A match moves the domain from `PENDING` to `VERIFIED`. The domain serves hosted pages only once it is `ACTIVE`, which is set after the certificate and routing exist (not in this change).
+- `DELETE /api/v1/applications/:id/hosted/domain` removes the domain.
+- Domains under `daywalker.host` and `daywalker.dev`, invalid hostnames, and domains already claimed by another application are refused.
+- Tests: TXT matching across chunks, plan gating, ownership, reserved names, duplicates, and verification with a stubbed DNS lookup.
+
 ## SMS second factor on the hosted sign-in page (this PR)
 
 - The sign-in form on hosted storefront pages (`/store/:uuid`) now offers a texted code as well as the authenticator app, when the buyer has SMS enabled and SMS is configured. It uses the same routes as `/login`: `POST /api/v1/auth/login/mfa/sms` to send and `POST /api/v1/auth/login/mfa` with `method: "sms"` to verify.
