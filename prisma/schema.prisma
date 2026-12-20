@@ -7,6 +7,11 @@ generator client {
   provider = "prisma-client-js"
 }
 
+enum LicenseStatus {
+  ACTIVE
+  REVOKED
+}
+
 enum Role {
   ADMIN
   USER
@@ -63,6 +68,8 @@ model User {
   deletedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+
+  licenses License[]
 
   @@map("users")
 }
@@ -482,22 +489,22 @@ model RevokedDomain {
 
 /// A user's application. Groups client credentials and API keys. Phase 1 of the platform revamp.
 model Application {
-  id                           String             @id @default(cuid())
-  uuid                         String             @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  id                           String               @id @default(cuid())
+  uuid                         String               @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
   ownerId                      String
-  owner                        User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner                        User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name                         String
   description                  String?
-  status                       TokenStatus        @default(ACTIVE)
+  status                       TokenStatus          @default(ACTIVE)
   /// Set by an administrator to switch the application off. Its linked services and checkout refuse requests while set.
   disabledAt                   DateTime?
   disabledReason               String?
   /// Origins allowed to call the consent endpoints from a browser (e.g. https://shop.example.com)
-  allowedOrigins               String[]           @default([])
+  allowedOrigins               String[]             @default([])
   /// Label for the generated hosted-page address (<label>.daywalker.host). Lowercase, unique.
-  hostedSlug                   String?            @unique
+  hostedSlug                   String?              @unique
   /// Customer's own hostname for hosted pages (e.g. shop.example.com). Lowercase, unique.
-  customDomain                 String?            @unique
+  customDomain                 String?              @unique
   /// PENDING until DNS is verified, then ACTIVE once the certificate is issued. Null when no custom domain is set.
   customDomainStatus           String?
   /// Random value the owner publishes in a DNS TXT record to prove control of customDomain
@@ -509,9 +516,9 @@ model Application {
   /// The distribution's dXXXX.cloudfront.net name, which the owner's CNAME points at
   customDomainCloudfrontDomain String?
   /// When true, requests that fail the origin check are refused (not only logged).
-  enforceOrigin                Boolean            @default(false)
-  createdAt                    DateTime           @default(now())
-  updatedAt                    DateTime           @updatedAt
+  enforceOrigin                Boolean              @default(false)
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
   apiKeys                      ApiKey[]
   credentials                  ClientCredential[]
   plans                        AppPlan[]
@@ -520,6 +527,8 @@ model Application {
   subscriptions                AppSubscription[]
   discountCodes                DiscountCode[]
   features                     ApplicationFeature[]
+
+  licenseEntitlements LicenseEntitlement[]
 
   @@index([ownerId])
   @@map("applications")
@@ -650,7 +659,6 @@ model IdempotencyKey {
   @@map("idempotency_keys")
 }
 
-
 /// One record per origin check: what the caller claimed and what our edge verified. Kept for 90 days.
 model OriginCheckEvent {
   id            String   @id @default(cuid())
@@ -667,4 +675,40 @@ model OriginCheckEvent {
   @@index([occurredAt])
   @@index([surface, occurredAt])
   @@map("origin_check_events")
+}
+
+/// A license the platform issued to a buyer. Signed tokens carry its id as `sub`; status is checked on validate.
+model License {
+  id            String               @id @default(cuid())
+  uuid          String               @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  buyerId       String
+  buyer         User                 @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  /// paid | trial | free
+  type          String
+  status        LicenseStatus        @default(ACTIVE)
+  revokedAt     DateTime?
+  revokedReason String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  entitlements  LicenseEntitlement[]
+
+  @@index([buyerId])
+  @@map("licenses")
+}
+
+/// One application inside a license: its expiry and the feature keys it grants (snapshot at issue time).
+model LicenseEntitlement {
+  id            String      @id @default(cuid())
+  licenseId     String
+  license       License     @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  expiresAt     DateTime
+  /// Feature keys (not the full <uuid>:<key> form)
+  featureKeys   String[]    @default([])
+  createdAt     DateTime    @default(now())
+
+  @@unique([licenseId, applicationId])
+  @@index([applicationId])
+  @@map("license_entitlements")
 }
