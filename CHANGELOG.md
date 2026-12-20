@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Storefront editor with live preview (this PR)
+
+- New owner page at `/applications/:id/storefront`. It edits the display name and the two colors, and shows the storefront as it will look as you type.
+- Nothing is saved until **Save changes**, which uses the existing `PUT /api/v1/applications/:id/branding`. Invalid colors are flagged and can't be saved.
+- The preview is inert, so clicks in it (such as checkout) don't run.
+- Not in this change: a preview of the checkout and order-complete pages. The storefront has no such pages yet; they come next.
+
 ## Service quotas counted in Valkey (this PR)
 
 - Monthly and hourly request counts for an application plan live in Valkey, one counter per subscriber, application, month and hour. The month counter expires after 40 days and the hour counter after 2 hours.
