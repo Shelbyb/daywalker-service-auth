@@ -1,0 +1,2 @@
+environment        = "staging"
+nat_gateway_per_az = false

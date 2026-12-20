@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## VPC, ECS Fargate and RDS Terraform (this PR)
+
+- `infra/network/`: VPC across 2 or 3 AZs, public and private subnets, NAT (shared for staging, per AZ for production), and interface endpoints for ECR, Secrets Manager, CloudWatch Logs and STS, plus an S3 gateway endpoint.
+- `infra/platform/`: ECR repository with scan-on-push and immutable tags, ECS Fargate cluster and service with circuit-breaker rollback and CPU autoscaling, an app task definition that reads `EDGE_SECRET` and `DATABASE_URL` from Secrets Manager, and PostgreSQL 16 RDS (encrypted, SSL forced, private).
+- The task role is an input variable, so no role ARN is committed.
+- Validated with `terraform validate` on all stacks; not planned or applied to AWS yet.
+
 ## Remove unused origin daily-count table (this PR)
 
 - Drops `origin_check_daily`, left unused by the per-request origin log. This is the one destructive migration here, at the owner's request; the usual rule for additive-only migrations doesn't apply to it.
