@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Vendor credentials in Secrets Manager (this PR)
+
+- Admin item 4: the SMTP password and the Twilio auth token are stored only in AWS Secrets Manager, as `daywalker/email/smtp-password` and `daywalker/twilio/auth-token`. Saving either writes the secret and removes any database copy. Audit entries name the field, never the value.
+- Email sending and SMS verification read the credential from Secrets Manager. A missing or unreadable secret reads as not configured, so SMS stays off and SMTP sends without a password. Nothing falls back to the database.
+- Non-secret vendor settings stay in the database: SMTP host, port, TLS mode, username and sender; Twilio account SID and Verify service SID; and the enabled flags. Retention (`usage_log_retention_days`, `audit_log_retention_days`) and signup (`signup_enabled`) hold no credentials and are unchanged.
+- Deploy notes: the app's IAM role needs `secretsmanager:CreateSecret` and `secretsmanager:PutSecretValue` on `daywalker/email/*` and `daywalker/twilio/*`. After deploying, re-save the SMTP password and Twilio auth token in Admin → Settings, because existing database copies aren't migrated. Until then SMS is refused and SMTP sends without a password.
+- Tests: storing a credential removes the old database copy, reads return null when unset or when no provider is configured, and the SMTP config ignores a database-only password.
+
 ## Administrator discount codes at signup (this PR)
 
 - Discount codes: a percentage (1–100), optionally limited to one application, with an optional redemption cap and expiry. Codes are stored uppercase and are never deleted.

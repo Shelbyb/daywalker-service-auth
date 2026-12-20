@@ -47,6 +47,8 @@ export const SECRET_NAMES = {
   stripeSecretKey: "daywalker/stripe/secret-key",
   stripeConnectWebhookSecret: "daywalker/stripe/connect-webhook-secret",
   stripePlatformWebhookSecret: "daywalker/stripe/platform-webhook-secret",
+  smtpPassword: "daywalker/email/smtp-password",
+  twilioAuthToken: "daywalker/twilio/auth-token",
 } as const;
 
 let activeProvider: SecretsProvider | null = null;
