@@ -1,5 +1,73 @@
 import prisma from "@/lib/prisma";
+import valkey, { getIsValkeyConnected } from "@/lib/valkey";
 import { evaluateQuota } from "@/lib/app-plans";
+
+/** Counters in Valkey, one per subscriber, application and month or hour. */
+const MONTH_TTL_SECONDS = 40 * 24 * 60 * 60;
+const HOUR_TTL_SECONDS = 2 * 60 * 60;
+
+function monthKey(subscriberId: string, applicationId: string, now: Date): string {
+  const ym = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  return `quota:req:${applicationId}:${subscriberId}:m:${ym}`;
+}
+
+function hourKey(subscriberId: string, applicationId: string, now: Date): string {
+  const hour = now.toISOString().slice(0, 13).replace(/[-T]/g, "");
+  return `quota:req:${applicationId}:${subscriberId}:h:${hour}`;
+}
+
+/**
+ * Successful requests so far this month and this hour. Valkey is the source; if it is down, the usage
+ * log is counted instead, which is slower but still correct.
+ */
+async function currentCounts(
+  subscriberId: string,
+  applicationId: string,
+  now: Date,
+  need: { month: boolean; hour: boolean }
+): Promise<{ monthlyRequests: number; requestsThisHour: number }> {
+  if (getIsValkeyConnected()) {
+    try {
+      const [m, h] = await Promise.all([
+        need.month ? valkey.get(monthKey(subscriberId, applicationId, now)) : Promise.resolve(null),
+        need.hour ? valkey.get(hourKey(subscriberId, applicationId, now)) : Promise.resolve(null),
+      ]);
+      return { monthlyRequests: Number(m ?? 0), requestsThisHour: Number(h ?? 0) };
+    } catch {
+      // fall through to the usage log
+    }
+  }
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const hourStart = new Date(now.getTime() - 60 * 60 * 1000);
+  const scope = { statusCode: 200, apiToken: { userId: subscriberId }, service: { applicationId } };
+  const [monthlyRequests, requestsThisHour] = await Promise.all([
+    need.month ? prisma.tokenUsageLog.count({ where: { ...scope, timestamp: { gte: monthStart } } }) : Promise.resolve(0),
+    need.hour ? prisma.tokenUsageLog.count({ where: { ...scope, timestamp: { gte: hourStart } } }) : Promise.resolve(0),
+  ]);
+  return { monthlyRequests, requestsThisHour };
+}
+
+/**
+ * Counts one successful validation toward the subscriber's application plan. Call only after the request
+ * has been allowed end to end, so denied requests never use up quota. Failures are logged, not thrown.
+ */
+export async function recordServiceQuotaUse(
+  service: { applicationId?: string | null },
+  subscriberId: string,
+  now: Date = new Date()
+): Promise<void> {
+  if (!service.applicationId || !getIsValkeyConnected()) return;
+  const m = monthKey(subscriberId, service.applicationId, now);
+  const h = hourKey(subscriberId, service.applicationId, now);
+  try {
+    const multi = valkey.multi();
+    multi.incr(m).expire(m, MONTH_TTL_SECONDS);
+    multi.incr(h).expire(h, HOUR_TTL_SECONDS);
+    await multi.exec();
+  } catch (err) {
+    console.warn("[Quota Counter Error]", err);
+  }
+}
 
 export type ServiceQuotaDecision =
   | { ok: true }
@@ -17,8 +85,9 @@ export type ServiceQuotaDecision =
  * The subscriber is the token's owner. Usage counts only successful validations (status 200) for that
  * owner's tokens on the application's services, so denied requests never count toward the quota.
  *
- * Known gaps: counts come from the usage log, so they are approximate under bursts. The monthly
- * unique-users limit isn't enforced yet, because it isn't defined per subscriber.
+ * Counts live in Valkey (see recordServiceQuotaUse), with the usage log as the fallback. Requests that are
+ * allowed in parallel can overshoot a limit by the number in flight. The monthly unique-users limit isn't
+ * enforced yet, because it isn't defined per subscriber.
  */
 export async function checkServiceQuota(
   service: { name: string; applicationId?: string | null },
@@ -54,22 +123,10 @@ export async function checkServiceQuota(
   }
 
   const plan = subscription.plan;
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const hourStart = new Date(now.getTime() - 60 * 60 * 1000);
-  const scope = {
-    statusCode: 200,
-    apiToken: { userId: subscriberId },
-    service: { applicationId: service.applicationId },
-  };
-
-  const [monthlyRequests, requestsThisHour] = await Promise.all([
-    plan.monthlyRequests !== null
-      ? prisma.tokenUsageLog.count({ where: { ...scope, timestamp: { gte: monthStart } } })
-      : Promise.resolve(0),
-    plan.requestsPerHour !== null
-      ? prisma.tokenUsageLog.count({ where: { ...scope, timestamp: { gte: hourStart } } })
-      : Promise.resolve(0),
-  ]);
+  const { monthlyRequests, requestsThisHour } = await currentCounts(subscriberId, service.applicationId, now, {
+    month: plan.monthlyRequests !== null,
+    hour: plan.requestsPerHour !== null,
+  });
 
   const decision = evaluateQuota(
     { monthlyRequests: plan.monthlyRequests, requestsPerHour: plan.requestsPerHour, monthlyUniqueUsers: null },
