@@ -31,6 +31,7 @@ model User {
   entitlements  UserEntitlement[]
   apiTokens     ApiToken[]
   accountTokens AccountToken[]
+  applications  Application[]
 
   // Incremented to revoke every outstanding session JWT for this user
   sessionVersion Int @default(0)
@@ -264,6 +265,9 @@ model ClientCredential {
   lastUsedAt       DateTime?
   deletedAt        DateTime?
   usageLogs        ClientCredentialUsageLog[]
+  // Nullable: legacy credentials created before applications existed stay unlinked
+  applicationId    String?
+  application      Application?               @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   createdAt        DateTime                   @default(now())
   updatedAt        DateTime                   @updatedAt
 
@@ -363,4 +367,39 @@ model RevokedDomain {
   revokedBy String?  @map("revoked_by")
 
   @@map("revoked_domains")
+}
+
+/// A user's application. Groups client credentials and API keys. Phase 1 of the platform revamp.
+model Application {
+  id          String              @id @default(cuid())
+  uuid        String              @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  ownerId     String
+  owner       User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  status      TokenStatus         @default(ACTIVE)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  apiKeys     ApiKey[]
+  credentials ClientCredential[]
+
+  @@index([ownerId])
+  @@map("applications")
+}
+
+/// API key for an application. Only a SHA-256 hash and a display prefix are stored.
+model ApiKey {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  name          String
+  keyPrefix     String
+  keyHash       String      @unique
+  status        TokenStatus @default(ACTIVE)
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId])
+  @@map("api_keys")
 }
