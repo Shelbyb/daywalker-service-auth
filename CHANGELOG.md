@@ -10,6 +10,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Branding updates refuse any logo URL that wasn't uploaded for that application. A color-only change no longer clears an existing logo.
 - Configuration: `S3_LOGO_BUCKET`, `AWS_REGION` and `S3_PUBLIC_BASE_URL` are non-secret settings. Credentials come from the host's IAM role. Deploy steps: keep the bucket private with public access blocked, serve logos through a CDN or public base URL, and add a CORS rule that allows PUT from the app's origin.
 - Tests use a fake S3 client. The live bucket, IAM policy and CORS rule need verifying in staging.
+- Next.js image optimization: `next.config.ts` allows the S3 hosts (`*.s3.amazonaws.com` and the configured region) and the CDN base as remote image sources, and sets responsive device and image sizes. Hosted storefront logos render through `next/image` (AVIF/WebP, lazy loading, sizes). Embeds on other sites keep a plain `<img>`, since `next/image` only runs inside Next.js.
 
 ## Phase 5, slice 1: storefronts and branding (this PR)
 
