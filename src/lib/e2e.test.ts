@@ -9,7 +9,7 @@ import { POST as validateRoute } from "@/app/api/v1/tokens/validate/route";
 import { POST as webhookRoute } from "@/app/api/v1/webhooks/provision/route";
 
 // Disabled by default. Run explicitly with: RUN_E2E=1 npm test
-const describeE2E = process.env.RUN_E2E ? describe : describe.skip;
+const describeE2E = process.env.RUN_E2E === "1" ? describe : describe.skip;
 
 describeE2E("End-to-End System Integration Tests", () => {
   it("should enforce role-based access control (RBAC)", async () => {
