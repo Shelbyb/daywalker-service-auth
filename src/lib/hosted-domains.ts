@@ -1,0 +1,101 @@
+import crypto from "node:crypto";
+import prisma from "@/lib/prisma";
+
+/**
+ * Hosted sign-in and storefront pages live at a generated address, <slug>.daywalker.host, or at a
+ * custom domain the application owner points at the platform (a premium feature, see Tier.customDomains).
+ */
+
+export const HOSTED_BASE_DOMAIN = "daywalker.host";
+
+/** Labels that can't be handed out, so they keep their meaning for the platform's own hostnames. */
+const RESERVED_SLUGS = new Set(["www", "api", "app", "admin", "auth", "mail", "static", "cdn", "status", "docs"]);
+
+const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
+// Hostname: dot-separated labels, no leading/trailing hyphen, at least two labels
+const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
+
+export function isValidSlug(slug: unknown): slug is string {
+  return typeof slug === "string" && SLUG_PATTERN.test(slug) && !RESERVED_SLUGS.has(slug);
+}
+
+/** "Acme Shop!" -> "acme-shop", trimmed to a valid label, or null when nothing usable is left. */
+export function slugFromName(name: string): string | null {
+  const base = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  return base.length >= 2 ? base : null;
+}
+
+/** A slug from the name plus a short random suffix, so two applications can share a name. */
+export function generateSlug(name: string): string {
+  const base = slugFromName(name) ?? "store";
+  let candidate = `${base}-${crypto.randomBytes(3).toString("hex")}`;
+  if (!isValidSlug(candidate)) candidate = `store-${crypto.randomBytes(4).toString("hex")}`;
+  return candidate;
+}
+
+export function hostedUrl(slug: string): string {
+  return `https://${slug}.${HOSTED_BASE_DOMAIN}`;
+}
+
+/** Lowercase, port removed, so "Shop.Example.com:443" and "shop.example.com" match the same row. */
+export function normalizeHost(host: string | null | undefined): string | null {
+  if (!host) return null;
+  const withoutPort = host.trim().toLowerCase().replace(/:\d+$/, "");
+  return withoutPort.endsWith(".") ? withoutPort.slice(0, -1) : withoutPort;
+}
+
+export type HostedTarget = { kind: "slug"; slug: string } | { kind: "custom"; host: string };
+
+/** Which hosted-page address a Host header names, or null for the platform's own host and anything else. */
+export function parseHostedHost(host: string | null | undefined): HostedTarget | null {
+  const normalized = normalizeHost(host);
+  if (!normalized) return null;
+  const suffix = `.${HOSTED_BASE_DOMAIN}`;
+  if (normalized.endsWith(suffix)) {
+    const label = normalized.slice(0, -suffix.length);
+    // Exactly one label under the base domain; deeper names aren't hosted addresses
+    if (label.includes(".")) return null;
+    return isValidSlug(label) ? { kind: "slug", slug: label } : null;
+  }
+  return null;
+}
+
+/** Checks a custom domain the owner wants to use: a plain hostname, not one of ours. */
+export function validateCustomDomain(input: unknown): { ok: true; host: string } | { ok: false; message: string } {
+  const host = normalizeHost(typeof input === "string" ? input : null);
+  if (!host) return { ok: false, message: "A domain is required" };
+  if (!HOSTNAME_PATTERN.test(host)) return { ok: false, message: "That isn't a valid domain name" };
+  if (host === HOSTED_BASE_DOMAIN || host.endsWith(`.${HOSTED_BASE_DOMAIN}`)) {
+    return { ok: false, message: `Use a generated address under ${HOSTED_BASE_DOMAIN} instead` };
+  }
+  if (host === "auth.daywalker.dev" || host.endsWith(".daywalker.dev")) {
+    return { ok: false, message: "That domain belongs to the platform" };
+  }
+  return { ok: true, host };
+}
+
+/** The application uuid that serves a hostname, or null. Only active, enabled applications resolve. */
+export async function resolveHostedApplicationUuid(host: string | null | undefined): Promise<string | null> {
+  const normalized = normalizeHost(host);
+  if (!normalized) return null;
+  // Platform-owned names (our base domain, or anything under it that isn't a single slug) never resolve to a custom domain
+  const hosted = parseHostedHost(normalized);
+  const target: HostedTarget | null =
+    hosted ?? (normalized.endsWith(`.${HOSTED_BASE_DOMAIN}`) || normalized === HOSTED_BASE_DOMAIN ? null : { kind: "custom", host: normalized });
+  if (!target) return null;
+
+  const app = await prisma.application.findFirst({
+    where:
+      target.kind === "slug"
+        ? { hostedSlug: target.slug, status: "ACTIVE", disabledAt: null }
+        : { customDomain: target.host, customDomainStatus: "ACTIVE", status: "ACTIVE", disabledAt: null },
+    select: { uuid: true },
+  });
+  return app?.uuid ?? null;
+}
