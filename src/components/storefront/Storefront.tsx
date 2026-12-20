@@ -3,6 +3,7 @@ import { useStorefrontStore, type Interval } from "./store";
 import { formatPrice } from "./format";
 import { CheckoutButton } from "./CheckoutButton";
 import { BuyerSignIn } from "./BuyerSignIn";
+import { StorefrontLogo } from "./StorefrontLogo";
 
 export interface StorefrontPlan {
   id: string;
@@ -27,10 +28,10 @@ export interface StorefrontProps {
   apiBase: string;
   accessToken: string | null;
   /**
-   * Renders the logo. Hosted pages pass a next/image renderer for optimization. Embeds on other
-   * sites use the default plain <img>, because next/image only works inside a Next.js app.
+   * Hosted pages set this to render the logo with next/image. Embeds on other sites leave it unset
+   * and get a plain <img>, because next/image only works inside a Next.js app.
    */
-  renderLogo?: (src: string) => React.ReactNode;
+  optimizeLogo?: boolean;
   /**
    * Hosted pages only: whether the request carries a valid session cookie. When false, the sign-in
    * form is shown. When true, checkout sends the cookie. Embeds leave it unset and use accessToken.
@@ -47,7 +48,7 @@ function defaultLogo(src: string) {
  * Embeddable storefront. Colors come from the creator's branding as CSS custom properties,
  * so the creator's styles can override the defaults with plain CSS.
  */
-export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLogo, buyerSignedIn }: StorefrontProps) {
+export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, buyerSignedIn }: StorefrontProps) {
   const interval = useStorefrontStore((s) => s.interval);
   const setInterval = useStorefrontStore((s) => s.setInterval);
 
@@ -61,7 +62,7 @@ export function Storefront({ data, apiBase, accessToken, renderLogo = defaultLog
   return (
     <section style={style} className="sf-root" aria-label={`${data.branding.displayName} plans`}>
       <header className="sf-header">
-        {data.branding.logoUrl && renderLogo(data.branding.logoUrl)}
+        {data.branding.logoUrl && (optimizeLogo ? <StorefrontLogo src={data.branding.logoUrl} /> : defaultLogo(data.branding.logoUrl))}
         <h2>{data.branding.displayName}</h2>
       </header>
 

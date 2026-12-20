@@ -86,13 +86,19 @@ export async function proxy(request: NextRequest) {
     // Served to unauthenticated OAuth clients; also matched by the dot rule above, listed here so it is explicit
     "/.well-known/oauth-authorization-server",
     "/api/v1/webhooks",
+    // Hosted storefront pages: signed-out buyers see the sign-in form here
+    "/store",
   ];
+
+  // Public, read-only storefront data for embeds. Exact path only; checkout on the same prefix still requires auth.
+  const isPublicStorefrontApi =
+    request.method === "GET" && /^\/api\/v1\/apps\/[^/]+\/storefront$/.test(pathname);
 
   const isPublic = publicPaths.some(
     (p) => pathname === p || pathname.startsWith(p + "/")
   );
 
-  if (isPublic) {
+  if (isPublic || isPublicStorefrontApi) {
     return next();
   }
 
