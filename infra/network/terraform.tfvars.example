@@ -1,2 +1,2 @@
-environment        = "staging"
+environment        = "production"
 nat_gateway_per_az = false

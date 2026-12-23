@@ -11,17 +11,17 @@ The plan is in `docs/aws-migration-plan.md`. How requests are identified is in `
 
 Apply order: `network` → `edge` → `platform`. Each reads the previous stack's outputs through `terraform.tfvars`.
 
-Each stack has separate `staging` and `production` state. Pass the backend per environment.
+Each stack has its own state for production. Pass the backend per environment.
 
 ## Edge stack
 
 ```bash
 cd infra/edge
-cp backend-staging.hcl.example backend-staging.hcl     # set the state bucket
-cp terraform.tfvars.example staging.tfvars              # set VPC, subnets, zones, hostnames
-terraform init -backend-config=backend-staging.hcl
-terraform plan -var-file=staging.tfvars
-terraform apply -var-file=staging.tfvars
+cp backend-production.hcl.example backend-production.hcl     # set the state bucket
+cp terraform.tfvars.example production.tfvars             # set VPC, subnets, zones, hostnames
+terraform init -backend-config=backend-production.hcl
+terraform plan -var-file=production.tfvars
+terraform apply -var-file=production.tfvars
 ```
 
 Certificates are DNS-validated. The first apply waits for validation records to propagate. CloudFront takes 10 to 20 minutes to deploy.

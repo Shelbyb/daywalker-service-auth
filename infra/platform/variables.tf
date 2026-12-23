@@ -43,9 +43,14 @@ variable "edge_secret_arn" {
   type        = string
 }
 
-variable "task_role_arn" {
-  description = "IAM role the app runs as. Created outside this stack and passed in at apply time, so no role ARN is committed."
+variable "app_public_url" {
+  description = "Public https URL of the app, e.g. https://auth.daywalker.dev. Set as NEXT_PUBLIC_APP_URL and APP_URL; the app refuses to boot in production without one."
   type        = string
+
+  validation {
+    condition     = can(regex("^https://[^/]+$", var.app_public_url))
+    error_message = "app_public_url must be an https origin with no path, e.g. https://auth.daywalker.dev."
+  }
 }
 
 variable "image_tag_mutability" {
