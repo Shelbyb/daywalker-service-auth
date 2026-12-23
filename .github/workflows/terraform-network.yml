@@ -67,11 +67,19 @@ jobs:
           unzip -o terraform.zip -d "$RUNNER_TEMP/tf" && rm terraform.zip
           echo "$RUNNER_TEMP/tf" >> "$GITHUB_PATH"
 
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_TF_NETWORK_ROLE_ARN }}
-          role-session-name: tf-network-plan-${{ github.run_id }}
-          aws-region: us-east-1
+      - name: Assume network deploy role (GitHub OIDC, AWS CLI)
+        env:
+          ROLE_ARN: ${{ vars.AWS_TF_NETWORK_ROLE_ARN }}
+          SESSION_NAME: tf-network-plan-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name "$SESSION_NAME" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')" >> "$GITHUB_ENV"
+          echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')" >> "$GITHUB_ENV"
+          echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')" >> "$GITHUB_ENV"
+          rm -f creds.json
+          aws sts get-caller-identity --query Arn --output text
 
       - name: Write backend and variables
         run: |
@@ -117,11 +125,19 @@ jobs:
           unzip -o terraform.zip -d "$RUNNER_TEMP/tf" && rm terraform.zip
           echo "$RUNNER_TEMP/tf" >> "$GITHUB_PATH"
 
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_TF_NETWORK_ROLE_ARN }}
-          role-session-name: tf-network-apply-${{ github.run_id }}
-          aws-region: us-east-1
+      - name: Assume network deploy role (GitHub OIDC, AWS CLI)
+        env:
+          ROLE_ARN: ${{ vars.AWS_TF_NETWORK_ROLE_ARN }}
+          SESSION_NAME: tf-network-apply-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name "$SESSION_NAME" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')" >> "$GITHUB_ENV"
+          echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')" >> "$GITHUB_ENV"
+          echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')" >> "$GITHUB_ENV"
+          rm -f creds.json
+          aws sts get-caller-identity --query Arn --output text
 
       - name: Write backend and variables
         run: |
