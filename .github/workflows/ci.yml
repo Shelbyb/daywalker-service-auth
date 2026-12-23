@@ -1,10 +1,9 @@
 name: CI
 
-# Every pull request, and every merge (push) to main
+# Every pull request, and when release.yml calls it after a merge to main.
+# No push trigger here: a merge runs the tests once, through release.yml.
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
 
 concurrency:
