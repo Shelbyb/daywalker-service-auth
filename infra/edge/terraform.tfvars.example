@@ -1,9 +1,9 @@
-# Copy to staging.tfvars or production.tfvars. Do not put secrets here.
-environment        = "staging"
+# Copy to production.tfvars. Do not put secrets here.
+environment        = "production"
 vpc_id             = "vpc-REPLACE"
 public_subnet_ids  = ["subnet-REPLACE-a", "subnet-REPLACE-b"]
-platform_domain    = "auth-staging.daywalker.dev"
+platform_domain    = "auth.daywalker.dev"
 hosted_base_domain = "daywalker.host"
 platform_zone_id   = "REPLACE-zone-id"
 hosted_zone_id     = "REPLACE-zone-id"
-origin_hostname    = "origin-staging.daywalker.dev"
+origin_hostname    = "origin.daywalker.dev"

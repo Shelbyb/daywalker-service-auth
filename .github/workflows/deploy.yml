@@ -14,9 +14,9 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  ECR_REPOSITORY: daywalker-staging
-  ECS_CLUSTER: daywalker-staging
-  ECS_SERVICE: daywalker-staging-app
+  ECR_REPOSITORY: daywalker-production
+  ECS_CLUSTER: daywalker-production
+  ECS_SERVICE: daywalker-production-app
   CONTAINER_NAME: app
 
 jobs:
