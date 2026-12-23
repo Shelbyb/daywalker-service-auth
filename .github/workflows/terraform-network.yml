@@ -1,0 +1,134 @@
+name: Terraform network (production)
+
+# Plan runs on every change to infra/network on main.
+# Apply runs only when a person starts this workflow manually from main
+# and types the confirmation text. Nothing applies on push.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/network/**"
+      - ".github/workflows/terraform-network.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan shows the plan only. apply plans and applies it."
+        type: choice
+        options: [plan, apply]
+        default: plan
+      confirm:
+        description: 'Type apply-production to allow an apply. Leave empty for plan.'
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform-network-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "1"
+
+jobs:
+  guard:
+    name: Check apply request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse apply unless main and confirmed
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.action }}" = "apply" ]; then
+            if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+              echo "::error::Apply is allowed only from main."; exit 1
+            fi
+            if [ "${{ inputs.confirm }}" != "apply-production" ]; then
+              echo "::error::Type apply-production in the confirm field to apply."; exit 1
+            fi
+          fi
+
+  plan:
+    name: Plan
+    needs: guard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/network
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TF_NETWORK_ROLE_ARN }}
+          role-session-name: tf-network-plan-${{ github.run_id }}
+          aws-region: us-east-1
+
+      - name: Write backend and variables
+        run: |
+          cat > backend-production.hcl <<EOF
+          bucket       = "${{ vars.TF_STATE_BUCKET }}"
+          key          = "daywalker/network/production.tfstate"
+          region       = "us-east-1"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+          cat > production.tfvars <<EOF
+          environment        = "production"
+          nat_gateway_per_az = false
+          EOF
+
+      - run: terraform init -input=false -backend-config=backend-production.hcl
+      - run: terraform validate
+      - run: terraform plan -input=false -var-file=production.tfvars -out=tfplan
+      - name: Plan summary
+        run: terraform show -no-color tfplan | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-network
+          path: infra/network/tfplan
+          retention-days: 7
+
+  apply:
+    name: Apply (manual)
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && inputs.confirm == 'apply-production'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/network
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TF_NETWORK_ROLE_ARN }}
+          role-session-name: tf-network-apply-${{ github.run_id }}
+          aws-region: us-east-1
+
+      - name: Write backend and variables
+        run: |
+          cat > backend-production.hcl <<EOF
+          bucket       = "${{ vars.TF_STATE_BUCKET }}"
+          key          = "daywalker/network/production.tfstate"
+          region       = "us-east-1"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+          cat > production.tfvars <<EOF
+          environment        = "production"
+          nat_gateway_per_az = false
+          EOF
+
+      - run: terraform init -input=false -backend-config=backend-production.hcl
+      - run: terraform plan -input=false -var-file=production.tfvars -out=tfplan
+      - run: terraform apply -input=false tfplan
