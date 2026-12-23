@@ -59,11 +59,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Terraform 1.9.8 (checksum verified)
+      - name: Install Terraform 1.10.5 (checksum verified)
         run: |
           set -euo pipefail
-          curl -sSfL -o terraform.zip https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip
-          echo "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8  terraform.zip" | sha256sum -c -
+          curl -sSfL -o terraform.zip https://releases.hashicorp.com/terraform/1.10.5/terraform_1.10.5_linux_amd64.zip
+          echo "0566a24f5332098b15716ebc394be503f4094acba5ba529bf5eb0698ed5e2a90  terraform.zip" | sha256sum -c -
           unzip -o terraform.zip -d "$RUNNER_TEMP/tf" && rm terraform.zip
           echo "$RUNNER_TEMP/tf" >> "$GITHUB_PATH"
 
@@ -120,11 +120,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Terraform 1.9.8 (checksum verified)
+      - name: Install Terraform 1.10.5 (checksum verified)
         run: |
           set -euo pipefail
-          curl -sSfL -o terraform.zip https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip
-          echo "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8  terraform.zip" | sha256sum -c -
+          curl -sSfL -o terraform.zip https://releases.hashicorp.com/terraform/1.10.5/terraform_1.10.5_linux_amd64.zip
+          echo "0566a24f5332098b15716ebc394be503f4094acba5ba529bf5eb0698ed5e2a90  terraform.zip" | sha256sum -c -
           unzip -o terraform.zip -d "$RUNNER_TEMP/tf" && rm terraform.zip
           echo "$RUNNER_TEMP/tf" >> "$GITHUB_PATH"
 
