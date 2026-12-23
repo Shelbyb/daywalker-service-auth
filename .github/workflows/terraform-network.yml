@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
-          aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name "$SESSION_NAME" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "$SESSION_NAME" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
           echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')" >> "$GITHUB_ENV"
           echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')" >> "$GITHUB_ENV"
           echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')" >> "$GITHUB_ENV"
@@ -132,7 +132,7 @@ jobs:
         run: |
           set -euo pipefail
           TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
-          aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" --role-session-name "$SESSION_NAME" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "$SESSION_NAME" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
           echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')" >> "$GITHUB_ENV"
           echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')" >> "$GITHUB_ENV"
           echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')" >> "$GITHUB_ENV"
