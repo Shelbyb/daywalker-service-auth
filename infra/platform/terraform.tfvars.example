@@ -7,5 +7,4 @@ private_subnet_ids              = ["subnet-REPLACE-a", "subnet-REPLACE-b"]
 target_group_arn                = "arn:aws:elasticloadbalancing:REPLACE"
 load_balancer_security_group_id = "sg-REPLACE"
 edge_secret_arn                 = "arn:aws:secretsmanager:REPLACE"
-task_role_arn                   = "arn:aws:iam::REPLACE:role/REPLACE"
 app_image                       = "REPLACE.dkr.ecr.us-east-1.amazonaws.com/daywalker-staging:REPLACE-TAG"

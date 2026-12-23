@@ -43,11 +43,6 @@ variable "edge_secret_arn" {
   type        = string
 }
 
-variable "task_role_arn" {
-  description = "IAM role the app runs as. Created outside this stack and passed in at apply time, so no role ARN is committed."
-  type        = string
-}
-
 variable "app_public_url" {
   description = "Public https URL of the app, e.g. https://auth.daywalker.dev. Set as NEXT_PUBLIC_APP_URL and APP_URL; the app refuses to boot in production without one."
   type        = string

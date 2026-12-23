@@ -114,7 +114,7 @@ resource "aws_ecs_task_definition" "app" {
   cpu                      = tostring(var.app_cpu)
   memory                   = tostring(var.app_memory)
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = var.task_role_arn
+  task_role_arn            = aws_iam_role.app_task.arn
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -137,6 +137,8 @@ resource "aws_ecs_task_definition" "app" {
       { name = "APP_ENV", value = var.environment },
       { name = "NEXT_PUBLIC_APP_URL", value = var.app_public_url },
       { name = "APP_URL", value = var.app_public_url },
+      { name = "S3_LOGO_BUCKET", value = aws_s3_bucket.logos.bucket },
+      { name = "S3_PUBLIC_BASE_URL", value = "https://${aws_s3_bucket.logos.bucket_regional_domain_name}" },
     ]
 
     secrets = [
