@@ -78,6 +78,9 @@ jobs:
           echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')" >> "$GITHUB_ENV"
           echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')" >> "$GITHUB_ENV"
           echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')" >> "$GITHUB_ENV"
+          export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
+          export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
+          export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
           rm -f creds.json
           aws sts get-caller-identity --query Arn --output text
 
@@ -136,6 +139,9 @@ jobs:
           echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')" >> "$GITHUB_ENV"
           echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')" >> "$GITHUB_ENV"
           echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')" >> "$GITHUB_ENV"
+          export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
+          export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
+          export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
           rm -f creds.json
           aws sts get-caller-identity --query Arn --output text
 
