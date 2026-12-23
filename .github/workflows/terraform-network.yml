@@ -44,6 +44,9 @@ jobs:
             if [ "${{ github.ref }}" != "refs/heads/main" ]; then
               echo "::error::Apply is allowed only from main."; exit 1
             fi
+            if [ "${{ github.actor }}" != "Shelbyb" ]; then
+              echo "::error::Only Shelbyb can apply."; exit 1
+            fi
             if [ "${{ inputs.confirm }}" != "apply-production" ]; then
               echo "::error::Type apply-production in the confirm field to apply."; exit 1
             fi
@@ -112,7 +115,7 @@ jobs:
   apply:
     name: Apply (manual)
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && inputs.confirm == 'apply-production'
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'apply' && inputs.confirm == 'apply-production' && github.actor == 'Shelbyb'
     runs-on: ubuntu-latest
     defaults:
       run:
