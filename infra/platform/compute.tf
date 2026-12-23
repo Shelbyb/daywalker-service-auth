@@ -32,7 +32,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 
 # App secrets generated with openssl and stored out of band; looked up by name.
 data "aws_secretsmanager_secret" "app" {
-  for_each = toset(["encryption-secret", "jwt-secret", "webhook-secret", "consent-fingerprint-secret"])
+  for_each = toset(["encryption-secret", "jwt-secret", "webhook-secret", "consent-fingerprint-secret", "lease-signing-private-key"])
   name     = "daywalker/${var.environment}/${each.key}"
 }
 
@@ -82,6 +82,18 @@ resource "aws_security_group" "app" {
     protocol    = "tcp"
     cidr_blocks = [var.vpc_cidr]
   }
+
+}
+
+# Separate rules, as for the database, so the app and Valkey groups don't reference each other inline.
+resource "aws_security_group_rule" "app_to_valkey" {
+  type                     = "egress"
+  description              = "Valkey from app tasks"
+  from_port                = 6379
+  to_port                  = 6379
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.app.id
+  source_security_group_id = aws_security_group.valkey.id
 }
 
 # Allow the app's security group to reach the database.
@@ -122,6 +134,9 @@ resource "aws_ecs_task_definition" "app" {
       { name = "TRUST_PROXY_HOPS", value = "1" },
       { name = "EDGE_SECRET_HEADER", value = "x-daywalker-edge" },
       { name = "AWS_REGION", value = var.region },
+      { name = "APP_ENV", value = var.environment },
+      { name = "NEXT_PUBLIC_APP_URL", value = var.app_public_url },
+      { name = "APP_URL", value = var.app_public_url },
     ]
 
     secrets = [
@@ -133,6 +148,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "JWT_SECRET", valueFrom = data.aws_secretsmanager_secret.app["jwt-secret"].arn },
       { name = "WEBHOOK_SECRET", valueFrom = data.aws_secretsmanager_secret.app["webhook-secret"].arn },
       { name = "CONSENT_FINGERPRINT_SECRET", valueFrom = data.aws_secretsmanager_secret.app["consent-fingerprint-secret"].arn },
+      { name = "LEASE_SIGNING_PRIVATE_KEY", valueFrom = data.aws_secretsmanager_secret.app["lease-signing-private-key"].arn },
     ]
 
     logConfiguration = {

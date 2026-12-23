@@ -22,6 +22,9 @@ FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV BUILD_STANDALONE=true
+# NEXT_PUBLIC_* values are inlined into the client bundle at build time.
+ARG NEXT_PUBLIC_APP_URL
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
 # Persist Next's webpack cache across builds when the builder keeps its cache
 RUN --mount=type=cache,target=/app/.next/cache npm run build \
   && node -p "require('prisma/package.json').version" > /tmp/prisma-version

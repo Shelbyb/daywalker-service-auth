@@ -1,5 +1,6 @@
 # Outputs of infra/network and infra/edge go here. Do not commit real values.
 environment                     = "staging"
+app_public_url                  = "https://auth-staging.daywalker.dev"
 vpc_id                          = "vpc-REPLACE"
 vpc_cidr                        = "10.20.0.0/16"
 private_subnet_ids              = ["subnet-REPLACE-a", "subnet-REPLACE-b"]
