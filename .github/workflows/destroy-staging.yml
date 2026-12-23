@@ -63,6 +63,11 @@ jobs:
           export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
           export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
           export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
+          {
+            echo "AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY"
+            echo "AWS_SESSION_TOKEN=$AWS_SESSION_TOKEN"
+          } >> "$GITHUB_ENV"
           rm -f creds.json
           aws sts get-caller-identity --query Arn --output text
       - name: Destroy
@@ -115,6 +120,11 @@ jobs:
           export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
           export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
           export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
+          {
+            echo "AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY"
+            echo "AWS_SESSION_TOKEN=$AWS_SESSION_TOKEN"
+          } >> "$GITHUB_ENV"
           rm -f creds.json
           aws sts get-caller-identity --query Arn --output text
       - name: Destroy
@@ -166,6 +176,11 @@ jobs:
           export AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
           export AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
           export AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
+          {
+            echo "AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY"
+            echo "AWS_SESSION_TOKEN=$AWS_SESSION_TOKEN"
+          } >> "$GITHUB_ENV"
           rm -f creds.json
           aws sts get-caller-identity --query Arn --output text
       - name: Destroy
