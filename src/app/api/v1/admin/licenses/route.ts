@@ -4,26 +4,11 @@ import { recordAudit } from "@/lib/audit";
 import { ApiError } from "@/lib/license/errors";
 import { upsertCustomer, upsertLicense, type LicenseInput } from "@/lib/license/licensing";
 import { withLicenseAdmin } from "@/lib/license/admin";
+import { decodeCursor, encodeCursor } from "@/lib/license/cursor";
 
 const STATUS_LIST = ["active", "past_due", "canceled", "revoked"] as const;
 const DEFAULT_PAGE = 50;
 const MAX_PAGE = 200;
-
-/** Opaque cursor for the (updatedAt, id) sort. */
-function encodeCursor(updatedAt: Date, id: string): string {
-  return Buffer.from(JSON.stringify({ u: updatedAt.toISOString(), i: id }), "utf8").toString("base64url");
-}
-
-function decodeCursor(cursor: string): { u: Date; i: string } | null {
-  try {
-    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { u?: string; i?: string };
-    const u = new Date(v.u ?? "");
-    if (!v.i || Number.isNaN(u.getTime())) return null;
-    return { u, i: v.i };
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Lists licenses, newest update first, one page at a time. Filters run on the server, so search and status
@@ -48,7 +33,7 @@ export async function GET(request: Request) {
     const where: Prisma.LicenseWhereInput = {
       ...scope,
       ...(status && (STATUS_LIST as readonly string[]).includes(status) ? { status: status as LicenseStatus } : {}),
-      ...(cursor ? { OR: [{ updatedAt: { lt: cursor.u } }, { updatedAt: cursor.u, id: { lt: cursor.i } }] } : {}),
+      ...(cursor ? { OR: [{ updatedAt: { lt: cursor.t } }, { updatedAt: cursor.t, id: { lt: cursor.id } }] } : {}),
     };
 
     const [rows, grouped] = await Promise.all([
