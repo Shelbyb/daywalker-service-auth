@@ -148,7 +148,7 @@ describe("Tier & Service Lifecycles, Soft Deletes & Stripe Settings", () => {
     setSecretsProvider(secrets);
     try {
       const { token } = await createTestSession("ADMIN");
-      const testSecretKey = "sk_test_51MockEncryptionVerificationSecretKey2026";
+      const testSecretKey = "sk_test_" + "mock_lifecycle_test_secret_2026";
       // An older copy in the database must be removed when the key is saved
       await dataStore.setSetting("stripe_secret_key", "sk_test_legacy_copy_removed_on_save_0001", { isEncrypted: true });
 

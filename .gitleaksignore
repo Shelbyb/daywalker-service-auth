@@ -1,0 +1,11 @@
+# Known test values that appear in the git history. Not live credentials. See the PR that added this file.
+# Stripe test-mode secret keys used in lifecycle tests and the in-memory default
+cca2c0339c1ed93c3c0890cb1de7cd5329278827:src/tests/lifecycle-and-stripe.test.ts:stripe-access-token:151
+30f6df9f8f3edd153f909136f59ce23da383d97d:src/tests/lifecycle-and-stripe.test.ts:stripe-access-token:145
+30f6df9f8f3edd153f909136f59ce23da383d97d:src/lib/data-store.ts:stripe-access-token:191
+# Deterministic license-key assertion in the consumer contract test
+ba7823d2c495ee4c8a9a0fbab13a2499125fca4e:src/tests/consumer-contract.test.ts:generic-api-key:35
+# Docs example salt, replaced by a placeholder on this branch
+a4d6e11e31394f4750c2d65e66f4e1a511f31234:src/lib/docs/guides/config-bundles.ts:generic-api-key:96
+# Public signing test vector shared with the SDK. Must match byte for byte.
+5cb8337c5298d927967cd3c45c88354b7da2234d:src/tests/fixtures/signing-v1.json:generic-api-key:4
