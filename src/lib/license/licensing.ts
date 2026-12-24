@@ -3,7 +3,7 @@ import type { License, LicenseCustomer, LicenseProduct, Prisma, PrismaClient } f
 import { verify, type EntitlementClaims, type LicenseStatus } from "@daywalker/license-tokens";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { digestsEqual, keyedHash, newId, newLicenseKey, normalizeLicenseKey, sha256 } from "./crypto";
+import { digestsEqual, keyedHash, newId, newLicenseKey, normalizeLicenseKey } from "./crypto";
 import { signEntitlement, publicJwksFromConfig } from "./signing";
 import { publishEvent } from "./webhooks";
 
@@ -370,16 +370,8 @@ async function createRefreshToken(ctx: Ctx, licenseId: string, deviceId: string,
 
 const randomToken = () => crypto.randomBytes(32).toString("base64url");
 
-/**
- * Refresh tokens are stored as an HMAC under the license pepper, so a database copy alone cannot be checked
- * offline. Rows written before this change hold an unkeyed SHA-256. They are still accepted and are replaced
- * when the token rotates. They expire within the refresh TTL, after which the unkeyed path is unused.
- */
+/** Refresh tokens are stored as an HMAC under the license pepper, so a database copy alone cannot be checked offline. */
 const refreshTokenHash = (pepper: Buffer, token: string) => keyedHash(pepper, token);
-
-function refreshTokenMatches(pepper: Buffer, stored: string, token: string) {
-  return digestsEqual(refreshTokenHash(pepper, token), stored) || digestsEqual(sha256(token), stored);
-}
 
 const REFRESH_RE = /^(rft_[a-z0-9]{16})\.([A-Za-z0-9_-]{43})$/;
 
@@ -410,7 +402,7 @@ export async function refreshDesktop(ctx: Ctx, input: { refresh_token: string; d
   const m = REFRESH_RE.exec(input.refresh_token);
   if (!m) throw new ApiError("invalid_token", "refresh token is not valid");
   const row = await ctx.db.licenseRefreshToken.findUnique({ where: { id: m[1] } });
-  if (!row || !refreshTokenMatches(ctx.config.keyPepper, row.tokenHash, input.refresh_token)) {
+  if (!row || !digestsEqual(refreshTokenHash(ctx.config.keyPepper, input.refresh_token), row.tokenHash)) {
     throw new ApiError("invalid_token", "refresh token is not valid");
   }
   if (row.revokedAt && row.replacedBy === null) {

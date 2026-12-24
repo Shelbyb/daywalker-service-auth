@@ -70,15 +70,12 @@ describe("refresh tokens are stored as a keyed hash", () => {
     assert.notEqual(row.tokenHash, sha256(next));
   });
 
-  it("a row still holding the old unkeyed digest is accepted, and rotates to a keyed row", async () => {
+  it("a row still holding the old unkeyed digest is refused", async () => {
     const { refresh_token, device_id } = await activated();
     const id = refresh_token.split(".")[0];
     await prisma.licenseRefreshToken.update({ where: { id }, data: { tokenHash: sha256(refresh_token) } });
     const res = await refresh(refresh_token, device_id);
-    assert.equal(res.statusCode, 200, "a token issued before this change still works");
-    const next = res.json().refresh_token as string;
-    const nextRow = await prisma.licenseRefreshToken.findUniqueOrThrow({ where: { id: next.split(".")[0] } });
-    assert.notEqual(nextRow.tokenHash, sha256(next));
+    assert.equal(res.statusCode, 401, "the unkeyed form is no longer accepted");
   });
 
   it("a wrong token with a matching id is refused", async () => {

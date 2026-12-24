@@ -1,8 +1,7 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { harness, seed, bearer, ISO, type Harness, type Seeded } from "./license-api-helpers";
-import { dispatchDue, openWebhookSecret, parseSignatureHeader, upgradeLegacyWebhookSecrets } from "../lib/license/webhooks";
-import { encryptAtRest } from "../lib/license/crypto";
+import { dispatchDue, openWebhookSecret, parseSignatureHeader } from "../lib/license/webhooks";
 import { signPayload } from "../lib/license/crypto";
 
 let h: Harness;
@@ -157,20 +156,6 @@ describe("outbound vendor webhooks", () => {
     const ep = await endpoint();
     const row = await h.db.licenseWebhookEndpoint.findUnique({ where: { id: ep.id } });
     assert.ok(!row!.secretEnc.includes(ep.secret));
-    assert.equal(openWebhookSecret(row!.secretEnc, h.config.webhookEncryptionKey), ep.secret);
-  });
-
-  it("upgrades a legacy webhook secret to the platform format, once, and keeps it readable", async () => {
-    const ep = await endpoint();
-    // Write the pre-merge form directly: the webhook key's own encryption, as older rows hold it.
-    const legacy = encryptAtRest(ep.secret, h.config.webhookEncryptionKey);
-    await h.db.licenseWebhookEndpoint.update({ where: { id: ep.id }, data: { secretEnc: legacy } });
-    assert.equal(openWebhookSecret(legacy, h.config.webhookEncryptionKey), ep.secret, "legacy row still reads");
-
-    assert.equal(await upgradeLegacyWebhookSecrets(h.db, h.config.webhookEncryptionKey), 1);
-    const upgraded = await h.db.licenseWebhookEndpoint.findUnique({ where: { id: ep.id } });
-    assert.notEqual(upgraded!.secretEnc, legacy, "row was rewritten");
-    assert.equal(openWebhookSecret(upgraded!.secretEnc, h.config.webhookEncryptionKey), ep.secret, "upgraded row reads");
-    assert.equal(await upgradeLegacyWebhookSecrets(h.db, h.config.webhookEncryptionKey), 0, "second run is a no-op");
+    assert.equal(openWebhookSecret(row!.secretEnc), ep.secret);
   });
 });

@@ -29,7 +29,6 @@ describe("license admin list pagination", () => {
     setSecretsProvider(
       new MemorySecrets({
         [SECRET_NAMES.licenseSigningKeys]: signingJwks(),
-        [SECRET_NAMES.licenseWebhookKey]: crypto.randomBytes(32).toString("base64url"),
         [SECRET_NAMES.licenseKeyPepper]: crypto.randomBytes(32).toString("base64url"),
       })
     );
