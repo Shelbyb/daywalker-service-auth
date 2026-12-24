@@ -1,0 +1,204 @@
+name: Terraform platform (production)
+
+# Manual only. action=plan shows the plan. action=apply applies that same
+# plan. Apply runs only from main, only for Shelbyb, and only with the
+# confirmation text. Upstream values are read from production state.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan or apply"
+        type: choice
+        options: [plan, apply]
+        default: plan
+      confirm:
+        description: 'Type apply-production to apply. Leave empty for plan.'
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform-platform-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_IN_AUTOMATION: "1"
+  TF_VERSION: "1.10.5"
+  TF_SHA256: "0566a24f5332098b15716ebc394be503f4094acba5ba529bf5eb0698ed5e2a90"
+  STATE_BUCKET: "daywalker-terraform-state-898310714972"
+
+jobs:
+  guard:
+    name: Check request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse unless allowed
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.action }}" = "apply" ]; then
+            if [ "${{ github.ref }}" != "refs/heads/main" ]; then echo "::error::Apply only from main."; exit 1; fi
+            if [ "${{ github.actor }}" != "Shelbyb" ]; then echo "::error::Only Shelbyb can apply."; exit 1; fi
+            if [ "${{ inputs.confirm }}" != "apply-production" ]; then echo "::error::Type apply-production to apply."; exit 1; fi
+          fi
+
+  plan:
+    name: Plan platform
+    needs: guard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/platform
+    env:
+      ROLE_ARN: arn:aws:iam::898310714972:role/daywalker-tf-platform
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Terraform (checksum verified)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o terraform.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          echo "${TF_SHA256}  terraform.zip" | sha256sum -c -
+          unzip -o terraform.zip -d "$RUNNER_TEMP/tf" && rm terraform.zip
+          echo "$RUNNER_TEMP/tf" >> "$GITHUB_PATH"
+
+      - name: Assume platform role (GitHub OIDC, AWS CLI)
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "tf-platform-${{ github.run_id }}" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          {
+            echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')"
+            echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')"
+            echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')"
+          } >> "$GITHUB_ENV"
+          rm -f creds.json
+          export $(grep -E '^AWS_' "$GITHUB_ENV" | xargs)
+          aws sts get-caller-identity --query Arn --output text
+
+      - name: Write backend and variables from upstream state
+        run: |
+          set -euo pipefail
+          aws s3 cp "s3://${STATE_BUCKET}/daywalker/network/production.tfstate" network.json >/dev/null
+          aws s3 cp "s3://${STATE_BUCKET}/daywalker/edge/production.tfstate" edge.json >/dev/null
+          python3 - <<'PY' > upstream.env
+          import json
+          n = {k: v.get("value") for k, v in json.load(open("network.json"))["outputs"].items()}
+          e = {k: v.get("value") for k, v in json.load(open("edge.json"))["outputs"].items()}
+          print("VPC_ID=" + n["vpc_id"])
+          print("VPC_CIDR=" + n["vpc_cidr"])
+          print("PRIVATE_SUBNETS=" + json.dumps(n["private_subnet_ids"]))
+          print("TARGET_GROUP_ARN=" + e["target_group_arn"])
+          print("LB_SG_ID=" + e["load_balancer_security_group_id"])
+          print("EDGE_SECRET_ARN=" + e["edge_secret_arn"])
+          PY
+          . ./upstream.env
+          cat > production.tfvars <<EOF
+          environment                     = "production"
+          app_public_url                  = "https://auth.daywalker.dev"
+          vpc_id                          = "${VPC_ID}"
+          vpc_cidr                        = "${VPC_CIDR}"
+          private_subnet_ids              = ${PRIVATE_SUBNETS}
+          target_group_arn                = "${TARGET_GROUP_ARN}"
+          load_balancer_security_group_id = "${LB_SG_ID}"
+          edge_secret_arn                 = "${EDGE_SECRET_ARN}"
+          app_image                       = "898310714972.dkr.ecr.us-east-1.amazonaws.com/daywalker-production:bootstrap"
+          EOF
+
+          cat > backend-production.hcl <<EOF
+          bucket       = "${STATE_BUCKET}"
+          key          = "daywalker/platform/production.tfstate"
+          region       = "us-east-1"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+
+      - run: terraform init -input=false -backend-config=backend-production.hcl
+      - run: terraform validate
+      - run: terraform plan -input=false -var-file=production.tfvars -out=tfplan
+      - name: Plan summary
+        run: terraform show -no-color tfplan | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-platform
+          path: infra/platform/tfplan
+          retention-days: 7
+
+  apply:
+    name: Apply platform
+    needs: plan
+    if: inputs.action == 'apply' && inputs.confirm == 'apply-production' && github.actor == 'Shelbyb' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/platform
+    env:
+      ROLE_ARN: arn:aws:iam::898310714972:role/daywalker-tf-platform
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Terraform (checksum verified)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o terraform.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          echo "${TF_SHA256}  terraform.zip" | sha256sum -c -
+          unzip -o terraform.zip -d "$RUNNER_TEMP/tf" && rm terraform.zip
+          echo "$RUNNER_TEMP/tf" >> "$GITHUB_PATH"
+
+      - name: Assume platform role (GitHub OIDC, AWS CLI)
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "apply-platform-${{ github.run_id }}" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          {
+            echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')"
+            echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')"
+            echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')"
+          } >> "$GITHUB_ENV"
+          rm -f creds.json
+          export $(grep -E '^AWS_' "$GITHUB_ENV" | xargs)
+          aws sts get-caller-identity --query Arn --output text
+
+      - name: Write backend and variables from upstream state
+        run: |
+          set -euo pipefail
+          aws s3 cp "s3://${STATE_BUCKET}/daywalker/network/production.tfstate" network.json >/dev/null
+          aws s3 cp "s3://${STATE_BUCKET}/daywalker/edge/production.tfstate" edge.json >/dev/null
+          python3 - <<'PY' > upstream.env
+          import json
+          n = {k: v.get("value") for k, v in json.load(open("network.json"))["outputs"].items()}
+          e = {k: v.get("value") for k, v in json.load(open("edge.json"))["outputs"].items()}
+          print("VPC_ID=" + n["vpc_id"])
+          print("VPC_CIDR=" + n["vpc_cidr"])
+          print("PRIVATE_SUBNETS=" + json.dumps(n["private_subnet_ids"]))
+          print("TARGET_GROUP_ARN=" + e["target_group_arn"])
+          print("LB_SG_ID=" + e["load_balancer_security_group_id"])
+          print("EDGE_SECRET_ARN=" + e["edge_secret_arn"])
+          PY
+          . ./upstream.env
+          cat > production.tfvars <<EOF
+          environment                     = "production"
+          app_public_url                  = "https://auth.daywalker.dev"
+          vpc_id                          = "${VPC_ID}"
+          vpc_cidr                        = "${VPC_CIDR}"
+          private_subnet_ids              = ${PRIVATE_SUBNETS}
+          target_group_arn                = "${TARGET_GROUP_ARN}"
+          load_balancer_security_group_id = "${LB_SG_ID}"
+          edge_secret_arn                 = "${EDGE_SECRET_ARN}"
+          app_image                       = "898310714972.dkr.ecr.us-east-1.amazonaws.com/daywalker-production:bootstrap"
+          EOF
+
+          cat > backend-production.hcl <<EOF
+          bucket       = "${STATE_BUCKET}"
+          key          = "daywalker/platform/production.tfstate"
+          region       = "us-east-1"
+          encrypt      = true
+          use_lockfile = true
+          EOF
+
+      - run: terraform init -input=false -backend-config=backend-production.hcl
+      - run: terraform plan -input=false -var-file=production.tfvars -out=tfplan
+      - run: terraform apply -input=false tfplan
