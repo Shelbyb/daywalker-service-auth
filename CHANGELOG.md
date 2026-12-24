@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## License service in the platform app
+
+- The license service (formerly `apps/license-api`, a separate Fastify and Drizzle service) now runs inside the platform app and is served at `/v1/*`. Its data moved to Prisma `license_*` tables. The old license tables are dropped by the migration `20261224120000_license_service_port`; nothing in the platform read them.
+- Signing keys and the webhook encryption key are read from Secrets Manager (`daywalker/license/*`), not environment variables.
+- Admin > Licenses: create accounts, products and API keys; create licenses; review devices; create activation keys; remove seats; sign out all devices; revoke.
+- Fixed: re-activating a device no longer revokes the refresh token it was just issued.
+
 ## Release pipeline: approval-gated tag and deploy
 
 - `release.yml` is the only deploy path. A merge to `main` runs the unit tests, then waits for approval in the `release` environment to create the tag and GitHub release from the changelog. A second approval in the `production` environment deploys that tag.
