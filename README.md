@@ -615,7 +615,7 @@ Stripe needs two webhook endpoints, one per kind of event:
 | Connect | `https://<your-domain>/api/v1/webhooks/stripe-connect` | Events on connected accounts |
 
 1. In **Admin → Settings → Stripe Credentials**, save your publishable and secret keys (`sk_test_…` for sandbox, `sk_live_…` for real charges) and click **Test Stripe Connection**.
-2. In the Stripe Dashboard → Developers → Webhooks, create both endpoints above. For the platform endpoint, subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated` and `customer.subscription.deleted`. For the Connect endpoint, subscribe to `checkout.session.completed` and `account.updated`.
+2. In the Stripe Dashboard → Developers → Webhooks, create both endpoints above. For the platform endpoint, subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated` and `customer.subscription.deleted`. For the Connect endpoint, subscribe to `checkout.session.completed`, `customer.subscription.updated` and `customer.subscription.deleted`.
 3. In **Admin → Settings → Webhook Endpoints**, open each tab and paste that endpoint's signing secret (`whsec_…`).
 
 Without a Stripe key, paid checkouts are simulated in development and refused in production.
