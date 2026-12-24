@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
+import { CreateApplicationDialog } from "@/components/applications/CreateApplicationDialog";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
 type PageRow = {
@@ -25,6 +27,12 @@ const STATUS_LABEL: Record<string, string> = {
 export default function PagesListPage() {
   const [pages, setPages] = useState<PageRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // The dashboard links here with ?new=1 to open the create dialog straight away
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("new") === "1") setCreating(true);
+  }, []);
 
   useEffect(() => {
     fetch("/api/v1/applications", { credentials: "same-origin" })
@@ -39,20 +47,29 @@ export default function PagesListPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <div>
-        <h1 className="text-2xl font-semibold text-white">Applications and pages</h1>
-        <p className="text-sm text-slate-400">
-          Each application&apos;s hosted storefront. Open one to preview it, customize it, or connect your own domain.
-        </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold text-white">Applications and pages</h1>
+            <p className="text-sm text-slate-400">
+              Each application&apos;s hosted storefront. Open one to preview it, customize it, or connect your own domain.
+            </p>
+          </div>
+          <Button onClick={() => setCreating(true)}>New application</Button>
+        </div>
       </div>
+      <CreateApplicationDialog isOpen={creating} onClose={() => setCreating(false)} />
 
       {error && <p className="text-sm text-red-400">{error}</p>}
       {!error && pages === null && <p className="text-sm text-slate-400">Loading…</p>}
       {pages && pages.length === 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>No pages yet</CardTitle>
-            <CardDescription>Create an application and its pages appear here.</CardDescription>
+            <CardTitle>No applications yet</CardTitle>
+            <CardDescription>Create an application to get its storefront and hosted address.</CardDescription>
           </CardHeader>
+          <div className="p-4">
+            <Button onClick={() => setCreating(true)}>New application</Button>
+          </div>
         </Card>
       )}
 
