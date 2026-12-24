@@ -249,3 +249,26 @@ resource "aws_appautoscaling_policy" "cpu" {
     }
   }
 }
+
+# Adopt the outbound rules that an earlier apply already created on the app group. Without these,
+# apply tries to create them again and fails with InvalidPermission.Duplicate. Remove this block once
+# the rules are in state.
+import {
+  to = aws_security_group_rule.app_https_egress
+  id = "${aws_security_group.app.id}_egress_tcp_443_443_0.0.0.0/0"
+}
+
+import {
+  to = aws_security_group_rule.app_postgres_egress
+  id = "${aws_security_group.app.id}_egress_tcp_5432_5432_10.20.0.0/16"
+}
+
+import {
+  to = aws_security_group_rule.app_smtp_egress["587"]
+  id = "${aws_security_group.app.id}_egress_tcp_587_587_0.0.0.0/0"
+}
+
+import {
+  to = aws_security_group_rule.app_smtp_egress["465"]
+  id = "${aws_security_group.app.id}_egress_tcp_465_465_0.0.0.0/0"
+}
