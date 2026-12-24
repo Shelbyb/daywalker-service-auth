@@ -97,6 +97,30 @@ describe("inbound vendor webhooks", () => {
 });
 
 describe("outbound vendor webhooks", () => {
+  it("two dispatchers running at once send each due delivery once", async () => {
+    const ep = await endpoint();
+    await h.app.inject({ method: "PUT", url: "/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
+    const pending = await h.db.licenseWebhookDelivery.count({ where: { endpointId: ep.id, deliveredAt: null } });
+    assert.ok(pending >= 1);
+
+    const sentTo: string[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const headers = init.headers as Record<string, string>;
+      sentTo.push(headers["webhook-id"]);
+      // Hold the request open so the second dispatcher runs while this delivery is in flight.
+      await new Promise((r) => setTimeout(r, 50));
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+
+    const ctx = { db: h.db, config: h.config, now: () => new Date(h.clock.now) };
+    await Promise.all([dispatchDue(ctx, fetchImpl), dispatchDue(ctx, fetchImpl)]);
+
+    const ids = new Set(sentTo);
+    assert.equal(sentTo.length, ids.size, "no delivery id was sent twice");
+    const stillPending = await h.db.licenseWebhookDelivery.count({ where: { endpointId: ep.id, deliveredAt: null } });
+    assert.equal(stillPending, 0);
+  });
+
   it("queues an event, signs it, and retries with the same event id until delivered", async () => {
     const ep = await endpoint();
     await h.app.inject({ method: "PUT", url: "/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
