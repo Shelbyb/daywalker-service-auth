@@ -76,7 +76,7 @@ export async function getStorefront(uuid: string) {
     where: { uuid },
     include: {
       branding: true,
-      plans: { where: { status: "ACTIVE" }, orderBy: { monthlyPriceCents: "asc" } },
+      plans: { where: { status: "ACTIVE" }, orderBy: { monthlyPriceCents: "asc" }, include: { planFeatures: true } },
       features: { orderBy: { sortOrder: "asc" } },
     },
   });
@@ -94,7 +94,10 @@ export async function getStorefront(uuid: string) {
     },
     // Buyer-facing text only: the key the application checks is never sent to buyers
     features: app.features.map((f) => ({ displayName: f.displayName, description: f.description })),
-    plans: app.plans.map((p) => ({
+    plans: app.plans.map((p) => {
+      // One flag per catalog feature, in catalog order. null means the plan has no feature assignments yet.
+      const included = p.planFeatures.length > 0 ? new Set(p.planFeatures.map((f) => f.featureKey)) : null;
+      return {
       id: p.id,
       name: p.name,
       description: p.description,
@@ -108,7 +111,9 @@ export async function getStorefront(uuid: string) {
       monthlyUniqueUsers: p.monthlyUniqueUsers,
       seats: p.seats,
       features: p.features,
+      includes: included ? app.features.map((f) => included.has(f.key)) : null,
       isDefault: p.isDefault,
-    })),
+      };
+    }),
   };
 }

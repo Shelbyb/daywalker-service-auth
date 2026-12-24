@@ -21,6 +21,8 @@ export interface StorefrontPlan {
   monthlyRequests?: number | null;
   requestsPerHour?: number | null;
   monthlyUniqueUsers?: number | null;
+  /** One flag per feature in data.features, in the same order. null when the plan has no assignments yet. */
+  includes?: boolean[] | null;
 }
 
 export interface StorefrontData {
@@ -115,7 +117,7 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
               {plan.seats !== undefined && plan.seats !== null && <p className="sf-seats">Up to {plan.seats} {plan.seats === 1 ? "seat" : "seats"}</p>}
               {!free && plan.trialDays > 0 && <p className="sf-trial">{plan.trialDays}-day free trial, card required, no charge until it ends</p>}
               <ul className="sf-features">
-                {plan.features.map((f) => <li key={f}>{f}</li>)}
+                {planBullets(data, plan).map((f) => <li key={f}>{f}</li>)}
               </ul>
               {free ? (
                 <CheckoutButton apiBase={apiBase} applicationUuid={data.application.uuid} planId={plan.id} interval="month" accessToken={accessToken} useSessionCookie={buyerSignedIn === true} label="Get started" />
@@ -127,7 +129,7 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
         })}
       </ul>
 
-      {data.plans.length > 1 && <FeatureMatrix plans={data.plans} />}
+      {data.plans.length > 1 && <FeatureMatrix plans={data.plans} catalog={data.features ?? []} />}
     </section>
   );
 }
@@ -140,8 +142,24 @@ const LIMIT_ROWS: Array<{ key: "seats" | "monthlyRequests" | "requestsPerHour" |
 ];
 
 /** Compares plans row by row: licensing limits first, then every feature any plan includes. */
-function FeatureMatrix({ plans }: { plans: StorefrontPlan[] }) {
-  const features = Array.from(new Set(plans.flatMap((p) => p.features)));
+/** Bullets for a plan card: the catalog features it includes, or its own list before any assignments exist. */
+function planBullets(data: StorefrontData, plan: StorefrontPlan): string[] {
+  if (plan.includes && data.features) {
+    return data.features.filter((_, i) => plan.includes?.[i]).map((f) => f.displayName);
+  }
+  return plan.features;
+}
+
+/**
+ * Compares plans row by row. Rows come from the application's feature catalog, so every tier is
+ * built from the same list. Before any catalog exists, the plans' own feature lists are used.
+ */
+function FeatureMatrix({ plans, catalog }: { plans: StorefrontPlan[]; catalog: Array<{ displayName: string }> }) {
+  const legacy = Array.from(new Set(plans.flatMap((p) => p.features)));
+  const rows: Array<{ label: string; has: (p: StorefrontPlan) => boolean }> =
+    catalog.length > 0
+      ? catalog.map((f, i) => ({ label: f.displayName, has: (p: StorefrontPlan) => Boolean(p.includes?.[i]) }))
+      : legacy.map((f) => ({ label: f, has: (p: StorefrontPlan) => p.features.includes(f) }));
   const limitText = (v: number | null | undefined) => (v === undefined || v === null ? "Unlimited" : v.toLocaleString());
   return (
     <div className="sf-matrix-wrap">
@@ -164,11 +182,11 @@ function FeatureMatrix({ plans }: { plans: StorefrontPlan[] }) {
               ))}
             </tr>
           ))}
-          {features.map((f) => (
-            <tr key={f}>
-              <th scope="row">{f}</th>
+          {rows.map((row) => (
+            <tr key={row.label}>
+              <th scope="row">{row.label}</th>
               {plans.map((p) => (
-                <td key={p.id}>{p.features.includes(f) ? <span className="sf-yes" aria-label="Included">✓</span> : <span className="sf-no" aria-label="Not included">–</span>}</td>
+                <td key={p.id}>{row.has(p) ? <span className="sf-yes" aria-label="Included">✓</span> : <span className="sf-no" aria-label="Not included">–</span>}</td>
               ))}
             </tr>
           ))}

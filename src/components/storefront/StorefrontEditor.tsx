@@ -5,6 +5,7 @@ import { Storefront, type StorefrontData } from "@/components/storefront/Storefr
 import { CheckoutView, OrderCompleteView } from "@/components/storefront/OrderViews";
 import "@/components/storefront/storefront.css";
 import { CustomDomainCard } from "@/components/storefront/CustomDomainCard";
+import { PlanMatrixCard } from "@/components/storefront/PlanMatrixCard";
 import { STYLE_PRESETS, STYLE_PRESET_LABELS, resolveStylePreset, type StylePreset } from "@/lib/storefront-presets";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
@@ -38,6 +39,8 @@ export function StorefrontEditor({ id }: { id: string }) {
   const [view, setView] = useState<PreviewView>("store");
   const [addresses, setAddresses] = useState<Addresses | null>(null);
   const [features, setFeatures] = useState<FeatureDraft[] | null>(null);
+  const [plans, setPlans] = useState<Array<{ id: string; name: string }> | null>(null);
+  const [assignments, setAssignments] = useState<Record<string, string[]> | null>(null);
   const [featuresSaved, setFeaturesSaved] = useState<string>("[]");
   const [logoBusy, setLogoBusy] = useState(false);
 
@@ -80,6 +83,12 @@ export function StorefrontEditor({ id }: { id: string }) {
         const list: FeatureDraft[] = d.features.map((f) => ({ displayName: f.displayName, description: f.description, key: f.key }));
         setFeatures(list);
         setFeaturesSaved(JSON.stringify(list));
+        const [plansRes, assignRes] = await Promise.all([
+          fetch(`/api/v1/applications/${id}/plans`, { credentials: "same-origin" }),
+          fetch(`/api/v1/applications/${id}/plan-features`, { credentials: "same-origin" }),
+        ]);
+        if (plansRes.ok) setPlans(((await plansRes.json()).plans ?? []) as Array<{ id: string; name: string }>);
+        if (assignRes.ok) setAssignments(((await assignRes.json()).assignments ?? {}) as Record<string, string[]>);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load the storefront");
       }
@@ -344,6 +353,13 @@ export function StorefrontEditor({ id }: { id: string }) {
           )}
         </div>
       </Card>
+      <PlanMatrixCard
+        applicationId={id}
+        features={(features ?? []).filter((f) => f.key.trim())}
+        plans={plans}
+        assignments={assignments}
+        onAssignmentsChange={setAssignments}
+      />
       <Card>
         <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Storefront</CardTitle>
