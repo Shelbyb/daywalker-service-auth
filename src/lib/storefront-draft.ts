@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { normalizeBranding } from "@/lib/storefront";
 import { validateFeatures, type FeatureInput } from "@/lib/features";
+import { resolveStylePreset, type StylePreset } from "@/lib/storefront-presets";
 
 export type DraftFeature = FeatureInput;
 
@@ -10,6 +11,7 @@ export interface StorefrontDraftData {
   accentColor: string | null;
   logoUrl: string | null;
   logoBlurDataUrl: string | null;
+  stylePreset: StylePreset;
   features: DraftFeature[];
 }
 
@@ -19,6 +21,7 @@ type DraftRow = {
   accentColor: string | null;
   logoUrl: string | null;
   logoBlurDataUrl: string | null;
+  stylePreset: string | null;
   features: unknown;
 };
 
@@ -30,6 +33,7 @@ function fromRow(row: DraftRow): StorefrontDraftData {
     accentColor: row.accentColor,
     logoUrl: row.logoUrl,
     logoBlurDataUrl: row.logoBlurDataUrl,
+    stylePreset: resolveStylePreset(row.stylePreset),
     features: features.map((f) => ({ displayName: f.displayName, description: f.description, key: f.key, sortOrder: f.sortOrder })),
   };
 }
@@ -62,6 +66,7 @@ export async function getOrCreateDraft(applicationId: string): Promise<Storefron
       accentColor: app.branding?.accentColor ?? null,
       logoUrl: app.branding?.logoUrl ?? null,
       logoBlurDataUrl: app.branding?.logoUrl ? (app.branding?.logoBlurDataUrl ?? null) : null,
+      stylePreset: app.branding?.stylePreset ?? null,
       features: app.features,
     },
   });
@@ -71,9 +76,9 @@ export async function getOrCreateDraft(applicationId: string): Promise<Storefron
 /** Saves the text, colors and features. The logo is changed only by its own upload. */
 export async function saveDraft(
   applicationId: string,
-  input: { displayName?: unknown; primaryColor?: unknown; accentColor?: unknown; features?: unknown }
+  input: { displayName?: unknown; primaryColor?: unknown; accentColor?: unknown; stylePreset?: unknown; features?: unknown }
 ): Promise<{ ok: true; draft: StorefrontDraftData } | { ok: false; message: string }> {
-  const branding = normalizeBranding({ displayName: input.displayName, primaryColor: input.primaryColor, accentColor: input.accentColor });
+  const branding = normalizeBranding({ displayName: input.displayName, primaryColor: input.primaryColor, accentColor: input.accentColor, stylePreset: input.stylePreset });
   if (!branding.ok) return branding;
   const features = validateFeatures(input.features);
   if (!features.ok) return features;
@@ -86,6 +91,7 @@ export async function saveDraft(
       displayName: branding.value.displayName,
       primaryColor: branding.value.primaryColor,
       accentColor: branding.value.accentColor,
+      stylePreset: branding.value.stylePreset,
       features: features.features,
     },
   });
@@ -110,6 +116,7 @@ export async function publishDraft(applicationId: string): Promise<StorefrontDra
         accentColor: draft.accentColor,
         logoUrl: draft.logoUrl,
         logoBlurDataUrl: draft.logoBlurDataUrl,
+        stylePreset: draft.stylePreset,
       },
       create: {
         applicationId,
@@ -118,6 +125,7 @@ export async function publishDraft(applicationId: string): Promise<StorefrontDra
         accentColor: draft.accentColor,
         logoUrl: draft.logoUrl,
         logoBlurDataUrl: draft.logoBlurDataUrl,
+        stylePreset: draft.stylePreset,
       },
     }),
     prisma.applicationFeature.deleteMany({ where: { applicationId } }),

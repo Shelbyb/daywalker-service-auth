@@ -5,10 +5,11 @@ import { Storefront, type StorefrontData } from "@/components/storefront/Storefr
 import { CheckoutView, OrderCompleteView } from "@/components/storefront/OrderViews";
 import "@/components/storefront/storefront.css";
 import { CustomDomainCard } from "@/components/storefront/CustomDomainCard";
+import { STYLE_PRESETS, STYLE_PRESET_LABELS, resolveStylePreset, type StylePreset } from "@/lib/storefront-presets";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
-type Draft = { displayName: string; primaryColor: string; accentColor: string };
+type Draft = { displayName: string; primaryColor: string; accentColor: string; stylePreset: StylePreset };
 type PreviewView = "store" | "checkout" | "complete";
 type FeatureDraft = { displayName: string; description: string; key: string };
 type Addresses = { url: string; previewUrl: string; services: Array<{ name: string; slug: string; url: string | null }> };
@@ -61,17 +62,18 @@ export function StorefrontEditor({ id }: { id: string }) {
         const draftRes = await fetch(`/api/v1/applications/${id}/draft`, { credentials: "same-origin" });
         if (!draftRes.ok) throw new Error("Could not load the draft");
         const { draft: d } = (await draftRes.json()) as {
-          draft: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl: string | null; features: FeatureDraft[] };
+          draft: { displayName: string; primaryColor: string | null; accentColor: string | null; stylePreset: string | null; logoUrl: string | null; logoBlurDataUrl: string | null; features: FeatureDraft[] };
         };
         // The editor edits the draft; the plans come from the live storefront
         setData({
           ...store,
-          branding: { ...store.branding, displayName: d.displayName, primaryColor: d.primaryColor, accentColor: d.accentColor, logoUrl: d.logoUrl, logoBlurDataUrl: d.logoBlurDataUrl },
+          branding: { ...store.branding, displayName: d.displayName, primaryColor: d.primaryColor, accentColor: d.accentColor, stylePreset: resolveStylePreset(d.stylePreset), logoUrl: d.logoUrl, logoBlurDataUrl: d.logoBlurDataUrl },
         });
         const start: Draft = {
           displayName: d.displayName,
           primaryColor: d.primaryColor ?? "#1f2937",
           accentColor: d.accentColor ?? "#2563eb",
+          stylePreset: resolveStylePreset(d.stylePreset),
         };
         setDraft(start);
         setSaved(start);
@@ -91,7 +93,7 @@ export function StorefrontEditor({ id }: { id: string }) {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ displayName: draft.displayName, primaryColor: draft.primaryColor, accentColor: draft.accentColor, features }),
+      body: JSON.stringify({ displayName: draft.displayName, primaryColor: draft.primaryColor, accentColor: draft.accentColor, stylePreset: draft.stylePreset, features }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.message || "Could not save the draft");
@@ -183,6 +185,7 @@ export function StorefrontEditor({ id }: { id: string }) {
       displayName: draft.displayName || data.branding.displayName,
       primaryColor: colorsValid ? draft.primaryColor : data.branding.primaryColor,
       accentColor: colorsValid ? draft.accentColor : data.branding.accentColor,
+      stylePreset: draft.stylePreset,
     },
   };
 
@@ -347,6 +350,25 @@ export function StorefrontEditor({ id }: { id: string }) {
           <CardDescription>Changes appear in the preview as you make them. Save the draft, then publish it to the live storefront.</CardDescription>
         </CardHeader>
         <div className="space-y-4 p-4">
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-slate-300">Style</span>
+            <div role="radiogroup" aria-label="Style preset" className="grid grid-cols-2 gap-2">
+              {STYLE_PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.stylePreset === p}
+                  onClick={() => setDraft({ ...draft, stylePreset: p })}
+                  className={`rounded-lg border p-3 text-left transition ${draft.stylePreset === p ? "border-indigo-500 bg-indigo-500/10" : "border-slate-700 hover:border-slate-500"}`}
+                >
+                  <span className="block text-sm font-semibold text-white">{STYLE_PRESET_LABELS[p].name}</span>
+                  <span className="mt-0.5 block text-xs text-slate-400">{STYLE_PRESET_LABELS[p].description}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500">Applies to pricing, sign-in, checkout and order complete.</p>
+          </div>
           <label className="block text-xs font-semibold text-slate-300">
             Display name
             <input className={inputClass} value={draft.displayName} maxLength={100} onChange={(e) => setDraft({ ...draft, displayName: e.target.value })} />

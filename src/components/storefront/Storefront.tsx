@@ -4,6 +4,7 @@ import { formatPrice } from "./format";
 import { CheckoutButton } from "./CheckoutButton";
 import { BuyerSignIn } from "./BuyerSignIn";
 import { StorefrontLogo } from "./StorefrontLogo";
+import { resolveStylePreset } from "@/lib/storefront-presets";
 
 export interface StorefrontPlan {
   id: string;
@@ -19,7 +20,7 @@ export interface StorefrontPlan {
 
 export interface StorefrontData {
   application: { uuid: string; name: string };
-  branding: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl?: string | null };
+  branding: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl?: string | null; stylePreset?: string | null };
   plans: StorefrontPlan[];
   features?: Array<{ displayName: string; description: string }>;
 }
@@ -61,7 +62,7 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
   const hasAnnual = data.plans.some((p) => p.annualPriceCents !== null);
 
   return (
-    <section style={style} className="sf-root" aria-label={`${data.branding.displayName} plans`}>
+    <section style={style} className="sf-root" data-style={resolveStylePreset(data.branding.stylePreset)} aria-label={`${data.branding.displayName} plans`}>
       <header className="sf-header">
         {data.branding.logoUrl && (optimizeLogo ? <StorefrontLogo src={data.branding.logoUrl} blurDataUrl={data.branding.logoBlurDataUrl} /> : defaultLogo(data.branding.logoUrl))}
         <h2>{data.branding.displayName}</h2>

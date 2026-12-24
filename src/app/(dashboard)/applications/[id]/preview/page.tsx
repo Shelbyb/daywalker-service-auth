@@ -28,12 +28,12 @@ export default function StorefrontDraftPreviewPage({ params }: { params: Promise
         const store = (await storeRes.json()) as StorefrontData;
         const draftRes = await fetch(`/api/v1/applications/${id}/draft`, { credentials: "same-origin" });
         const d = draftRes.ok
-          ? ((await draftRes.json()).draft as { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl: string | null; features: Array<{ displayName: string; description: string }> })
+          ? ((await draftRes.json()).draft as { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl: string | null; stylePreset: string | null; features: Array<{ displayName: string; description: string }> })
           : null;
         const overlaid: StorefrontData = d
           ? {
               ...store,
-              branding: { ...store.branding, displayName: d.displayName, primaryColor: d.primaryColor, accentColor: d.accentColor, logoUrl: d.logoUrl, logoBlurDataUrl: d.logoBlurDataUrl },
+              branding: { ...store.branding, displayName: d.displayName, primaryColor: d.primaryColor, accentColor: d.accentColor, logoUrl: d.logoUrl, logoBlurDataUrl: d.logoBlurDataUrl, stylePreset: d.stylePreset },
               features: d.features.map((f) => ({ displayName: f.displayName, description: f.description })),
             }
           : store;

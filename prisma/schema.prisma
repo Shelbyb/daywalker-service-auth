@@ -636,6 +636,8 @@ model AppBranding {
   logoUrl         String?
   /// Tiny blurred WebP (data URL) shown while the logo loads. Generated when the logo is confirmed.
   logoBlurDataUrl String?
+  /// One of STYLE_PRESETS in src/lib/storefront-presets.ts. NULL means the default preset.
+  stylePreset     String?
   updatedAt       DateTime    @updatedAt
 
   @@map("app_branding")
@@ -686,6 +688,8 @@ model StorefrontDraft {
   accentColor     String?
   logoUrl         String?
   logoBlurDataUrl String?
+  /// One of STYLE_PRESETS in src/lib/storefront-presets.ts. NULL means the default preset.
+  stylePreset     String?
   /// [{ displayName, description, key, sortOrder }], the same shape as ApplicationFeature
   features        Json        @default("[]")
   updatedAt       DateTime    @updatedAt
