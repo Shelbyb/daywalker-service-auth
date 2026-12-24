@@ -55,7 +55,7 @@ jobs:
     env:
       ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/daywalker-tf-platform
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Terraform (checksum verified)
         run: |
@@ -127,7 +127,7 @@ jobs:
       - run: terraform plan -input=false -var-file=production.tfvars -out=tfplan
       - name: Plan summary
         run: terraform show -no-color tfplan | tee "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tfplan-platform
           path: infra/platform/tfplan
@@ -144,7 +144,7 @@ jobs:
     env:
       ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/daywalker-tf-platform
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Terraform (checksum verified)
         run: |

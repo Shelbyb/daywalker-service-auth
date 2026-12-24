@@ -60,7 +60,7 @@ jobs:
       run:
         working-directory: infra/network
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Terraform 1.10.5 (checksum verified)
         run: |
@@ -106,7 +106,7 @@ jobs:
       - run: terraform plan -input=false -var-file=production.tfvars -out=tfplan
       - name: Plan summary
         run: terraform show -no-color tfplan | tee "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tfplan-network
           path: infra/network/tfplan
@@ -121,7 +121,7 @@ jobs:
       run:
         working-directory: infra/network
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Terraform 1.10.5 (checksum verified)
         run: |
