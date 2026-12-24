@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { dataStore } from "@/lib/data-store";
-import { hashToken, isValidTokenFormat } from "@/lib/token";
+import { isValidTokenFormat } from "@/lib/token";
 import { checkRateLimitWindows } from "@/lib/rate-limit";
 import { resolveClientIp } from "@/lib/auth";
 import { verifyCaller } from "@/lib/caller-allowlist";
@@ -56,11 +56,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Hash incoming token
-    const tokenHash = hashToken(token);
-
-    // Lookup token
-    const tokenRecord = await dataStore.findTokenByHash(tokenHash);
+    // Lookup token (hashed with the pepper, with pre-pepper rows upgraded on use)
+    const tokenRecord = await dataStore.findApiTokenByRawKey(token);
     if (!tokenRecord) {
       return NextResponse.json(
         {

@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import { claimOnce } from "./one-time";
 import { dataStore } from "./data-store";
-import { hashToken } from "./token";
 import { resolveSigningKey } from "./signing-keys";
 import { tokenServiceIds } from "./token-services";
 
@@ -141,8 +140,7 @@ export async function verifyHttpSignature(request: Request, rawBody: Buffer | st
   const auth = request.headers.get("authorization") || "";
   if (!/^bearer /i.test(auth)) return fail(401, "MISSING_AUTHORIZATION", "Authorization: Bearer <API key> is required");
   const apiKey = auth.slice(7).trim();
-  const apiKeyHash = hashToken(apiKey);
-  const token = apiKey ? await dataStore.findTokenByHash(apiKeyHash) : null;
+  const token = apiKey ? await dataStore.findApiTokenByRawKey(apiKey) : null;
   if (!token || token.status !== "ACTIVE" || (token.expiresAt && new Date(token.expiresAt).getTime() < Date.now())) {
     return fail(401, "INVALID_API_KEY", "API key is invalid, revoked, or expired");
   }
@@ -197,5 +195,5 @@ export async function verifyHttpSignature(request: Request, rawBody: Buffer | st
   const signatureHash = crypto.createHash("sha256").update(signature).digest("hex");
   if (!(await claimOnce(`daywalker:nonce:${signatureHash}`, NONCE_TTL_SECONDS))) return fail(401, "REPLAY_DETECTED", "Replay detected: this signature was already used");
 
-  return { status: "valid", serviceId: token.serviceId, serviceIds: tokenServiceIds(token), tokenId: token.id, apiKeyHash, keyId: keyid, domain: key.domain };
+  return { status: "valid", serviceId: token.serviceId, serviceIds: tokenServiceIds(token), tokenId: token.id, apiKeyHash: token.tokenHash, keyId: keyid, domain: key.domain };
 }
