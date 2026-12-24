@@ -44,7 +44,6 @@ export function makeConfig(): LicenseConfig {
   return {
     issuer: "https://license.example.com",
     signingKeys: [{ kid: "k1", status: "active", privateJwk }],
-    webhookEncryptionKey: crypto.randomBytes(32),
     keyPepper: TEST_PEPPER,
     refreshTtlSeconds: 30 * 24 * 60 * 60,
     webhookTolerance: 300,
