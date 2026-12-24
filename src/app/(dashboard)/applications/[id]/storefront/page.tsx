@@ -9,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Ca
 
 type Draft = { displayName: string; primaryColor: string; accentColor: string };
 type PreviewView = "store" | "checkout" | "complete";
+type Addresses = { url: string; services: Array<{ name: string; slug: string; url: string | null }> };
 const VIEWS: Array<{ id: PreviewView; label: string }> = [
   { id: "store", label: "Storefront" },
   { id: "checkout", label: "Checkout" },
@@ -33,6 +34,14 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<PreviewView>("store");
+  const [addresses, setAddresses] = useState<Addresses | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/v1/applications/${id}/hosted`, { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => body && setAddresses({ url: body.url, services: body.services ?? [] }))
+      .catch(() => setAddresses(null));
+  }, [id]);
 
   useEffect(() => {
     (async () => {
@@ -99,6 +108,39 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="grid gap-6 p-6 lg:grid-cols-[320px_1fr]">
+      <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Addresses</CardTitle>
+          <CardDescription>Where buyers reach this application and its services.</CardDescription>
+        </CardHeader>
+        <div className="space-y-3 p-4 text-sm">
+          {addresses ? (
+            <>
+              <div>
+                <p className="text-xs font-semibold text-slate-300">Application</p>
+                <a href={addresses.url} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                  {addresses.url}
+                </a>
+              </div>
+              {addresses.services.map((service) => (
+                <div key={service.slug}>
+                  <p className="text-xs font-semibold text-slate-300">{service.name}</p>
+                  {service.url ? (
+                    <a href={service.url} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                      {service.url}
+                    </a>
+                  ) : (
+                    <p className="text-xs text-slate-500">No address yet</p>
+                  )}
+                </div>
+              ))}
+            </>
+          ) : (
+            <p className="text-slate-400">Addresses are unavailable right now.</p>
+          )}
+        </div>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Storefront</CardTitle>
@@ -125,6 +167,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           </Button>
         </div>
       </Card>
+      </div>
 
       <div>
         <p className="mb-2 text-xs text-slate-400">Preview (not saved)</p>

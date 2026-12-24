@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { generateSlug, hostedUrl, HOSTED_BASE_DOMAIN } from "@/lib/hosted-domains";
+import { generateSlug, hostedUrl, HOSTED_BASE_DOMAIN, serviceHostedUrl } from "@/lib/hosted-domains";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -40,10 +40,22 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Internal Server Error", message: "Could not assign a hosted address" }, { status: 500 });
   }
 
+  // Each live service of this application, with the generated address its buyers use
+  const services = await prisma.service.findMany({
+    where: { applicationId: id, isArchived: false, deletedAt: null },
+    select: { name: true, slug: true, hostedSlug: true },
+    orderBy: { name: "asc" },
+  });
+
   return NextResponse.json({
     baseDomain: HOSTED_BASE_DOMAIN,
     url: hostedUrl(slug),
     customDomain: app.customDomain,
     customDomainStatus: app.customDomainStatus,
+    services: services.map((service) => ({
+      name: service.name,
+      slug: service.slug,
+      url: service.hostedSlug ? serviceHostedUrl(service.hostedSlug) : null,
+    })),
   });
 }
