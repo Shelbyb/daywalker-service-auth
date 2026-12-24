@@ -709,13 +709,39 @@ model LicenseAccount {
   @@map("license_accounts")
 }
 
+/// Which surfaces a product serves.
+enum LicenseChannel {
+  web
+  desktop
+  both
+}
+
+/// secret = server-side key; publishable = shipped inside an installed app.
+enum LicenseApiKeyKind {
+  secret
+  publishable
+}
+
+/// active and past_due grant access (past_due only within the grace period). canceled and revoked do not.
+enum LicenseStatus {
+  active
+  past_due
+  canceled
+  revoked
+}
+
+enum LicenseDeviceStatus {
+  active
+  deactivated
+}
+
 /// A product sold by a vendor. `channels` is web | desktop | both.
 model LicenseProduct {
   id                    String          @id
   accountId             String          @map("account_id")
   account               LicenseAccount  @relation(fields: [accountId], references: [id])
   name                  String
-  channels              String
+  channels              LicenseChannel
   desktopEntitlementTtl Int             @default(86400) @map("desktop_entitlement_ttl")
   webEntitlementTtl     Int             @default(900) @map("web_entitlement_ttl")
   pastDueGrace          Int             @default(259200) @map("past_due_grace")
@@ -729,17 +755,18 @@ model LicenseProduct {
 
 /// Secret (server) or publishable (installed app) key. Only the hash is stored.
 model LicenseApiKey {
-  id        String          @id
-  accountId String          @map("account_id")
-  account   LicenseAccount  @relation(fields: [accountId], references: [id])
-  kind      String
-  productId String?         @map("product_id")
-  product   LicenseProduct? @relation(fields: [productId], references: [id])
-  keyHash   String          @unique @map("key_hash")
-  lastFour  String          @map("last_four")
-  revokedAt DateTime?       @map("revoked_at")
-  createdAt DateTime        @default(now()) @map("created_at")
+  id        String            @id
+  accountId String            @map("account_id")
+  account   LicenseAccount    @relation(fields: [accountId], references: [id])
+  kind      LicenseApiKeyKind
+  productId String?           @map("product_id")
+  product   LicenseProduct?   @relation(fields: [productId], references: [id])
+  keyHash   String            @unique @map("key_hash")
+  lastFour  String            @map("last_four")
+  revokedAt DateTime?         @map("revoked_at")
+  createdAt DateTime          @default(now()) @map("created_at")
 
+  @@index([accountId])
   @@map("license_api_keys")
 }
 
@@ -770,7 +797,7 @@ model License {
   plan                   String
   features               String[]              @default([])
   seats                  Int
-  status                 String
+  status                 LicenseStatus
   currentPeriodEnd       DateTime              @map("current_period_end")
   entitlementEpoch       Int                   @default(1) @map("entitlement_epoch")
   createdAt              DateTime              @default(now()) @map("created_at")
@@ -780,6 +807,8 @@ model License {
   refreshTokens          LicenseRefreshToken[]
 
   @@unique([accountId, productId, customerId])
+  @@index([accountId, status])
+  @@index([customerId])
   @@map("licenses")
 }
 
@@ -793,6 +822,7 @@ model LicenseKey {
   revokedAt DateTime? @map("revoked_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
+  @@index([licenseId])
   @@map("license_keys")
 }
 
@@ -805,7 +835,7 @@ model LicenseDevice {
   label         String?
   platform      String?
   appVersion    String?               @map("app_version")
-  status        String
+  status        LicenseDeviceStatus
   lastSeenAt    DateTime              @default(now()) @map("last_seen_at")
   createdAt     DateTime              @default(now()) @map("created_at")
   refreshTokens LicenseRefreshToken[]
@@ -859,6 +889,7 @@ model LicenseWebhookEndpoint {
   createdAt  DateTime                 @default(now()) @map("created_at")
   deliveries LicenseWebhookDelivery[]
 
+  @@index([accountId])
   @@map("license_webhook_endpoints")
 }
 

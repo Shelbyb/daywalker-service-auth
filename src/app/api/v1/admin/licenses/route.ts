@@ -1,3 +1,4 @@
+import type { LicenseStatus } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { recordAudit } from "@/lib/audit";
 import { ApiError } from "@/lib/license/errors";
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   return withLicenseAdmin(request, async (ctx) => {
     const where: Prisma.LicenseWhereInput = {
       ...(accountId ? { accountId } : {}),
-      ...(status && STATUSES.includes(status) ? { status } : {}),
+      ...(status && STATUSES.includes(status) ? { status: status as LicenseStatus } : {}),
       ...(q ? { OR: [{ customer: { externalId: { contains: q, mode: "insensitive" } } }, { customer: { email: { contains: q, mode: "insensitive" } } }, { plan: { contains: q, mode: "insensitive" } }] } : {}),
     };
     const licenses = await ctx.db.license.findMany({
