@@ -72,7 +72,7 @@ export function CustomDomainCard({ applicationId }: { applicationId: string }) {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-col items-start gap-1">
         <CardTitle>Custom domain</CardTitle>
         <CardDescription>Serve these pages from your own domain instead of the daywalker.host address.</CardDescription>
       </CardHeader>
