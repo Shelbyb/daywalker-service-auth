@@ -6,6 +6,7 @@ import { CheckoutView, OrderCompleteView } from "@/components/storefront/OrderVi
 import "@/components/storefront/storefront.css";
 import { CustomDomainCard } from "@/components/storefront/CustomDomainCard";
 import { PlanMatrixCard } from "@/components/storefront/PlanMatrixCard";
+import { PlansCard } from "@/components/storefront/PlansCard";
 import { STYLE_PRESETS, STYLE_PRESET_LABELS, resolveStylePreset, type StylePreset } from "@/lib/storefront-presets";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
@@ -353,6 +354,7 @@ export function StorefrontEditor({ id }: { id: string }) {
           )}
         </div>
       </Card>
+      <PlansCard applicationId={id} onPlansChange={setPlans} />
       <PlanMatrixCard
         applicationId={id}
         features={(features ?? []).filter((f) => f.key.trim())}
