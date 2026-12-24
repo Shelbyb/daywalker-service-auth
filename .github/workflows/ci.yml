@@ -109,7 +109,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Optional live badge. The repo is private, so shields.io reads the percentage from a gist.
+      # Optional coverage JSON in a gist. The README coverage badge is static; this keeps the
+      # percentage available for a live badge later.
       # Set the repo variable COVERAGE_GIST_ID and the secret GIST_TOKEN (a token with the
       # "gist" scope) to enable it; otherwise this step is skipped.
       - name: Update coverage badge
