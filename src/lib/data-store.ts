@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { encryptData, decryptData } from "./encryption";
 import { isMemoryFallbackEnabled } from "./env";
+import { uniqueServiceHostSlug } from "./hosted-domains";
 import {
   deriveServiceStatus,
   statusToFields,
@@ -1334,6 +1335,7 @@ export const dataStore = {
         data: {
           name: data.name,
           slug: data.slug,
+          hostedSlug: await uniqueServiceHostSlug(data.slug),
           description: data.description,
           rateLimitPerMinute: data.rateLimitPerMinute ?? 60,
           rateLimitPerHour: data.rateLimitPerHour ?? 1000,

@@ -21,6 +21,7 @@ export interface StorefrontData {
   application: { uuid: string; name: string };
   branding: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl?: string | null };
   plans: StorefrontPlan[];
+  features?: Array<{ displayName: string; description: string }>;
 }
 
 export interface StorefrontProps {
@@ -76,6 +77,17 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
             </button>
           ))}
         </div>
+      )}
+
+      {data.features && data.features.length > 0 && (
+        <ul aria-label="What's included" className="sf-features">
+          {data.features.map((f) => (
+            <li key={f.displayName}>
+              <strong>{f.displayName}</strong>
+              {f.description && <span> — {f.description}</span>}
+            </li>
+          ))}
+        </ul>
       )}
 
       <ul className="sf-plans">

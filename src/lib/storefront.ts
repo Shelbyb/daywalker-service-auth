@@ -69,6 +69,7 @@ export async function getStorefront(uuid: string) {
     include: {
       branding: true,
       plans: { where: { status: "ACTIVE" }, orderBy: { monthlyPriceCents: "asc" } },
+      features: { orderBy: { sortOrder: "asc" } },
     },
   });
   if (!app || app.status !== "ACTIVE") return null;
@@ -82,6 +83,8 @@ export async function getStorefront(uuid: string) {
       logoUrl: app.branding?.logoUrl ?? null,
       logoBlurDataUrl: app.branding?.logoUrl ? (app.branding?.logoBlurDataUrl ?? null) : null,
     },
+    // Buyer-facing text only: the key the application checks is never sent to buyers
+    features: app.features.map((f) => ({ displayName: f.displayName, description: f.description })),
     plans: app.plans.map((p) => ({
       id: p.id,
       name: p.name,
