@@ -5,8 +5,11 @@ import prisma from "../lib/prisma";
 import { setSecretsProvider, SECRET_NAMES } from "../lib/secrets";
 import { MemorySecrets } from "../lib/secrets/memory";
 import { createTestSession } from "./helpers";
-import { GET as listAccounts, POST as createAccount } from "../app/api/v1/admin/license-accounts/route";
-import { POST as createEndpoint, GET as listEndpoints } from "../app/api/v1/admin/license-webhook-endpoints/route";
+import { GET as listAccounts, POST as createAccount } from "../app/api/v1/admin/licensing/accounts/route";
+import { POST as createEndpoint, GET as listEndpoints } from "../app/api/v1/admin/licensing/accounts/[accountId]/webhook-endpoints/route";
+
+/** Route params as Next passes them: a promise of the path segments. */
+const params = (accountId: string) => ({ params: Promise.resolve({ accountId }) });
 
 const BASE = "https://platform.example.com";
 
@@ -47,13 +50,13 @@ describe("license admin routes with a signed-in session", () => {
 
   it("an admin session creates an account and sees it in the list", async () => {
     const { token } = await createTestSession("ADMIN");
-    const created = await createAccount(request("POST", "/api/v1/admin/license-accounts", token, { name: "Session test account" }));
+    const created = await createAccount(request("POST", "/api/v1/admin/licensing/accounts", token, { name: "Session test account" }));
     assert.equal(created.status, 201);
     const account = (await created.json()) as { id: string; name: string };
     createdAccountIds.push(account.id);
     assert.equal(account.name, "Session test account");
 
-    const listed = await listAccounts(request("GET", "/api/v1/admin/license-accounts", token));
+    const listed = await listAccounts(request("GET", "/api/v1/admin/licensing/accounts", token));
     assert.equal(listed.status, 200);
     const body = (await listed.json()) as { accounts: Array<{ id: string }> };
     assert.ok(body.accounts.some((a) => a.id === account.id));
@@ -61,13 +64,13 @@ describe("license admin routes with a signed-in session", () => {
 
   it("a non-admin session is forbidden from creating an account", async () => {
     const { token } = await createTestSession("USER");
-    const res = await createAccount(request("POST", "/api/v1/admin/license-accounts", token, { name: "Nope" }));
+    const res = await createAccount(request("POST", "/api/v1/admin/licensing/accounts", token, { name: "Nope" }));
     assert.equal(res.status, 403);
   });
 
   it("an admin session with a foreign origin is refused even though the session is valid", async () => {
     const { token } = await createTestSession("ADMIN");
-    const res = await createAccount(request("POST", "/api/v1/admin/license-accounts", token, { name: "Blocked" }, "https://evil.example"));
+    const res = await createAccount(request("POST", "/api/v1/admin/licensing/accounts", token, { name: "Blocked" }, "https://evil.example"));
     assert.equal(res.status, 403);
   });
 
@@ -76,13 +79,13 @@ describe("license admin routes with a signed-in session", () => {
     const account = await prisma.licenseAccount.create({ data: { id: `acc_test_${Date.now()}`, name: "Webhook test" } });
     createdAccountIds.push(account.id);
 
-    const created = await createEndpoint(request("POST", "/api/v1/admin/license-webhook-endpoints", token, { accountId: account.id, url: "https://hooks.example.com/licenses" }));
+    const created = await createEndpoint(request("POST", `/api/v1/admin/licensing/accounts/${account.id}/webhook-endpoints`, token, { url: "https://hooks.example.com/licenses" }), params(account.id));
     assert.equal(created.status, 201);
     const endpoint = (await created.json()) as { id: string; url: string; secret: string };
     assert.match(endpoint.secret, /^whsec_/);
     assert.equal(endpoint.url, "https://hooks.example.com/licenses");
 
-    const listed = await listEndpoints(request("GET", `/api/v1/admin/license-webhook-endpoints?accountId=${account.id}`, token));
+    const listed = await listEndpoints(request("GET", `/api/v1/admin/licensing/accounts/${account.id}/webhook-endpoints`, token), params(account.id));
     assert.equal(listed.status, 200);
     const text = await listed.text();
     assert.ok(text.includes(endpoint.id));
@@ -93,7 +96,7 @@ describe("license admin routes with a signed-in session", () => {
     const { token } = await createTestSession("ADMIN");
     const account = await prisma.licenseAccount.create({ data: { id: `acc_test_http_${Date.now()}`, name: "HTTP test" } });
     createdAccountIds.push(account.id);
-    const res = await createEndpoint(request("POST", "/api/v1/admin/license-webhook-endpoints", token, { accountId: account.id, url: "http://hooks.example.com/x" }));
+    const res = await createEndpoint(request("POST", `/api/v1/admin/licensing/accounts/${account.id}/webhook-endpoints`, token, { url: "http://hooks.example.com/x" }), params(account.id));
     assert.equal(res.status, 400);
   });
 });

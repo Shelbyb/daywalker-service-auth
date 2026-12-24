@@ -4,18 +4,19 @@ import { ApiError } from "@/lib/license/errors";
 import { withLicenseAdmin } from "@/lib/license/admin";
 
 /** Creates a secret (server) or publishable (installed app) key. The key is returned once; only its hash is stored. */
-export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { accountId?: string; kind?: string; productId?: string | null };
+export async function POST(request: Request, context: { params: Promise<{ accountId: string }> }) {
+  const { accountId } = await context.params;
+  const body = (await request.json().catch(() => ({}))) as { kind?: string; productId?: string | null };
   return withLicenseAdmin(request, async (ctx) => {
     const kind = body.kind === "secret" || body.kind === "publishable" ? body.kind : null;
-    if (!body.accountId || !kind || (kind === "publishable" && !body.productId)) {
-      throw new ApiError("bad_request", "accountId and kind (secret or publishable) are required; publishable keys also need a productId");
+    if (!kind || (kind === "publishable" && !body.productId)) {
+      throw new ApiError("bad_request", "kind (secret or publishable) is required; publishable keys also need a productId");
     }
     const key = newApiKey(kind);
     const row = await ctx.db.licenseApiKey.create({
       data: {
         id: newId("key"),
-        accountId: body.accountId,
+        accountId,
         kind,
         productId: kind === "publishable" ? body.productId! : null,
         keyHash: keyedHash(ctx.config.keyPepper, key),

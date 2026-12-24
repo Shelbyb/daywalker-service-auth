@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { SearchInput } from "@/components/ui/Pagination";
 
 /* ----------------------------------------------------------------------------------------------
- * Types. Mirror the JSON returned by /api/v1/admin/license-* and /api/v1/admin/licenses.
+ * Types. Mirror the JSON returned by /api/v1/admin/licensing/*.
  * -------------------------------------------------------------------------------------------- */
 
 type LicenseStatus = "active" | "past_due" | "canceled" | "revoked";
@@ -191,8 +191,8 @@ export default function AdminLicensesPage() {
     setLoadError(null);
     try {
       const [l, a] = await Promise.all([
-        api<{ licenses: LicenseRow[]; nextCursor: string | null; counts: Record<LicenseStatus, number> }>(`/api/v1/admin/licenses?${listQuery()}`),
-        api<{ accounts: Account[] }>("/api/v1/admin/license-accounts"),
+        api<{ licenses: LicenseRow[]; nextCursor: string | null; counts: Record<LicenseStatus, number> }>(`/api/v1/admin/licensing/licenses?${listQuery()}`),
+        api<{ accounts: Account[] }>("/api/v1/admin/licensing/accounts"),
       ]);
       if (seq !== requestSeq.current) return;
       setLicenses(l.licenses);
@@ -213,7 +213,7 @@ export default function AdminLicensesPage() {
     setLoadingMore(true);
     try {
       const l = await api<{ licenses: LicenseRow[]; nextCursor: string | null }>(
-        `/api/v1/admin/licenses?${listQuery()}&cursor=${encodeURIComponent(nextCursor)}`
+        `/api/v1/admin/licensing/licenses?${listQuery()}&cursor=${encodeURIComponent(nextCursor)}`
       );
       if (seq !== requestSeq.current) return;
       setLicenses((prev) => [...prev, ...l.licenses]);
@@ -511,7 +511,7 @@ function LicenseDetailModal({
 
   const load = useCallback(async () => {
     try {
-      setDetail(await api<LicenseDetail>(`/api/v1/admin/licenses/${licenseId}`));
+      setDetail(await api<LicenseDetail>(`/api/v1/admin/licensing/licenses/${licenseId}`));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -597,7 +597,7 @@ function LicenseDetailModal({
                         variant="ghost"
                         isLoading={busy === `device:${d.id}`}
                         onClick={() => run(`device:${d.id}`, async () => {
-                          await api(`/api/v1/admin/licenses/${licenseId}/devices/${d.id}/deactivate`, { method: "POST" });
+                          await api(`/api/v1/admin/licensing/licenses/${licenseId}/devices/${d.id}`, { method: "PATCH", body: { status: "deactivated" } });
                         })}
                       >
                         <FontAwesomeIcon icon={faTrashCan} className="mr-2 h-3 w-3" />
@@ -626,7 +626,7 @@ function LicenseDetailModal({
                     disabled={!isActive}
                     isLoading={busy === "key"}
                     onClick={() => run("key", async () => {
-                      const k = await api<{ license_key: string }>(`/api/v1/admin/licenses/${licenseId}/keys`, { method: "POST" });
+                      const k = await api<{ license_key: string }>(`/api/v1/admin/licensing/licenses/${licenseId}/keys`, { method: "POST" });
                       onKeyRevealed({ title: "Activation key", key: k.license_key, note: "Enter this key in the desktop app to activate a seat." });
                     })}
                   >
@@ -681,7 +681,11 @@ function LicenseDetailModal({
                   size="sm"
                   isLoading={busy === confirm}
                   onClick={() => run(confirm, async () => {
-                    await api(`/api/v1/admin/licenses/${licenseId}/${confirm === "revoke" ? "revoke" : "logout-everywhere"}`, { method: "POST" });
+                    if (confirm === "revoke") {
+                      await api(`/api/v1/admin/licensing/licenses/${licenseId}/revocations`, { method: "POST" });
+                    } else {
+                      await api(`/api/v1/admin/licensing/licenses/${licenseId}/sessions`, { method: "DELETE" });
+                    }
                     setConfirm(null);
                   })}
                 >
@@ -737,7 +741,7 @@ function NewLicenseModal({ accounts, onClose, onSaved }: { accounts: Account[]; 
     setSaving(true);
     setError(null);
     try {
-      await api("/api/v1/admin/licenses", {
+      await api("/api/v1/admin/licensing/licenses", {
         body: {
           accountId,
           productId,
@@ -819,7 +823,7 @@ function NewAccountModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
     setSaving(true);
     setError(null);
     try {
-      await api("/api/v1/admin/license-accounts", { body: { name } });
+      await api("/api/v1/admin/licensing/accounts", { body: { name } });
       onSaved();
     } catch (err) {
       setError((err as Error).message);
@@ -854,7 +858,7 @@ function NewProductModal({ accounts, defaultAccountId, onClose, onSaved }: { acc
     setSaving(true);
     setError(null);
     try {
-      await api("/api/v1/admin/license-products", { body: { accountId, name, channels } });
+      await api(`/api/v1/admin/licensing/accounts/${accountId}/products`, { body: { name, channels } });
       onSaved();
     } catch (err) {
       setError((err as Error).message);
@@ -921,8 +925,8 @@ function NewApiKeyModal({
     setSaving(true);
     setError(null);
     try {
-      const k = await api<{ key: string; kind: string }>("/api/v1/admin/license-api-keys", {
-        body: { accountId, kind, ...(kind === "publishable" ? { productId } : {}) },
+      const k = await api<{ key: string; kind: string }>(`/api/v1/admin/licensing/accounts/${accountId}/api-keys`, {
+        body: { kind, ...(kind === "publishable" ? { productId } : {}) },
       });
       onCreated({
         title: kind === "secret" ? "Secret key" : "Publishable key",
@@ -998,7 +1002,7 @@ function CustomerEmail({ licenseId, email, onSaved }: { licenseId: string; email
     setError(null);
     setSaved(false);
     try {
-      await api(`/api/v1/admin/licenses/${licenseId}/customer`, { body: { email: value } });
+      await api(`/api/v1/admin/licensing/licenses/${licenseId}/customer`, { method: "PUT", body: { email: value } });
       setSaved(true);
       onSaved();
     } catch (err) {
@@ -1038,7 +1042,7 @@ function AccessTest({ licenseId, features }: { licenseId: string; features: stri
     setBusy(true);
     setError(null);
     try {
-      setResult(await api<AccessResult>(`/api/v1/admin/licenses/${licenseId}/check`, { body: { feature: f || undefined } }));
+      setResult(await api<AccessResult>(`/api/v1/admin/licensing/licenses/${licenseId}/access-checks`, { body: { feature: f || undefined } }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -1100,7 +1104,7 @@ function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevea
 
   const load = useCallback(async () => {
     try {
-      const data = await api<{ endpoints: Endpoint[] }>(`/api/v1/admin/license-webhook-endpoints?accountId=${encodeURIComponent(accountId)}`);
+      const data = await api<{ endpoints: Endpoint[] }>(`/api/v1/admin/licensing/accounts/${encodeURIComponent(accountId)}/webhook-endpoints`);
       setEndpoints(data.endpoints);
     } catch (err) {
       setError((err as Error).message);
@@ -1116,7 +1120,7 @@ function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevea
     setSaving(true);
     setError(null);
     try {
-      const created = await api<{ url: string; secret: string }>("/api/v1/admin/license-webhook-endpoints", { body: { accountId, url } });
+      const created = await api<{ url: string; secret: string }>(`/api/v1/admin/licensing/accounts/${accountId}/webhook-endpoints`, { body: { url } });
       setAdding(false);
       setUrl("");
       onRevealed({
@@ -1220,9 +1224,12 @@ function ActivityTab({ accounts }: { accounts: Account[] }) {
       setLoading(true);
       setError(null);
       try {
-        const qs = new URLSearchParams({ accountId, kind, limit: "50" });
+        const qs = new URLSearchParams({ limit: "50" });
         if (cursor) qs.set("cursor", cursor);
-        const r = await api<{ items: ActivityItem[]; nextCursor: string | null }>(`/api/v1/admin/license-activity?${qs}`);
+        const collection = kind === "inbound" ? "inbound-events" : kind === "audit" ? "audit-events" : "deliveries";
+        const r = await api<{ items: ActivityItem[]; nextCursor: string | null }>(
+          `/api/v1/admin/licensing/accounts/${encodeURIComponent(accountId)}/${collection}?${qs}`
+        );
         if (id !== requestSeq.current) return;
         setItems((prev) => (reset ? r.items : [...prev, ...r.items]));
         setNextCursor(r.nextCursor);
@@ -1330,7 +1337,7 @@ function TokenCheckTab({ accounts }: { accounts: Account[] }) {
     const value = token.trim();
     setToken("");
     try {
-      setResult(await api<unknown>("/api/v1/admin/license-introspect", { body: { accountId, entitlement: value } }));
+      setResult(await api<unknown>("/api/v1/admin/licensing/token-introspections", { body: { accountId, entitlement: value } }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
