@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { SignJWT, jwtVerify, errors, importPKCS8, exportJWK, type KeyLike, type JWK } from "jose";
+import { SignJWT, jwtVerify, errors, importPKCS8, exportJWK, type JWK } from "jose";
 
 /**
  * Daywalker Auth's own Ed25519 key for signing access and refresh tokens. Production injects
@@ -8,7 +8,10 @@ import { SignJWT, jwtVerify, errors, importPKCS8, exportJWK, type KeyLike, type 
  * secret. Tokens minted in development do not survive a restart.
  */
 
-let cached: { privateKey: KeyLike; publicKey: crypto.KeyObject; publicJwk: JWK; kid: string } | null = null;
+/** jose 6 no longer exports KeyLike; importPKCS8 returns a CryptoKey or a Node KeyObject. */
+type SigningKey = CryptoKey | crypto.KeyObject;
+
+let cached: { privateKey: SigningKey; publicKey: crypto.KeyObject; publicJwk: JWK; kid: string } | null = null;
 
 function loadPem(): string {
   const env = process.env.LEASE_SIGNING_PRIVATE_KEY;
