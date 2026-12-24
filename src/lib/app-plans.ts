@@ -16,6 +16,7 @@ export interface PlanInput {
   monthlyRequests?: unknown;
   requestsPerHour?: unknown;
   monthlyUniqueUsers?: unknown;
+  seats?: unknown;
   features?: unknown;
   isDefault?: unknown;
 }
@@ -30,6 +31,7 @@ export interface NormalizedPlan {
   monthlyRequests: number | null;
   requestsPerHour: number | null;
   monthlyUniqueUsers: number | null;
+  seats: number | null;
   features: string[];
   isDefault: boolean;
 }
@@ -93,6 +95,8 @@ export function normalizePlan(input: PlanInput): ValidationResult {
   if (!requestsPerHour.ok) return requestsPerHour;
   const monthlyUniqueUsers = optionalLimit(input.monthlyUniqueUsers, "monthlyUniqueUsers");
   if (!monthlyUniqueUsers.ok) return monthlyUniqueUsers;
+  const seats = optionalLimit(input.seats, "seats");
+  if (!seats.ok) return seats;
 
   let features: string[] = [];
   if (input.features !== undefined && input.features !== null) {
@@ -123,6 +127,7 @@ export function normalizePlan(input: PlanInput): ValidationResult {
       monthlyRequests: monthlyRequests.value,
       requestsPerHour: requestsPerHour.value,
       monthlyUniqueUsers: monthlyUniqueUsers.value,
+      seats: seats.value,
       features,
       isDefault: input.isDefault === true,
     },

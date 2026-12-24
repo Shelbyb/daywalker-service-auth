@@ -106,6 +106,7 @@ export async function getStorefront(uuid: string) {
       monthlyRequests: p.monthlyRequests,
       requestsPerHour: p.requestsPerHour,
       monthlyUniqueUsers: p.monthlyUniqueUsers,
+      seats: p.seats,
       features: p.features,
       isDefault: p.isDefault,
     })),

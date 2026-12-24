@@ -566,3 +566,71 @@
 .sf-root .sf-toggle {
   border-radius: var(--sf-radius-control, 0.375rem);
 }
+
+/* ---- Licensing: seats on plan cards and the feature matrix ---- */
+.sf-root .sf-seats {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--sf-accent);
+}
+
+.sf-root .sf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.sf-root .sf-matrix-wrap {
+  margin-top: 3rem;
+  overflow-x: auto;
+  border-radius: var(--sf-radius-card, 1.5rem);
+  box-shadow: var(--sf-card-ring, inset 0 0 0 1px #e5e7eb);
+  background: var(--sf-surface);
+}
+
+.sf-root .sf-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  color: var(--sf-text);
+}
+
+.sf-root .sf-matrix th,
+.sf-root .sf-matrix td {
+  padding: 0.875rem 1.25rem;
+  text-align: left;
+  border-bottom: 1px solid var(--sf-border);
+}
+
+.sf-root .sf-matrix thead th {
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.sf-root .sf-matrix tbody th {
+  font-weight: 500;
+  color: var(--sf-muted);
+}
+
+.sf-root .sf-matrix td {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.sf-root .sf-matrix tbody tr:last-child th,
+.sf-root .sf-matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sf-root .sf-yes {
+  color: var(--sf-accent);
+  font-weight: 700;
+}
+
+.sf-root .sf-no {
+  color: var(--sf-muted);
+}

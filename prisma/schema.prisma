@@ -565,6 +565,8 @@ model AppPlan {
   monthlyRequests    Int?
   requestsPerHour    Int?
   monthlyUniqueUsers Int?
+  /// Seats (licensed users) included in the plan. NULL means unlimited.
+  seats              Int?
   features           String[]    @default([])
   isDefault          Boolean     @default(false)
   status             TokenStatus @default(ACTIVE)
