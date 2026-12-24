@@ -219,3 +219,8 @@ export async function checkRateLimit(
     retryAfter: allowed ? undefined : Math.ceil(windowSeconds),
   };
 }
+
+/** Clears the in-memory fallback counters. For tests only: production counters live in Valkey and expire on their own. */
+export function resetRateLimitsForTests() {
+  inMemorySlidingWindows.clear();
+}

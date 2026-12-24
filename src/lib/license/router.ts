@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { resolveClientIp } from "@/lib/auth";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { RateLimiter } from "./ratelimit";
+import { checkRateLimit, resetRateLimitsForTests } from "@/lib/rate-limit";
 import { sha256 } from "./crypto";
 import { authenticate } from "./auth";
 import { publicJwksFromConfig } from "./signing";
@@ -18,19 +18,24 @@ export interface LicenseDeps {
 
 const MAX_BODY_BYTES = 64 * 1024;
 
-const activateByIp = new RateLimiter("activate-ip", 30, 60_000);
-const activateByKey = new RateLimiter("activate-key", 10, 60_000);
-const refreshByIp = new RateLimiter("refresh-ip", 120, 60_000);
-const refreshByDevice = new RateLimiter("refresh-device", 30, 60_000);
+/** Per-minute limits. Counted by the platform limiter, so they hold across instances (Valkey). */
+const LIMITS = {
+  activateIp: 30,
+  activateKey: 10,
+  refreshIp: 120,
+  refreshDevice: 30,
+} as const;
 
-/** Clears the in-memory counters. Tests use it between cases. */
-export function resetLicenseRateLimits() {
-  for (const l of [activateByIp, activateByKey, refreshByIp, refreshByDevice]) l.reset();
+/** Throws rate_limited when the caller is over its limit for this bucket. */
+async function limited(bucket: keyof typeof LIMITS, key: string): Promise<void> {
+  const result = await checkRateLimit(`license:${bucket}:${key}`, LIMITS[bucket], 60);
+  if (!result.allowed) throw new ApiError("rate_limited", "too many requests; try again later");
 }
 
-const limited = (ok: boolean) => {
-  if (!ok) throw new ApiError("rate_limited", "too many requests; try again later");
-};
+/** Clears the in-memory fallback counters. Tests use it between cases. */
+export function resetLicenseRateLimits() {
+  resetRateLimitsForTests();
+}
 
 const str = (body: Record<string, unknown>, field: string, max = 200, optional = false): string | undefined => {
   const v = body[field];
@@ -157,11 +162,11 @@ const routes: Route[] = [
   // Desktop (publishable key for activate, refresh token for refresh)
   route("POST", "/v1/devices/activate", async (c) => {
     if (c.req.headers.get("origin")) throw new ApiError("browser_origin_not_allowed", "activation is for installed apps, not browsers");
-    limited(await activateByIp.hit(`ip:${c.ip}`));
+    await limited("activateIp", `ip:${c.ip}`);
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "publishable");
     const body = obj(c.body ?? {});
     const licenseKey = str(body, "license_key", 64)!;
-    limited(await activateByKey.hit(`key:${sha256(licenseKey.replace(/[\s-]/g, "").toUpperCase())}`));
+    await limited("activateKey", `key:${sha256(licenseKey.replace(/[\s-]/g, "").toUpperCase())}`);
     return L.activateDesktop(ctxOf(c), { productId: auth.productId!, accountId: auth.accountId }, {
       license_key: licenseKey,
       install_id: str(body, "install_id", 100)!,
@@ -172,10 +177,10 @@ const routes: Route[] = [
   }, 201),
 
   route("POST", "/v1/licenses/refresh", async (c) => {
-    limited(await refreshByIp.hit(`ip:${c.ip}`));
+    await limited("refreshIp", `ip:${c.ip}`);
     const body = obj(c.body ?? {});
     const deviceId = str(body, "device_id", 100)!;
-    limited(await refreshByDevice.hit(`dev:${deviceId}`));
+    await limited("refreshDevice", `dev:${deviceId}`);
     return L.refreshDesktop(ctxOf(c), {
       refresh_token: str(body, "refresh_token", 200)!,
       device_id: deviceId,
