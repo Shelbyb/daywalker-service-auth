@@ -6,15 +6,12 @@ import {
   faCreditCard,
   faKey,
   faLock,
-  faGlobe,
   faCircleCheck,
   faCircleExclamation,
   faEye,
   faEyeSlash,
   faBolt,
   faRotate,
-  faCopy,
-  faCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
@@ -23,12 +20,12 @@ import { EmailSettingsCard } from "@/components/admin/EmailSettingsCard";
 import { RetentionSettingsCard } from "@/components/admin/RetentionSettingsCard";
 import { SignupSettingsCard } from "@/components/admin/SignupSettingsCard";
 import { TwilioSettingsCard } from "@/components/admin/TwilioSettingsCard";
+import { StripeWebhookTabs } from "@/components/admin/StripeWebhookTabs";
 
 export default function AdminSettingsPage() {
   const {
     publishableKey,
     secretKey,
-    webhookSecret,
     currency,
     testMode,
     isLoading,
@@ -37,7 +34,6 @@ export default function AdminSettingsPage() {
     errorMessage,
     setPublishableKey,
     setSecretKey,
-    setWebhookSecret,
     setCurrency,
     setIsLoading,
     setIsSaving,
@@ -48,10 +44,11 @@ export default function AdminSettingsPage() {
 
   const [hasSecretKey, setHasSecretKey] = useState(false);
   const [hasWebhookSecret, setHasWebhookSecret] = useState(false);
+  const [hasConnectWebhookSecret, setHasConnectWebhookSecret] = useState(false);
+  const [connectWebhookSecretMasked, setConnectWebhookSecretMasked] = useState("");
   const [secretKeyMasked, setSecretKeyMasked] = useState("");
   const [webhookSecretMasked, setWebhookSecretMasked] = useState("");
   const [showSecretKey, setShowSecretKey] = useState(false);
-  const [showWebhookSecret, setShowWebhookSecret] = useState(false);
 
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
@@ -59,8 +56,6 @@ export default function AdminSettingsPage() {
     message: string;
     details?: any;
   } | null>(null);
-
-  const [copiedUrl, setCopiedUrl] = useState(false);
 
   // Fetch current settings from backend
   const loadSettings = async () => {
@@ -81,6 +76,8 @@ export default function AdminSettingsPage() {
         });
         setHasSecretKey(data.settings.stripe_has_secret_key);
         setHasWebhookSecret(data.settings.stripe_has_webhook_secret);
+        setHasConnectWebhookSecret(data.settings.stripe_has_connect_webhook_secret);
+        setConnectWebhookSecretMasked(data.settings.stripe_connect_webhook_secret_masked || "");
         setSecretKeyMasked(data.settings.stripe_secret_key_masked || "");
         setWebhookSecretMasked(data.settings.stripe_webhook_secret_masked || "");
       }
@@ -112,9 +109,6 @@ export default function AdminSettingsPage() {
       if (secretKey.trim()) {
         payload.stripe_secret_key = secretKey.trim();
       }
-      if (webhookSecret.trim()) {
-        payload.stripe_webhook_secret = webhookSecret.trim();
-      }
 
       const res = await fetch("/api/v1/admin/settings", {
         method: "POST",
@@ -129,7 +123,6 @@ export default function AdminSettingsPage() {
 
       setSaveSuccess(true);
       setSecretKey("");
-      setWebhookSecret("");
       await loadSettings();
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err: any) {
@@ -167,14 +160,6 @@ export default function AdminSettingsPage() {
     } finally {
       setIsTesting(false);
     }
-  };
-
-  const handleCopyWebhookUrl = () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const url = `${origin}/api/v1/webhooks/stripe`;
-    navigator.clipboard.writeText(url);
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2000);
   };
 
   return (
@@ -284,37 +269,6 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
 
-              {/* Webhook Secret */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-300">
-                    Stripe Webhook Signing Secret (whsec_...)
-                  </label>
-                  {hasWebhookSecret && (
-                    <span className="text-[10px] text-emerald-400 font-mono">
-                      Current: {webhookSecretMasked}
-                    </span>
-                  )}
-                </div>
-                <div className="relative">
-                  <FontAwesomeIcon icon={faGlobe} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <input
-                    type={showWebhookSecret ? "text" : "password"}
-                    placeholder={hasWebhookSecret ? "Enter new webhook secret to replace..." : "whsec_..."}
-                    value={webhookSecret}
-                    onChange={(e) => setWebhookSecret(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-10 py-2 text-xs font-mono text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowWebhookSecret(!showWebhookSecret)}
-                    className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300"
-                  >
-                    {showWebhookSecret ? <FontAwesomeIcon icon={faEyeSlash} className="h-4 w-4" /> : <FontAwesomeIcon icon={faEye} className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
               {/* Billing Currency */}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -382,53 +336,15 @@ export default function AdminSettingsPage() {
           )}
         </div>
 
-        {/* Info & Webhook Setup Card */}
+        {/* Webhook endpoints, one tab per Stripe webhook */}
         <div className="space-y-6">
-          <Card className="border-slate-800 bg-slate-900/60">
-            <CardHeader>
-              <CardTitle>Webhook Integration</CardTitle>
-              <CardDescription>
-                Register this endpoint in your Stripe Dashboard under Developers → Webhooks.
-              </CardDescription>
-            </CardHeader>
-
-            <div className="p-6 pt-0 space-y-4 text-xs">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                  Stripe Webhook Endpoint
-                </label>
-                <div className="flex items-center space-x-2 p-2 rounded-lg bg-slate-950 border border-slate-800">
-                  <code className="flex-1 font-mono text-[11px] text-indigo-400 break-all">
-                    /api/v1/webhooks/stripe
-                  </code>
-                  <button
-                    onClick={handleCopyWebhookUrl}
-                    className="text-slate-400 hover:text-white transition-colors"
-                    title="Copy Endpoint"
-                  >
-                    {copiedUrl ? <FontAwesomeIcon icon={faCheck} className="h-4 w-4 text-emerald-400" /> : <FontAwesomeIcon icon={faCopy} className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
-                  Supported Events
-                </label>
-                <ul className="space-y-1.5 text-slate-300 list-disc list-inside">
-                  <li><code className="font-mono text-slate-400">checkout.session.completed</code></li>
-                  <li><code className="font-mono text-slate-400">checkout.session.async_payment_succeeded</code></li>
-                  <li><code className="font-mono text-slate-400">customer.subscription.updated</code></li>
-                  <li><code className="font-mono text-slate-400">customer.subscription.deleted</code></li>
-                </ul>
-              </div>
-
-              <div className="p-3 rounded-lg bg-indigo-950/40 border border-indigo-900/60 text-slate-300 text-[11px] leading-relaxed">
-                <span className="font-semibold text-indigo-300">Security Notice: </span>
-                Every webhook is rejected unless its <code className="font-mono">Stripe-Signature</code> header verifies against your Webhook Signing Secret.
-              </div>
-            </div>
-          </Card>
+          <StripeWebhookTabs
+            hasPlatformSecret={hasWebhookSecret}
+            platformSecretMasked={webhookSecretMasked}
+            hasConnectSecret={hasConnectWebhookSecret}
+            connectSecretMasked={connectWebhookSecretMasked}
+            onSaved={loadSettings}
+          />
         </div>
       </div>
 

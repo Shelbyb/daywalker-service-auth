@@ -4,7 +4,7 @@ import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
 import { stripeModeFromKey } from "@/lib/stripe";
 import { getPlatformStripeSecretKey, getPlatformWebhookSecret } from "@/lib/platform-stripe";
-import { putSecret, SECRET_NAMES } from "@/lib/secrets";
+import { getSecret, putSecret, SECRET_NAMES } from "@/lib/secrets";
 import Stripe from "stripe";
 
 /** Shows the first 7 and last 4 characters. Stored separately from the secret as non-secret display text. */
@@ -25,11 +25,13 @@ export async function GET(request: Request) {
     // Secrets are never read back: only the masked display text stored at save time is returned
     const pubKey = rawSettings["stripe_publishable_key"]?.value || "";
     const secKeyMasked = rawSettings["stripe_secret_key_masked"]?.value || "";
-    const [hasSecret, hasWebhook] = await Promise.all([
+    const [hasSecret, hasWebhook, hasConnectWebhook] = await Promise.all([
       getPlatformStripeSecretKey().then(Boolean),
       getPlatformWebhookSecret().then(Boolean),
+      getSecret(SECRET_NAMES.stripeConnectWebhookSecret).then((v) => v.trim().length > 0, () => false),
     ]);
     const whSecMasked = rawSettings["stripe_webhook_secret_masked"]?.value || "";
+    const connectWhSecMasked = rawSettings["stripe_connect_webhook_secret_masked"]?.value || "";
     const currency = rawSettings["stripe_currency"]?.value || "usd";
     const testMode = rawSettings["stripe_test_mode"]?.value !== "false";
 
@@ -41,6 +43,8 @@ export async function GET(request: Request) {
         stripe_has_secret_key: hasSecret,
         stripe_webhook_secret_masked: whSecMasked,
         stripe_has_webhook_secret: hasWebhook,
+        stripe_connect_webhook_secret_masked: connectWhSecMasked,
+        stripe_has_connect_webhook_secret: hasConnectWebhook,
         stripe_currency: currency,
         stripe_test_mode: testMode,
       },
@@ -66,6 +70,7 @@ export async function POST(request: Request) {
       stripe_publishable_key,
       stripe_secret_key,
       stripe_webhook_secret,
+      stripe_connect_webhook_secret,
       stripe_currency,
       stripe_test_mode,
       action,
@@ -128,6 +133,12 @@ export async function POST(request: Request) {
       await putSecret(SECRET_NAMES.stripePlatformWebhookSecret, value);
       await dataStore.setSetting("stripe_webhook_secret_masked", maskKey(value), { isEncrypted: false, description: "Masked Stripe Webhook Secret" });
       await dataStore.deleteSetting("stripe_webhook_secret");
+    }
+
+    if (stripe_connect_webhook_secret !== undefined && stripe_connect_webhook_secret.trim().length > 0) {
+      const value = stripe_connect_webhook_secret.trim();
+      await putSecret(SECRET_NAMES.stripeConnectWebhookSecret, value);
+      await dataStore.setSetting("stripe_connect_webhook_secret_masked", maskKey(value), { isEncrypted: false, description: "Masked Stripe Connect Webhook Secret" });
     }
 
     if (stripe_currency !== undefined) {
