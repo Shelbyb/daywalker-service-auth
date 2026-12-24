@@ -77,6 +77,7 @@ export function OrderCompleteView({ data, backHref }: OrderCompleteViewProps) {
       <header className="sf-header">
         {/* eslint-disable-next-line @next/next/no-img-element -- embeds run outside Next.js, where next/image is unavailable */}
         {data.branding.logoUrl && <img src={data.branding.logoUrl} alt="" className="sf-logo" />}
+        <p className="sf-eyebrow">Thank you!</p>
         <h2>Thanks for subscribing</h2>
       </header>
       <p>
