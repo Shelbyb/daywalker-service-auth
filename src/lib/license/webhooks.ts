@@ -43,7 +43,7 @@ export async function createWebhookEndpoint(ctx: WebhookCtx, accountId: string, 
 }
 
 const BACKOFF_SECONDS = [30, 120, 600, 3600, 6 * 3600];
-const MAX_ATTEMPTS = 20;
+export const MAX_ATTEMPTS = 20;
 
 /**
  * Sends due deliveries: POST JSON, Webhook-Id = event id, Webhook-Timestamp, and
