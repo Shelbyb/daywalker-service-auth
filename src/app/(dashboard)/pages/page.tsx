@@ -84,10 +84,10 @@ export default function PagesListPage() {
                 Preview
               </a>
               <Link
-                href={`/applications/${page.id}/storefront`}
+                href={`/applications/${page.id}`}
                 className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500"
               >
-                Customize
+                Open
               </Link>
             </div>
           </div>
