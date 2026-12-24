@@ -9,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Ca
 
 type Draft = { displayName: string; primaryColor: string; accentColor: string };
 type PreviewView = "store" | "checkout" | "complete";
+type FeatureDraft = { displayName: string; description: string; key: string };
 type Addresses = { url: string; services: Array<{ name: string; slug: string; url: string | null }> };
 const VIEWS: Array<{ id: PreviewView; label: string }> = [
   { id: "store", label: "Storefront" },
@@ -35,6 +36,24 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<PreviewView>("store");
   const [addresses, setAddresses] = useState<Addresses | null>(null);
+  const [features, setFeatures] = useState<FeatureDraft[] | null>(null);
+  const [featuresSaved, setFeaturesSaved] = useState<string>("[]");
+  const [logoBusy, setLogoBusy] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/v1/applications/${id}/features`, { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        const list: FeatureDraft[] = (body?.features ?? []).map((f: FeatureDraft) => ({
+          displayName: f.displayName,
+          description: f.description,
+          key: f.key,
+        }));
+        setFeatures(list);
+        setFeaturesSaved(JSON.stringify(list));
+      })
+      .catch(() => setFeatures([]));
+  }, [id]);
 
   useEffect(() => {
     fetch(`/api/v1/applications/${id}/hosted`, { credentials: "same-origin" })
@@ -66,6 +85,68 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
       }
     })();
   }, [id]);
+
+  async function saveFeatures() {
+    if (!features) return;
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/v1/applications/${id}/features`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ features }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message || "Could not save features");
+      setFeaturesSaved(JSON.stringify(features));
+      setNotice("Features saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save features");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Uploads go straight to storage: request a signed URL, PUT the file, then confirm it. The logo is saved on confirm.
+  async function uploadLogo(file: File) {
+    setError(null);
+    setNotice(null);
+    setLogoBusy(true);
+    try {
+      const presign = await fetch(`/api/v1/applications/${id}/branding/logo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ contentType: file.type, sizeBytes: file.size }),
+      });
+      const signed = await presign.json().catch(() => ({}));
+      if (!presign.ok) throw new Error(signed.message || "Could not start the upload");
+
+      const put = await fetch(signed.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+      if (!put.ok) throw new Error("The logo upload failed");
+
+      const confirm = await fetch(`/api/v1/applications/${id}/branding/logo/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ key: signed.key }),
+      });
+      const confirmed = await confirm.json().catch(() => ({}));
+      if (!confirm.ok) throw new Error(confirmed.message || "Could not save the logo");
+
+      const branding = confirmed.branding;
+      setData((current) =>
+        current ? { ...current, branding: { ...current.branding, logoUrl: branding.logoUrl, logoBlurDataUrl: branding.logoBlurDataUrl ?? null } } : current
+      );
+      setNotice("Logo saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload the logo");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
 
   if (error) return <p role="alert" className="p-6 text-sm text-red-400">{error}</p>;
   if (!data || !draft || !saved) return <p className="p-6 text-sm text-slate-400">Loading storefront…</p>;
@@ -138,6 +219,97 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
             </>
           ) : (
             <p className="text-slate-400">Addresses are unavailable right now.</p>
+          )}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Logo</CardTitle>
+          <CardDescription>PNG, JPEG or WebP, up to 2 MB. Saved as soon as the upload finishes.</CardDescription>
+        </CardHeader>
+        <div className="space-y-3 p-4 text-sm">
+          {data.branding.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={data.branding.logoUrl} alt="" className="h-12 w-auto rounded bg-white p-1" />
+          )}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={logoBusy}
+            aria-label="Upload logo"
+            className="block w-full text-xs text-slate-300"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) uploadLogo(file);
+              e.target.value = "";
+            }}
+          />
+          {logoBusy && <p className="text-xs text-slate-400">Uploading…</p>}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Features</CardTitle>
+          <CardDescription>Shown to buyers on your storefront. The key is what your app checks; buyers never see it.</CardDescription>
+        </CardHeader>
+        <div className="space-y-3 p-4 text-sm">
+          {features === null && <p className="text-slate-400">Loading features…</p>}
+          {features?.map((f, i) => (
+            <div key={i} className="space-y-2 rounded-lg border border-slate-800 p-3">
+              <input
+                className={inputClass}
+                placeholder="Name shown to buyers"
+                aria-label={`Feature ${i + 1} name`}
+                maxLength={80}
+                value={f.displayName}
+                onChange={(e) => setFeatures(features.map((x, j) => (j === i ? { ...x, displayName: e.target.value } : x)))}
+              />
+              <input
+                className={inputClass}
+                placeholder="Description (optional)"
+                aria-label={`Feature ${i + 1} description`}
+                maxLength={300}
+                value={f.description}
+                onChange={(e) => setFeatures(features.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))}
+              />
+              <input
+                className={`${inputClass} font-mono`}
+                placeholder="key, e.g. shop:premium:ai"
+                aria-label={`Feature ${i + 1} key`}
+                maxLength={120}
+                value={f.key}
+                onChange={(e) => setFeatures(features.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))}
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="text-xs text-rose-400 hover:text-rose-300"
+                  onClick={() => setFeatures(features.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ))}
+          {features && (
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFeatures([...features, { displayName: "", description: "", key: "" }])}
+                disabled={features.length >= 50}
+              >
+                Add feature
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={saveFeatures}
+                disabled={busy || JSON.stringify(features) === featuresSaved}
+              >
+                Save features
+              </Button>
+            </div>
           )}
         </div>
       </Card>
