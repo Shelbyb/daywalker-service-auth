@@ -1,0 +1,47 @@
+name: Merge request
+
+# Every merge request. The "Release label" check fails unless the request has exactly one of
+# major, minor or patch: that label sets the next version when the request is merged.
+# Make this check (and the Checks jobs) required on main so a merge is blocked until they pass.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  release-label:
+    name: Release label (major, minor or patch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require exactly one bump label
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          labels = json.loads(os.environ["LABELS"])
+          bumps = [l for l in labels if l in ("major", "minor", "patch")]
+          if len(bumps) == 1:
+              print(f"Release bump: {bumps[0]}")
+              sys.exit(0)
+          print("::error::Add exactly one label: major, minor or patch. Found: "
+                + (", ".join(bumps) if bumps else "none"))
+          sys.exit(1)
+          PY
+
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      full: true

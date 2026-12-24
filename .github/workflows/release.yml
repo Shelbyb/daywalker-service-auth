@@ -1,15 +1,15 @@
 name: Release and deploy
 
-# Runs on every push to main (a merged pull request). The steps are:
-#   1. Unit tests (the CI workflow).
-#   2. Release: needs approval in the "release" environment. Creates the next patch
-#      tag and a GitHub release. The release notes are the changelog sections added
-#      since the previous tag.
-#   3. Deploy: needs approval in the "production" environment. Builds the tagged
-#      commit, pushes it to ECR, and rolls the ECS service.
+# Runs on every push to main (a merged merge request). The steps are:
+#   1. Checks: install, lint, typecheck and tests with coverage (checks.yml, release subset).
+#   2. Tag: works out the next version from the merged request's label (major, minor or patch)
+#      and writes the tag name. Nothing is created yet.
+#   3. Release: needs approval in the "release" environment. Creates the tag and a GitHub
+#      release. The notes are the changelog sections added since the previous tag.
+#   4. Production: needs approval in the "production" environment. Builds the tagged commit,
+#      pushes it to ECR, and rolls the ECS service.
 #
-# Both approval gates are GitHub environments with Shelbyb as the only required
-# reviewer, so each step starts only when that person clicks Approve.
+# Both approval gates are GitHub environments with Shelbyb as the only required reviewer.
 
 on:
   push:
@@ -30,18 +30,20 @@ env:
   CONTAINER_NAME: app
 
 jobs:
-  test:
-    name: Unit tests
-    uses: ./.github/workflows/ci.yml
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+    with:
+      full: false
 
-  release:
-    name: Tag and release (approval required)
-    needs: test
+  tag:
+    name: Work out the version
+    needs: checks
     runs-on: ubuntu-latest
-    environment: release
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.next.outputs.version }}
       commit: ${{ steps.next.outputs.commit }}
@@ -50,8 +52,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Work out the next version and notes
+      - name: Read the bump label from the merged request
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)] | .[0].number // empty')
+          if [ -z "$PR" ]; then
+            echo "::error::No merged merge request contains this commit. Releases come from merge requests only."
+            exit 1
+          fi
+          BUMPS=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.labels[].name | select(. == "major" or . == "minor" or . == "patch")] | join(" ")')
+          COUNT=$(echo "$BUMPS" | wc -w | tr -d ' ')
+          if [ "$COUNT" != "1" ]; then
+            echo "::error::Merge request #$PR must have exactly one of major, minor or patch. Found: ${BUMPS:-none}"
+            exit 1
+          fi
+          echo "bump=$BUMPS" >> "$GITHUB_OUTPUT"
+          echo "Merge request #$PR, bump: $BUMPS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Work out the next version
         id: next
+        env:
+          BUMP: ${{ steps.bump.outputs.bump }}
         run: |
           set -euo pipefail
           PREV=$(git tag -l 'v*' --sort=-v:refname | head -1)
@@ -59,11 +83,39 @@ jobs:
             NEW="v$(node -p "require('./package.json').version")"
           else
             IFS=. read -r MA MI PA <<< "${PREV#v}"
-            NEW="v$MA.$MI.$((PA+1))"
+            case "$BUMP" in
+              major) NEW="v$((MA+1)).0.0" ;;
+              minor) NEW="v$MA.$((MI+1)).0" ;;
+              patch) NEW="v$MA.$MI.$((PA+1))" ;;
+              *) echo "::error::Unknown bump '$BUMP'"; exit 1 ;;
+            esac
           fi
           if git rev-parse -q --verify "refs/tags/$NEW" >/dev/null; then
             echo "Tag $NEW already exists" >&2; exit 1
           fi
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "Next version: $NEW ($BUMP)" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Tag and release (approval required)
+    needs: tag
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Write the release notes
+        env:
+          NEW: ${{ needs.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          PREV=$(git tag -l 'v*' --sort=-v:refname | head -1)
           python3 - "$PREV" <<'PY'
           import re, subprocess, sys
           prev = sys.argv[1]
@@ -79,24 +131,23 @@ jobs:
           body = ''.join(s.rstrip() + '\n\n' for s in new) or 'No changelog entries in this release.\n'
           open('notes.md', 'w').write(body)
           PY
-          echo "version=$NEW" >> "$GITHUB_OUTPUT"
-          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Create tag and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          NEW: ${{ steps.next.outputs.version }}
+          NEW: ${{ needs.tag.outputs.version }}
+          COMMIT: ${{ needs.tag.outputs.commit }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$NEW" -m "$NEW" "$GITHUB_SHA"
+          git tag -a "$NEW" -m "$NEW" "$COMMIT"
           git push origin "$NEW"
-          gh release create "$NEW" --title "$NEW" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$NEW" --title "$NEW" --notes-file notes.md --target "$COMMIT"
 
-  deploy:
+  production:
     name: Build and deploy (approval required)
-    needs: release
+    needs: [tag, release]
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
@@ -106,7 +157,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.release.outputs.version }}
+          ref: ${{ needs.tag.outputs.version }}
 
       - name: Assume deploy role (GitHub OIDC, AWS CLI)
         env:
@@ -137,7 +188,7 @@ jobs:
 
       - name: Build and push image
         env:
-          IMAGE_TAG: ${{ needs.release.outputs.version }}-${{ needs.release.outputs.commit }}
+          IMAGE_TAG: ${{ needs.tag.outputs.version }}-${{ needs.tag.outputs.commit }}
           APP_PUBLIC_URL: https://auth.daywalker.dev
         run: |
           docker build --build-arg NEXT_PUBLIC_APP_URL="$APP_PUBLIC_URL" -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
@@ -153,4 +204,4 @@ jobs:
           ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_DEF" --query 'taskDefinition.taskDefinitionArn' --output text)
           aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$ARN" --force-new-deployment >/dev/null
           aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
-          echo "Deployed ${{ needs.release.outputs.version }} as $IMAGE ($ARN)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed ${{ needs.tag.outputs.version }} as $IMAGE ($ARN)" >> "$GITHUB_STEP_SUMMARY"
