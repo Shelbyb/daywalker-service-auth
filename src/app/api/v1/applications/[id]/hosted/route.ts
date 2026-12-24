@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
   const { id } = await params;
   const app = await prisma.application.findUnique({
     where: { id },
-    select: { id: true, ownerId: true, name: true, hostedSlug: true, customDomain: true, customDomainStatus: true, customDomainToken: true },
+    select: { id: true, uuid: true, ownerId: true, name: true, hostedSlug: true, customDomain: true, customDomainStatus: true, customDomainToken: true },
   });
   if (!app) return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404 });
   if (user.role !== "ADMIN" && app.ownerId !== user.id) {
@@ -50,6 +50,8 @@ export async function GET(request: Request, { params }: Params) {
   return NextResponse.json({
     baseDomain: HOSTED_BASE_DOMAIN,
     url: hostedUrl(slug),
+    // The same storefront served from the dashboard's own origin, so previews don't depend on DNS
+    previewUrl: `${(process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, "")}/store/${app.uuid}`,
     customDomain: app.customDomain,
     customDomainStatus: app.customDomainStatus,
     // The TXT record to publish until the domain is verified, so it can be shown again after a reload

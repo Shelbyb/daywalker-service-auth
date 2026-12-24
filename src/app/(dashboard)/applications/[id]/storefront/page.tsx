@@ -11,7 +11,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Ca
 type Draft = { displayName: string; primaryColor: string; accentColor: string };
 type PreviewView = "store" | "checkout" | "complete";
 type FeatureDraft = { displayName: string; description: string; key: string };
-type Addresses = { url: string; services: Array<{ name: string; slug: string; url: string | null }> };
+type Addresses = { url: string; previewUrl: string; services: Array<{ name: string; slug: string; url: string | null }> };
 const VIEWS: Array<{ id: PreviewView; label: string }> = [
   { id: "store", label: "Storefront" },
   { id: "checkout", label: "Checkout" },
@@ -59,7 +59,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
   useEffect(() => {
     fetch(`/api/v1/applications/${id}/hosted`, { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((body) => body && setAddresses({ url: body.url, services: body.services ?? [] }))
+      .then((body) => body && setAddresses({ url: body.url, previewUrl: body.previewUrl, services: body.services ?? [] }))
       .catch(() => setAddresses(null));
   }, [id]);
 
@@ -200,8 +200,12 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           {addresses ? (
             <>
               <div>
-                <p className="text-xs font-semibold text-slate-300">Application</p>
-                <a href={addresses.url} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                <p className="text-xs font-semibold text-slate-300">Preview</p>
+                <a href={addresses.previewUrl} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                  {addresses.previewUrl}
+                </a>
+                <p className="mt-2 text-xs font-semibold text-slate-300">Public address</p>
+                <a href={addresses.url} target="_blank" rel="noreferrer" className="break-all font-mono text-slate-400 hover:text-slate-300">
                   {addresses.url}
                 </a>
               </div>
