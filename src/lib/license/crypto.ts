@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 
 export const sha256 = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
 
+/**
+ * HMAC-SHA256 keyed with a server-side pepper. A database leak alone cannot be checked against guessed keys,
+ * because the pepper is in Secrets Manager. Used for API keys and license keys.
+ */
+export const keyedHash = (pepper: Buffer, value: string) => crypto.createHmac("sha256", pepper).update(value).digest("hex");
+
 /** Constant-time comparison of two hex digests. */
 export function digestsEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a, "hex");

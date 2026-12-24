@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faBan, faBoxOpen, faBuilding, faCopy, faKey, faPlus, faRotate, faTrashCan, faUsers } from "@fortawesome/free-solid-svg-icons";
+import { faBan, faBoxOpen, faBuilding, faCopy, faKey, faPlus, faRotate, faShieldHalved, faTrashCan, faUsers, faLink } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -341,6 +341,7 @@ export default function AdminLicensesPage() {
           onNewAccount={() => setShowNewAccount(true)}
           onNewProduct={(accountId) => setShowNewProduct(accountId)}
           onNewKey={() => setShowNewKey(true)}
+          onRevealed={(k) => setRevealed(k)}
         />
       )}
 
@@ -396,11 +397,13 @@ function CatalogTab({
   onNewAccount,
   onNewProduct,
   onNewKey,
+  onRevealed,
 }: {
   accounts: Account[];
   onNewAccount: () => void;
   onNewProduct: (accountId: string) => void;
   onNewKey: () => void;
+  onRevealed: (k: RevealedKey) => void;
 }) {
   if (accounts.length === 0) {
     return (
@@ -453,6 +456,7 @@ function CatalogTab({
                 ))}
               </ul>
             )}
+            <AccountWebhooks accountId={a.id} onRevealed={onRevealed} />
           </Card>
         ))}
       </div>
@@ -629,6 +633,14 @@ function LicenseDetailModal({
               />
             </div>
           </section>
+
+          <CustomerEmail
+            licenseId={licenseId}
+            email={detail.customer.email}
+            onSaved={() => { load(); onChanged(); }}
+          />
+
+          <AccessTest licenseId={licenseId} features={detail.features} />
 
           {confirm && (
             <div className="space-y-3 rounded-lg border border-slate-700 bg-slate-900 p-4">
@@ -942,5 +954,193 @@ function NewApiKeyModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------
+ * Customer email and access test (license detail)
+ * -------------------------------------------------------------------------------------------- */
+
+function CustomerEmail({ licenseId, email, onSaved }: { licenseId: string; email: string | null; onSaved: () => void }) {
+  const [value, setValue] = useState(email ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await api(`/api/v1/admin/licenses/${licenseId}/customer`, { body: { email: value } });
+      setSaved(true);
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-semibold text-slate-200">Customer email</h3>
+      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
+        <input className={inputClass} type="email" value={value} onChange={(e) => setValue(e.target.value)} placeholder="name@example.com" />
+        <Button type="submit" variant="outline" isLoading={saving}>Save</Button>
+      </form>
+      <ErrorLine message={error} />
+      {saved && <p className="text-xs text-emerald-300">Saved.</p>}
+    </section>
+  );
+}
+
+interface AccessResult {
+  allowed: boolean;
+  reason?: string;
+  message?: string;
+}
+
+/** Runs the same entitlement check the vendor's backend uses, so admins can test what a customer can do. */
+function AccessTest({ licenseId, features }: { licenseId: string; features: string[] }) {
+  const [feature, setFeature] = useState("");
+  const [result, setResult] = useState<AccessResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(f: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await api<AccessResult>(`/api/v1/admin/licenses/${licenseId}/check`, { body: { feature: f || undefined } }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+        <FontAwesomeIcon icon={faShieldHalved} className="h-3.5 w-3.5 text-slate-400" />
+        Test access
+      </h3>
+      <p className="text-xs text-slate-500">Checks whether this customer can use the product right now, as the vendor&apos;s backend would.</p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input
+          className={inputClass}
+          list={`features-${licenseId}`}
+          value={feature}
+          onChange={(e) => setFeature(e.target.value)}
+          placeholder="Feature (optional)"
+        />
+        <datalist id={`features-${licenseId}`}>
+          {features.map((f) => <option key={f} value={f} />)}
+        </datalist>
+        <Button variant="outline" isLoading={busy} onClick={() => run(feature.trim())}>Run check</Button>
+      </div>
+      <ErrorLine message={error} />
+      {result && (
+        <p className={`rounded-lg border px-3 py-2 text-sm ${result.allowed ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-rose-500/30 bg-rose-500/10 text-rose-200"}`}>
+          {result.allowed
+            ? feature.trim() ? `Allowed: this customer can use “${feature.trim()}”.` : "Allowed: the license is active."
+            : result.reason === "feature_not_entitled"
+              ? `Not allowed: the license does not include “${feature.trim()}”.`
+              : "Not allowed: the license is not active right now."}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------
+ * Webhook endpoints (per account, under Products and keys)
+ * -------------------------------------------------------------------------------------------- */
+
+interface Endpoint {
+  id: string;
+  url: string;
+  active: boolean;
+  createdAt: string;
+}
+
+function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevealed: (k: RevealedKey) => void }) {
+  const [endpoints, setEndpoints] = useState<Endpoint[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api<{ endpoints: Endpoint[] }>(`/api/v1/admin/license-webhook-endpoints?accountId=${encodeURIComponent(accountId)}`);
+      setEndpoints(data.endpoints);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await api<{ url: string; secret: string }>("/api/v1/admin/license-webhook-endpoints", { body: { accountId, url } });
+      setAdding(false);
+      setUrl("");
+      onRevealed({
+        title: "Webhook signing secret",
+        key: created.secret,
+        note: `Use this to verify deliveries to ${created.url}. Each request is signed with HMAC-SHA256 in the Webhook-Signature header.`,
+      });
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 border-t border-slate-800 pt-4">
+      <div className="flex items-center justify-between">
+        <h4 className="flex items-center gap-2 text-sm font-medium text-slate-200">
+          <FontAwesomeIcon icon={faLink} className="h-3.5 w-3.5 text-slate-400" />
+          Webhooks
+        </h4>
+        <Button size="sm" variant="outline" onClick={() => setAdding((v) => !v)}>
+          <FontAwesomeIcon icon={faPlus} className="mr-2 h-3 w-3" />
+          Add endpoint
+        </Button>
+      </div>
+      <p className="text-xs text-slate-500">We send license changes to these https addresses. Your server checks each signature with the endpoint&apos;s secret.</p>
+      <ErrorLine message={error} />
+      {adding && (
+        <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
+          <input className={inputClass} type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/webhooks/licenses" required />
+          <Button type="submit" isLoading={saving}>Create</Button>
+        </form>
+      )}
+      {endpoints === null ? (
+        <Skeleton className="h-10 w-full rounded-lg" />
+      ) : endpoints.length === 0 ? (
+        <p className="text-sm text-slate-500">No endpoints yet.</p>
+      ) : (
+        <ul className="divide-y divide-slate-800 rounded-lg border border-slate-800">
+          {endpoints.map((e) => (
+            <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+              <span className="truncate text-slate-200">{e.url}</span>
+              <span className="shrink-0 text-xs text-slate-500">{e.active ? "Active" : "Inactive"} · added {formatDate(e.createdAt)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

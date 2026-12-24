@@ -1,5 +1,5 @@
 import { recordAudit } from "@/lib/audit";
-import { newApiKey, newId, sha256 } from "@/lib/license/crypto";
+import { keyedHash, newApiKey, newId } from "@/lib/license/crypto";
 import { ApiError } from "@/lib/license/errors";
 import { withLicenseAdmin } from "@/lib/license/admin";
 
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
         accountId: body.accountId,
         kind,
         productId: kind === "publishable" ? body.productId! : null,
-        keyHash: sha256(key),
+        keyHash: keyedHash(ctx.config.keyPepper, key),
         lastFour: key.slice(-4),
       },
     });

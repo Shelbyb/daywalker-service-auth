@@ -82,7 +82,7 @@ const routes: Route[] = [
 
   // Vendor writes (secret key)
   route("PUT", "/v1/customers/:externalId", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     const email = body.email === undefined || body.email === null ? null : str(body, "email", 320);
     const row = await L.upsertCustomer(ctxOf(c), auth.accountId, c.params.externalId, email);
@@ -90,7 +90,7 @@ const routes: Route[] = [
   }),
 
   route("PUT", "/v1/licenses", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     const features = Array.isArray(body.features) && body.features.every((f) => typeof f === "string") ? (body.features as string[]) : null;
     if (!features) throw new ApiError("bad_request", "features must be a list of strings");
@@ -109,27 +109,27 @@ const routes: Route[] = [
   }),
 
   route("POST", "/v1/licenses/:id/keys", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.createLicenseKey(ctxOf(c), auth.accountId, c.params.id);
   }),
 
   route("POST", "/v1/licenses/:id/revoke", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.revokeLicense(ctxOf(c), auth.accountId, c.params.id);
   }),
 
   route("POST", "/v1/licenses/:id/logout-everywhere", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.logoutEverywhere(ctxOf(c), auth.accountId, c.params.id);
   }),
 
   route("POST", "/v1/devices/:id/deactivate", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.deactivateDevice(ctxOf(c), auth.accountId, c.params.id);
   }),
 
   route("POST", "/v1/webhook-endpoints", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     const url = str(body, "url", 2000)!;
     if (!/^https:\/\//.test(url)) throw new ApiError("bad_request", "url must be https");
@@ -138,7 +138,7 @@ const routes: Route[] = [
 
   // Web check and introspection (secret key)
   route("POST", "/v1/entitlements/check", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     return L.checkEntitlement(ctxOf(c), auth.accountId, {
       product_id: str(body, "product_id")!,
@@ -148,7 +148,7 @@ const routes: Route[] = [
   }),
 
   route("POST", "/v1/entitlements/introspect", async (c) => {
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "secret");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     return L.introspect(ctxOf(c), auth.accountId, str(body, "entitlement", 8192)!);
   }),
@@ -157,7 +157,7 @@ const routes: Route[] = [
   route("POST", "/v1/devices/activate", async (c) => {
     if (c.req.headers.get("origin")) throw new ApiError("browser_origin_not_allowed", "activation is for installed apps, not browsers");
     limited(activateByIp.hit(`ip:${c.ip}`));
-    const auth = await authenticate(c.deps.db, c.req.headers.get("authorization"), "publishable");
+    const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "publishable");
     const body = obj(c.body ?? {});
     const licenseKey = str(body, "license_key", 64)!;
     limited(activateByKey.hit(`key:${licenseKey.replace(/[\s-]/g, "").toUpperCase()}`));

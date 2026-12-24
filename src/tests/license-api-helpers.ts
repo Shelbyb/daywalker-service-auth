@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import prisma from "../lib/prisma";
 import type { LicenseConfig } from "../lib/license/config";
 import { handleLicenseRequest, resetLicenseRateLimits } from "../lib/license/router";
-import { newApiKey, newId, sha256 } from "../lib/license/crypto";
+import { keyedHash, newApiKey, newId } from "../lib/license/crypto";
 import { publicJwksFromConfig } from "../lib/license/signing";
 
 export interface InjectOptions {
@@ -35,6 +35,9 @@ export interface Harness {
   close(): Promise<void>;
 }
 
+/** The pepper every test config and seeded key uses. */
+export const TEST_PEPPER = Buffer.from("test-pepper-test-pepper-test-pepp", "utf8").subarray(0, 32);
+
 export function makeConfig(): LicenseConfig {
   const { privateKey } = crypto.generateKeyPairSync("ed25519");
   const privateJwk = privateKey.export({ format: "jwk" }) as Record<string, unknown>;
@@ -42,6 +45,7 @@ export function makeConfig(): LicenseConfig {
     issuer: "https://license.example.com",
     signingKeys: [{ kid: "k1", status: "active", privateJwk }],
     webhookEncryptionKey: crypto.randomBytes(32),
+    keyPepper: TEST_PEPPER,
     refreshTtlSeconds: 30 * 24 * 60 * 60,
     webhookTolerance: 300,
   };
@@ -105,10 +109,10 @@ export async function seed(name: string, channels: "web" | "desktop" | "both" = 
   const productId = newId("prd");
   await prisma.licenseProduct.create({ data: { id: productId, accountId, name: `${name} app`, channels } });
   const secret = newApiKey("secret");
-  await prisma.licenseApiKey.create({ data: { id: newId("key"), accountId, kind: "secret", keyHash: sha256(secret), lastFour: secret.slice(-4) } });
+  await prisma.licenseApiKey.create({ data: { id: newId("key"), accountId, kind: "secret", keyHash: keyedHash(TEST_PEPPER, secret), lastFour: secret.slice(-4) } });
   const publishable = newApiKey("publishable");
   await prisma.licenseApiKey.create({
-    data: { id: newId("key"), accountId, kind: "publishable", productId, keyHash: sha256(publishable), lastFour: publishable.slice(-4) },
+    data: { id: newId("key"), accountId, kind: "publishable", productId, keyHash: keyedHash(TEST_PEPPER, publishable), lastFour: publishable.slice(-4) },
   });
   return { accountId, productId, secret, publishable };
 }

@@ -14,6 +14,10 @@ export async function withLicenseAdmin(
   request: Request,
   run: (ctx: Ctx) => Promise<{ status?: number; body: unknown }>
 ): Promise<Response> {
+  // Defence in depth on top of SameSite=lax session cookies: a state-changing request from another origin is refused.
+  if (request.method !== "GET" && !sameOrigin(request)) {
+    return NextResponse.json({ error: { code: "forbidden", message: "cross-origin requests are not allowed" } }, { status: 403 });
+  }
   const admin = await requireAdmin(request, LICENSE_ADMIN_SCOPE);
   if (admin.response) return admin.response;
   try {
@@ -24,5 +28,16 @@ export async function withLicenseAdmin(
     if (err instanceof ApiError) return NextResponse.json(err.toBody(), { status: err.status });
     console.error("[License Admin]", err);
     return NextResponse.json({ error: { code: "internal", message: "license service error" } }, { status: 500 });
+  }
+}
+
+/** True when the Origin header (if sent) is this server's own origin. Requests without Origin are same-origin or non-browser. */
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === new URL(request.url).host;
+  } catch {
+    return false;
   }
 }

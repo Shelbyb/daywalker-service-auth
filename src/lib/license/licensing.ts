@@ -3,7 +3,7 @@ import type { License, LicenseCustomer, LicenseProduct, Prisma, PrismaClient } f
 import { verify, type EntitlementClaims, type LicenseStatus } from "@daywalker/license-tokens";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { digestsEqual, newId, newLicenseKey, normalizeLicenseKey, sha256 } from "./crypto";
+import { digestsEqual, keyedHash, newId, newLicenseKey, normalizeLicenseKey, sha256 } from "./crypto";
 import { signEntitlement, publicJwksFromConfig } from "./signing";
 import { publishEvent } from "./webhooks";
 
@@ -188,7 +188,7 @@ export async function createLicenseKey(ctx: Ctx, accountId: string, licenseId: s
   await ownLicense(ctx, accountId, licenseId);
   const key = newLicenseKey();
   const row = await ctx.db.licenseKey.create({
-    data: { id: newId("lk"), licenseId, keyHash: sha256(normalizeLicenseKey(key)), lastFour: key.slice(-4) },
+    data: { id: newId("lk"), licenseId, keyHash: keyedHash(ctx.config.keyPepper, normalizeLicenseKey(key)), lastFour: key.slice(-4) },
   });
   await audit(ctx, { accountId, licenseId, type: "license_key.created" });
   return { id: row.id, license_key: key, last_four: row.lastFour };
@@ -274,7 +274,7 @@ export async function activateDesktop(
   assertChannel(product, "desktop");
 
   const key = await ctx.db.licenseKey.findFirst({
-    where: { keyHash: sha256(normalizeLicenseKey(input.license_key)), revokedAt: null },
+    where: { keyHash: keyedHash(ctx.config.keyPepper, normalizeLicenseKey(input.license_key)), revokedAt: null },
     include: { license: true },
   });
   const license = key?.license;
