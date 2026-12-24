@@ -40,6 +40,10 @@ export function CheckoutView({ data, planId, interval, apiBase = "", useSessionC
           <strong>{formatPrice(cents, plan.currency)}</strong> per {period}
         </p>
         {plan.trialDays > 0 && <p>Includes a {plan.trialDays}-day free trial. You won&apos;t be charged until it ends.</p>}
+        <div className="sf-line">
+          <span>Total today</span>
+          <span>{plan.trialDays > 0 ? formatPrice(0, plan.currency) : formatPrice(cents, plan.currency)}</span>
+        </div>
         <p className="sf-small">You can cancel any time from your account.</p>
       </div>
       {preview ? (
@@ -73,6 +77,7 @@ export function OrderCompleteView({ data, backHref }: OrderCompleteViewProps) {
       <header className="sf-header">
         {/* eslint-disable-next-line @next/next/no-img-element -- embeds run outside Next.js, where next/image is unavailable */}
         {data.branding.logoUrl && <img src={data.branding.logoUrl} alt="" className="sf-logo" />}
+        <p className="sf-eyebrow">Thank you!</p>
         <h2>Thanks for subscribing</h2>
       </header>
       <p>

@@ -193,7 +193,7 @@ export function StorefrontEditor({ id }: { id: string }) {
   };
 
   return (
-    <div className="grid gap-6 p-6 lg:grid-cols-[320px_1fr]">
+    <div className="grid gap-6 p-6 lg:grid-cols-[340px_1fr] xl:grid-cols-[380px_1fr]">
       <div className="space-y-6">
       <Card>
         <CardHeader className="flex-col items-start gap-1">
@@ -351,14 +351,8 @@ export function StorefrontEditor({ id }: { id: string }) {
             Display name
             <input className={inputClass} value={draft.displayName} maxLength={100} onChange={(e) => setDraft({ ...draft, displayName: e.target.value })} />
           </label>
-          <label className="block text-xs font-semibold text-slate-300">
-            Primary color
-            <input className={inputClass} value={draft.primaryColor} onChange={(e) => setDraft({ ...draft, primaryColor: e.target.value })} />
-          </label>
-          <label className="block text-xs font-semibold text-slate-300">
-            Accent color
-            <input className={inputClass} value={draft.accentColor} onChange={(e) => setDraft({ ...draft, accentColor: e.target.value })} />
-          </label>
+          <ColorField label="Primary color" value={draft.primaryColor} onChange={(v) => setDraft({ ...draft, primaryColor: v })} />
+          <ColorField label="Accent color" value={draft.accentColor} onChange={(v) => setDraft({ ...draft, accentColor: v })} />
           {!colorsValid && <p className="text-xs text-amber-400">Colors must be six-digit hex values, such as #2563eb.</p>}
           {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
           {notice && <p role="status" className="text-xs text-emerald-400">{notice}</p>}
@@ -374,8 +368,8 @@ export function StorefrontEditor({ id }: { id: string }) {
       </Card>
       </div>
 
-      <div>
-        <p className="mb-2 text-xs text-slate-400">Preview (not saved)</p>
+      <div className="lg:sticky lg:top-6 lg:self-start">
+        <p className="mb-3 text-xs font-medium uppercase tracking-wider text-slate-500">Live preview · not saved</p>
         <div role="tablist" aria-label="Preview page" className="mb-2 flex gap-1">
           {VIEWS.map((v) => (
             <button
@@ -392,8 +386,20 @@ export function StorefrontEditor({ id }: { id: string }) {
         </div>
         <div className="rounded-xl border border-slate-800 bg-white p-4 text-slate-900" inert>
           <PreviewBroadcaster applicationId={id} data={livePreview} />
-          {view === "store" && <Storefront data={previewData} apiBase="" accessToken={null} />}
-          {view === "checkout" && <CheckoutView data={previewData} planId={previewData.plans[0]?.id ?? null} interval="month" preview />}
+          {view === "store" && (
+            previewData.plans.length > 0 ? (
+              <Storefront data={previewData} apiBase="" accessToken={null} />
+            ) : (
+              <EmptyStorefront name={previewData.branding.displayName} />
+            )
+          )}
+          {view === "checkout" && (
+            previewData.plans.length > 0 ? (
+              <CheckoutView data={previewData} planId={previewData.plans[0].id} interval="month" preview />
+            ) : (
+              <EmptyStorefront name={previewData.branding.displayName} note="Checkout appears once a plan exists." />
+            )
+          )}
           {view === "complete" && <OrderCompleteView data={previewData} />}
         </div>
       </div>
@@ -412,3 +418,41 @@ function PreviewBroadcaster({ applicationId, data }: { applicationId: string; da
   }, [applicationId, payload]);
   return null;
 }
+
+/** Hex color with a native swatch picker. Keeps the text field so exact values can still be typed. */
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const valid = HEX.test(value);
+  return (
+    <div className="space-y-1.5">
+      <span className="text-xs font-semibold text-slate-300">{label}</span>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          aria-label={`${label} swatch`}
+          value={valid ? value : "#000000"}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-9 w-10 cursor-pointer rounded-md border border-slate-700 bg-slate-950 p-1"
+        />
+        <input
+          className={`${inputClass} font-mono ${valid ? "" : "border-amber-500"}`}
+          value={value}
+          aria-label={`${label} hex value`}
+          maxLength={7}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Shown in the preview when an application has no plans yet, so the page never looks blank. */
+function EmptyStorefront({ name, note = "Add a plan to show pricing and checkout here." }: { name: string; note?: string }) {
+  return (
+    <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+      <div className="h-10 w-10 rounded-full bg-slate-200" aria-hidden />
+      <p className="mt-2 text-base font-semibold text-slate-800">{name || "Your storefront"}</p>
+      <p className="max-w-xs text-sm text-slate-500">{note}</p>
+    </div>
+  );
+}
+

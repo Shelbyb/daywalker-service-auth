@@ -171,3 +171,320 @@
 .sf-root .sf-signin .sf-button {
   margin-top: 0.25rem;
 }
+
+/* ---- Pricing (layout after the Tailwind Plus three-tier pricing section) ---- */
+.sf-root .sf-plans {
+  gap: 1.5rem;
+  max-width: 64rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.sf-root .sf-plan {
+  position: relative;
+  border-radius: 1.5rem;
+  padding: 2rem;
+  background: var(--sf-surface);
+  box-shadow: inset 0 0 0 1px #e5e7eb;
+}
+
+.sf-root .sf-plan h3 {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  color: var(--sf-text);
+  margin: 0;
+}
+
+.sf-root .sf-plan > p:not(.sf-price):not(.sf-savings):not(.sf-trial) {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--sf-muted);
+}
+
+.sf-root .sf-price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin: 1.5rem 0 0;
+  font-size: 2.25rem;
+  line-height: 2.5rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--sf-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-root .sf-price span {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--sf-muted);
+}
+
+.sf-root .sf-plan .sf-features {
+  list-style: none;
+  margin: 2rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--sf-muted);
+}
+
+.sf-root .sf-plan .sf-features li {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+/* Check mark in the accent color, as in the block's feature list */
+.sf-root .sf-plan .sf-features li::before {
+  content: "";
+  position: absolute;
+  left: 0.125rem;
+  top: 0.4rem;
+  width: 0.75rem;
+  height: 0.4rem;
+  border-left: 2px solid var(--sf-accent);
+  border-bottom: 2px solid var(--sf-accent);
+  transform: rotate(-45deg);
+}
+
+.sf-root .sf-button {
+  margin-top: auto;
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  text-align: center;
+  transition: background-color 0.15s ease;
+}
+
+.sf-root .sf-button:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.sf-root .sf-savings {
+  color: #047857;
+  font-weight: 500;
+}
+
+/* ---- Checkout review (layout after the Tailwind Plus checkout page) ---- */
+.sf-root.sf-checkout {
+  max-width: 40rem;
+  margin: 0 auto;
+  display: grid;
+  gap: 2rem;
+}
+
+.sf-root .sf-summary {
+  display: grid;
+  gap: 0.5rem;
+  border-top: 1px solid var(--sf-border);
+  padding-top: 2rem;
+}
+
+.sf-root .sf-summary h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--sf-text);
+}
+
+.sf-root .sf-summary p {
+  margin: 0;
+  color: var(--sf-muted);
+  font-size: 0.875rem;
+}
+
+.sf-root .sf-summary .sf-price {
+  font-size: 1.875rem;
+  margin: 0.25rem 0 0;
+}
+
+.sf-root .sf-summary .sf-price strong {
+  font-weight: 600;
+}
+
+.sf-root .sf-small {
+  font-size: 0.8125rem !important;
+  color: var(--sf-muted);
+}
+
+.sf-root .sf-line {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--sf-border);
+  padding-top: 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--sf-text) !important;
+}
+
+.sf-root.sf-checkout > .sf-button,
+.sf-root.sf-checkout > button {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+}
+
+/* ---- Order complete (layout after the Tailwind Plus order summary block) ---- */
+.sf-root.sf-complete {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+  display: grid;
+  gap: 2.5rem;
+  background: var(--sf-surface);
+  border-radius: 1rem;
+}
+
+.sf-root.sf-complete::before {
+  display: none;
+}
+
+.sf-root.sf-complete .sf-header {
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0;
+  gap: 0.5rem;
+}
+
+.sf-root.sf-complete .sf-header h2 {
+  font-size: 2.25rem;
+  line-height: 2.5rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--sf-text);
+}
+
+.sf-root.sf-complete .sf-eyebrow {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--sf-accent);
+  margin: 0;
+}
+
+.sf-root.sf-complete > p {
+  margin: 0;
+  color: var(--sf-muted);
+  font-size: 1rem;
+}
+
+.sf-root.sf-complete .sf-order-items {
+  border-top: 1px solid var(--sf-border);
+  padding-top: 2rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.sf-root.sf-complete .sf-order-item h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--sf-text);
+}
+
+.sf-root.sf-complete .sf-order-item p {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--sf-muted);
+}
+
+.sf-root.sf-complete .sf-order-totals {
+  margin: 0;
+  border-top: 1px solid var(--sf-border);
+  padding-top: 2rem;
+  display: grid;
+  gap: 1.5rem;
+  font-size: 0.875rem;
+}
+
+.sf-root.sf-complete .sf-order-totals div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sf-root.sf-complete .sf-order-totals dt {
+  font-weight: 500;
+  color: var(--sf-text);
+}
+
+.sf-root.sf-complete .sf-order-totals dd {
+  margin: 0;
+  color: var(--sf-muted);
+}
+
+.sf-root.sf-complete .sf-order-totals .sf-total dt,
+.sf-root.sf-complete .sf-order-totals .sf-total dd {
+  color: var(--sf-text);
+  font-weight: 600;
+}
+
+.sf-root.sf-complete .sf-button {
+  width: auto;
+  justify-self: start;
+  padding-inline: 1.25rem;
+}
+
+/* ---- Sign-in step (same card language as the pricing and checkout views) ---- */
+.sf-root .sf-signin {
+  max-width: 28rem;
+  margin: 0 auto 2rem;
+  padding: 2rem;
+  border-radius: 1.5rem;
+  background: var(--sf-surface);
+  box-shadow: inset 0 0 0 1px #e5e7eb;
+  gap: 1.25rem;
+}
+
+.sf-root .sf-signin h3 {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  color: var(--sf-text);
+}
+
+.sf-root .sf-signin label {
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--sf-text);
+}
+
+.sf-root .sf-signin input {
+  border: 0;
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--sf-text);
+  background: var(--sf-surface);
+  box-shadow: inset 0 0 0 1px #d1d5db;
+}
+
+.sf-root .sf-signin input:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 0;
+}
+
+.sf-root .sf-signin .sf-button {
+  margin-top: 0.5rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+}
+
+.sf-root .sf-signin .sf-toggle {
+  margin-bottom: 0;
+  border-color: #e5e7eb;
+  justify-self: start;
+}
+
+.sf-root .sf-signin p[role="status"] {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--sf-muted);
+}
