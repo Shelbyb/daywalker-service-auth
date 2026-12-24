@@ -19,7 +19,7 @@
 [![Twilio](https://badge.daywalker.dev/b/gradient/Twilio/Verify_SMS_2FA.svg?c=,f22f46&i=twilio)](https://www.twilio.com/docs/verify)
 [![Email](https://badge.daywalker.dev/b/gradient/Email/Resend_SMTP.svg?c=,000000&i=resend)](https://resend.com/)
 [![CI status](https://badge.daywalker.dev/s/github/workflow/status/Shelbyb/daywalker-service-auth/ci.yml?style=gradient)](https://github.com/Shelbyb/daywalker-service-auth/actions/workflows/ci.yml)
-[![Status](https://badge.daywalker.dev/s/json/Status?c=%2C6366f1&style=gradient&url=https%3A%2F%2Fauth.daywalker.dev%2Fapi%2Fv1%2Fstatus&path=%24.level&ts=1.5%2C2.5&tc=green%2Corange%2Cred)](https://auth.daywalker.dev/status)
+![status: stable](https://badge.daywalker.dev/s/website/status/https%3A%2F%2Fauth.daywalker.dev%2Fapi%2Fv1%2Fstatus?c=%2C6366f1&style=minimal)
 [![coverage](https://badge.daywalker.dev/b/gradient/coverage/%E2%89%A580%25_enforced.svg?c=,2ea44f&i=github)](#-testing)
 
 <p align="center">

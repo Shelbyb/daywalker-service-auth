@@ -377,6 +377,12 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
         </div>
         <span className="shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white">Open</span>
       </Link>
+      <Link
+        href="/pages?new=1"
+        className="shrink-0 rounded-lg border border-indigo-500/60 px-3 py-2 text-sm font-medium text-indigo-200 hover:bg-indigo-500/20"
+      >
+        New application
+      </Link>
       {checkoutNotice && (
         <div
           className={`flex items-start justify-between gap-3 rounded-lg border p-3 text-xs ${
