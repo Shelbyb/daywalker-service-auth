@@ -41,7 +41,7 @@ interface NavLink {
 }
 
 const PRIMARY_LINKS: NavLink[] = [
-  { label: "Dashboard", href: "/", icon: faGauge },
+  { label: "Dashboard", href: "/dashboard", icon: faGauge },
   { label: "Tokens", href: "/tokens", icon: faKey },
 ];
 
@@ -153,7 +153,7 @@ export function Navbar() {
           </button>
 
           {/* Brand */}
-          <Link href="/" className="flex shrink-0 items-center gap-2.5">
+          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
             <BrandLogo size={36} priority />
             <span className="text-base font-bold tracking-tight text-white">
               Service<span className="text-indigo-400">Auth</span>

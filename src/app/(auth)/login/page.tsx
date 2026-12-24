@@ -38,7 +38,7 @@ export default function LoginPage() {
     if (typeof data.recoveryCodesRemaining === "number" && data.recoveryCodesRemaining <= 3) {
       router.push("/account?recovery=low");
     } else {
-      router.push("/");
+      router.push("/dashboard");
     }
     router.refresh();
   };

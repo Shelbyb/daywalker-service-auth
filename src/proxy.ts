@@ -164,7 +164,10 @@ export async function proxy(request: NextRequest) {
     ((request.method === "GET" || request.method === "OPTIONS") && pathname === "/api/v1/consent/config") ||
     ((request.method === "POST" || request.method === "OPTIONS") && pathname === "/api/v1/consent/identify");
 
-  if (isPublic || isPublicStorefrontApi || isPublicSiteApi || isPublicConsentApi) {
+  // The landing page at "/" is public. Exact match only: the prefix rule above would open every path.
+  const isLandingPage = request.method === "GET" && pathname === "/";
+
+  if (isPublic || isLandingPage || isPublicStorefrontApi || isPublicSiteApi || isPublicConsentApi) {
     return next();
   }
 
@@ -220,7 +223,7 @@ export async function proxy(request: NextRequest) {
           { status: 403 }
         );
       }
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(new URL("/dashboard", request.url));
     }
 
     // Pass user headers downstream (signature-verified claims only; routes
