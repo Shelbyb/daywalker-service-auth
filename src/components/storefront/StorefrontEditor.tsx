@@ -169,7 +169,8 @@ export function StorefrontEditor({ id }: { id: string }) {
     }
   }
 
-  if (error) return <p role="alert" className="p-6 text-sm text-red-400">{error}</p>;
+  // Only a failed load replaces the editor; a failed save shows inline, where the user can retry
+  if (error && !data) return <p role="alert" className="p-6 text-sm text-red-400">{error}</p>;
   if (!data || !draft || !saved) return <p className="p-6 text-sm text-slate-400">Loading storefront…</p>;
 
   const colorsValid = HEX.test(draft.primaryColor) && HEX.test(draft.accentColor);
