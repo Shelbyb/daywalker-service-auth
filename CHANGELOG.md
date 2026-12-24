@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Release pipeline: approval-gated tag and deploy
+
+- `release.yml` is the only deploy path. A merge to `main` runs the unit tests, then waits for approval in the `release` environment to create the tag and GitHub release from the changelog. A second approval in the `production` environment deploys that tag.
+- Removed the separate Deploy, Promote platform admin and Set public signup workflows. `npm run admin:create` and the Settings page cover them.
+- `/api/v1/status` includes a numeric `level` (1 operational, 2 degraded, 3 down). The README status badge uses it to show green, orange and red.
+
 ## Public repository cleanup, badges and first-time setup guide
 
 - Badges in the README come from Badgesmith (`badge.daywalker.dev`) in the gradient style, and include a live CI status badge.
@@ -16,7 +22,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Production now runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache Valkey, CloudFront, ALB), managed by Terraform stacks in `infra/` and deployed by GitHub Actions. See the deployment section of the README.
 - Admin → Settings: one tab per Stripe webhook endpoint (platform and Connect), each with its URL, events and signing secret. The Connect signing secret is stored separately in Secrets Manager.
 - Vendor SMTP and Twilio credentials share one secret (`daywalker/vendors`).
-- Public signup is controlled by the `signup_enabled` setting, changed with the Set public signup workflow.
+- Public signup is controlled by the `signup_enabled` setting, changed on the Settings page (Public Signup card).
 - README deploy section, Stripe setup and environment notes rewritten for AWS. The migration plan is marked complete.
 
 ## ElastiCache Valkey for the platform stack (infra/platform)

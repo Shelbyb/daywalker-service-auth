@@ -19,6 +19,8 @@ export interface PublicComponent {
 
 export interface PublicStatus {
   status: SubsystemState;
+  /** The same state as a number for colour rules: 1 operational, 2 degraded, 3 down. */
+  level: 1 | 2 | 3;
   components: PublicComponent[];
   updatedAt: string;
 }
@@ -53,8 +55,10 @@ export async function getPublicStatus(): Promise<PublicStatus> {
     if (name && state) components.push({ name, state });
   }
 
+  const status = worst(components);
   return {
-    status: worst(components),
+    status,
+    level: SEVERITY[status] as 1 | 2 | 3,
     components,
     updatedAt: report.checkedAt,
   };

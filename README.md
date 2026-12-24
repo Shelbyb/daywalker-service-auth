@@ -19,6 +19,7 @@
 [![Twilio](https://badge.daywalker.dev/b/gradient/Twilio/Verify_SMS_2FA.svg?c=,f22f46&i=twilio)](https://www.twilio.com/docs/verify)
 [![Email](https://badge.daywalker.dev/b/gradient/Email/Resend_SMTP.svg?c=,000000&i=resend)](https://resend.com/)
 [![CI status](https://badge.daywalker.dev/s/github/workflow/status/Shelbyb/daywalker-service-auth/ci.yml?style=gradient)](https://github.com/Shelbyb/daywalker-service-auth/actions/workflows/ci.yml)
+[![Status](https://badge.daywalker.dev/s/json/Status?c=%2C6366f1&style=gradient&url=https%3A%2F%2Fauth.daywalker.dev%2Fapi%2Fv1%2Fstatus&path=%24.level&ts=1.5%2C2.5&tc=green%2Corange%2Cred)](https://auth.daywalker.dev/status)
 [![coverage](https://badge.daywalker.dev/b/gradient/coverage/%E2%89%A580%25_enforced.svg?c=,2ea44f&i=github)](#-testing)
 
 <p align="center">
@@ -561,7 +562,9 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 The reference deployment runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache for Valkey, CloudFront and an ALB), managed with Terraform in `infra/` and deployed by GitHub Actions. Apply the stacks in order (`network` → `edge` → `platform`); see [infra/README.md](infra/README.md). The workflows read the AWS account ID from the repository variable `AWS_ACCOUNT_ID`, and assume their roles through GitHub OIDC.
 
 - **Image:** the `Dockerfile` builds a minimal standalone Next.js server (non-root, health-checked at `/api/health`). On start, `docker/entrypoint.sh` runs `prisma migrate deploy`. Set `RUN_MIGRATIONS=false` to disable.
-- **Deploy:** run the **Deploy** workflow from `main` and approve the `production` environment.
+- **Pipeline:** every merge to `main` runs the unit tests (`.github/workflows/release.yml`). After they pass, the pipeline waits for approval in the `release` environment. Approving creates the next patch tag and a GitHub release whose notes are the changelog sections added since the previous tag. Approving the `production` environment then builds that tag and rolls out the ECS service.
+- **Environment setup (once per repository):** in **Settings → Environments** create `release` and `production`, add **Required reviewers** with only the release owner, and set the repository variables `AWS_ACCOUNT_ID`, `AWS_DEPLOY_ROLE_ARN`, and the Terraform role variables used by `infra/` workflows.
+- **Changelog:** add a `## ` section to `CHANGELOG.md` for each user-visible change before merging. The release notes are taken from it.
 - **Any other Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy. Points at the same environment variables below.
 
 ### Health and status probes

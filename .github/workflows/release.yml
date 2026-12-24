@@ -1,28 +1,50 @@
-name: Release
+name: Release and deploy
 
-# Runs after every push to main once unit tests pass. Creates the next patch
-# tag and a GitHub release whose notes are the changelog sections added since
-# the previous tag. The first tag takes the whole changelog. Does not deploy.
+# Runs on every push to main (a merged pull request). The steps are:
+#   1. Unit tests (the CI workflow).
+#   2. Release: needs approval in the "release" environment. Creates the next patch
+#      tag and a GitHub release. The release notes are the changelog sections added
+#      since the previous tag.
+#   3. Deploy: needs approval in the "production" environment. Builds the tagged
+#      commit, pushes it to ECR, and rolls the ECS service.
+#
+# Both approval gates are GitHub environments with Shelbyb as the only required
+# reviewer, so each step starts only when that person clicks Approve.
+
 on:
   push:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-main
   cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: daywalker-production
+  ECS_CLUSTER: daywalker-production
+  ECS_SERVICE: daywalker-production-app
+  CONTAINER_NAME: app
 
 jobs:
   test:
     name: Unit tests
     uses: ./.github/workflows/ci.yml
 
-  tag:
-    name: Tag and release
+  release:
+    name: Tag and release (approval required)
     needs: test
     runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      commit: ${{ steps.next.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -58,6 +80,7 @@ jobs:
           open('notes.md', 'w').write(body)
           PY
           echo "version=$NEW" >> "$GITHUB_OUTPUT"
+          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Create tag and GitHub release
         env:
@@ -70,3 +93,64 @@ jobs:
           git tag -a "$NEW" -m "$NEW" "$GITHUB_SHA"
           git push origin "$NEW"
           gh release create "$NEW" --title "$NEW" --notes-file notes.md --target "$GITHUB_SHA"
+
+  deploy:
+    name: Build and deploy (approval required)
+    needs: release
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release.outputs.version }}
+
+      - name: Assume deploy role (GitHub OIDC, AWS CLI)
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "deploy-${{ github.run_id }}" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          AK=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
+          SK=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
+          ST=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
+          echo "::add-mask::$SK"
+          echo "::add-mask::$ST"
+          echo "::add-mask::$AK"
+          {
+            echo "AWS_ACCESS_KEY_ID=$AK"
+            echo "AWS_SECRET_ACCESS_KEY=$SK"
+            echo "AWS_SESSION_TOKEN=$ST"
+          } >> "$GITHUB_ENV"
+          rm -f creds.json
+
+      - name: Log in to ECR
+        run: |
+          set -euo pipefail
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          echo "REGISTRY=${ACCOUNT}.dkr.ecr.${AWS_REGION}.amazonaws.com" >> "$GITHUB_ENV"
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "${ACCOUNT}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+      - name: Build and push image
+        env:
+          IMAGE_TAG: ${{ needs.release.outputs.version }}-${{ needs.release.outputs.commit }}
+          APP_PUBLIC_URL: https://auth.daywalker.dev
+        run: |
+          docker build --build-arg NEXT_PUBLIC_APP_URL="$APP_PUBLIC_URL" -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
+          docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          echo "IMAGE=$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_ENV"
+
+      - name: Register new task definition and deploy
+        run: |
+          TASK_DEF=$(aws ecs describe-task-definition --task-definition "$ECS_SERVICE" --query taskDefinition)
+          NEW_DEF=$(echo "$TASK_DEF" | jq --arg IMG "$IMAGE" --arg C "$CONTAINER_NAME" \
+            '.containerDefinitions |= map(if .name == $C then .image = $IMG else . end)
+             | {family, taskRoleArn, executionRoleArn, networkMode, containerDefinitions, volumes, placementConstraints, requiresCompatibilities, cpu, memory}')
+          ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_DEF" --query 'taskDefinition.taskDefinitionArn' --output text)
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$ARN" --force-new-deployment >/dev/null
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          echo "Deployed ${{ needs.release.outputs.version }} as $IMAGE ($ARN)" >> "$GITHUB_STEP_SUMMARY"
