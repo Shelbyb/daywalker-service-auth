@@ -916,6 +916,8 @@ model LicenseWebhookDelivery {
   attempts      Int                    @default(0)
   nextAttemptAt DateTime               @default(now()) @map("next_attempt_at")
   deliveredAt   DateTime?              @map("delivered_at")
+  /// Lease held by the instance sending this delivery. Other instances skip it until the lease ends.
+  claimedUntil  DateTime?              @map("claimed_until")
   lastError     String?                @map("last_error")
   createdAt     DateTime               @default(now()) @map("created_at")
 
