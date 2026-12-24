@@ -15,9 +15,7 @@ const TTL_MS: Record<AccountTokenType, number> = {
   [AccountTokenType.EMAIL_VERIFICATION]: EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000,
 };
 
-function hashToken(raw: string): string {
-  return crypto.createHash("sha256").update(raw).digest("hex");
-}
+import { hashToken } from "./token";
 
 /**
  * Issue a single-use emailed token. Any earlier unused token of the same type
@@ -33,7 +31,7 @@ export async function createAccountToken(userId: string, type: AccountTokenType)
       data: { usedAt: new Date() },
     }),
     prisma.accountToken.create({
-      data: { userId, type, tokenHash: hashToken(raw), expiresAt: new Date(Date.now() + ttlMs) },
+      data: { userId, type, tokenHash: await hashToken(raw), expiresAt: new Date(Date.now() + ttlMs) },
     }),
   ]);
   return raw;
@@ -44,10 +42,8 @@ export async function createAccountToken(userId: string, type: AccountTokenType)
  */
 export async function findValidAccountToken(raw: string) {
   if (!raw) return null;
-  const record = await prisma.accountToken.findUnique({
-    where: { tokenHash: hashToken(raw) },
-    include: { user: { select: { id: true, email: true, name: true, deletedAt: true, emailVerifiedAt: true } } },
-  });
+  const include = { user: { select: { id: true, email: true, name: true, deletedAt: true, emailVerifiedAt: true } } } as const;
+  const record = await prisma.accountToken.findUnique({ where: { tokenHash: await hashToken(raw) }, include });
   if (!record || record.usedAt || record.expiresAt < new Date() || record.user.deletedAt) {
     return null;
   }

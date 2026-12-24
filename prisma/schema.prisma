@@ -7,11 +7,6 @@ generator client {
   provider = "prisma-client-js"
 }
 
-enum LicenseStatus {
-  ACTIVE
-  REVOKED
-}
-
 enum Role {
   ADMIN
   USER
@@ -69,8 +64,7 @@ model User {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  licenses License[]
-
+  @@index([tierId])
   @@map("users")
 }
 
@@ -208,6 +202,7 @@ model UserEntitlement {
   grantedAt DateTime  @default(now())
 
   @@unique([userId, serviceId])
+  @@index([serviceId])
   @@map("user_entitlements")
 }
 
@@ -234,6 +229,7 @@ model ApiToken {
 
   @@index([tokenHash])
   @@index([userId, serviceId])
+  @@index([serviceId])
   @@map("api_tokens")
 }
 
@@ -295,9 +291,8 @@ model ClientCredential {
   createdAt        DateTime                   @default(now())
   updatedAt        DateTime                   @updatedAt
 
-  bearerTokens ClientBearerToken[]
-
   @@index([clientId])
+  @@index([applicationId])
   @@map("client_credentials")
 }
 
@@ -531,12 +526,9 @@ model Application {
   subscriptions                AppSubscription[]
   discountCodes                DiscountCode[]
   features                     ApplicationFeature[]
-
-  licenseEntitlements LicenseEntitlement[]
-
-  @@index([ownerId])
   storefrontDraft              StorefrontDraft?
 
+  @@index([ownerId])
   @@map("applications")
 }
 
@@ -608,6 +600,7 @@ model AppSubscription {
 
   @@unique([userId, applicationId])
   @@index([applicationId])
+  @@index([planId])
   @@map("app_subscriptions")
 }
 
@@ -683,73 +676,6 @@ model OriginCheckEvent {
   @@map("origin_check_events")
 }
 
-/// A license the platform issued to a buyer. Signed tokens carry its id as `sub`; status is checked on validate.
-model License {
-  id            String               @id @default(cuid())
-  uuid          String               @unique @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
-  buyerId       String
-  buyer         User                 @relation(fields: [buyerId], references: [id], onDelete: Cascade)
-  /// paid | trial | free
-  type          String
-  status        LicenseStatus        @default(ACTIVE)
-  revokedAt     DateTime?
-  revokedReason String?
-  /// Device limit from the plan. Advisory unless enforceLimits is true. Null means unlimited.
-  maxDevices    Int?
-  enforceLimits Boolean              @default(false)
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
-  entitlements  LicenseEntitlement[]
-  devices       LicenseDevice[]
-
-  @@index([buyerId])
-  @@map("licenses")
-}
-
-/// One application inside a license: its expiry and the feature keys it grants (snapshot at issue time).
-model LicenseEntitlement {
-  id            String      @id @default(cuid())
-  licenseId     String
-  license       License     @relation(fields: [licenseId], references: [id], onDelete: Cascade)
-  applicationId String
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  expiresAt     DateTime
-  /// Feature keys (not the full <uuid>:<key> form)
-  featureKeys   String[]    @default([])
-  createdAt     DateTime    @default(now())
-
-  @@unique([licenseId, applicationId])
-  @@index([applicationId])
-  @@map("license_entitlements")
-}
-
-/// Short-lived bearer token issued from a client credential. Only the SHA-256 hash is stored.
-model ClientBearerToken {
-  id           String           @id @default(cuid())
-  tokenHash    String           @unique
-  credentialId String
-  credential   ClientCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  createdAt    DateTime         @default(now())
-
-  @@index([credentialId])
-  @@map("client_bearer_tokens")
-}
-
-/// A device that has activated a license. deviceHash is SHA-256 of the client's device identifier.
-model LicenseDevice {
-  id         String   @id @default(cuid())
-  licenseId  String
-  license    License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
-  deviceHash String
-  createdAt  DateTime @default(now())
-  lastSeenAt DateTime @default(now())
-
-  @@unique([licenseId, deviceHash])
-  @@map("license_devices")
-}
-
 /// Unpublished storefront changes. The editor and its preview read and write this; the live storefront
 /// only changes when a draft is published.
 model StorefrontDraft {
@@ -765,4 +691,246 @@ model StorefrontDraft {
   updatedAt       DateTime    @updatedAt
 
   @@map("storefront_drafts")
+}
+
+// ---------------------------------------------------------------------------
+// License service (formerly apps/license-api). Tables are license_* and ids carry a prefix
+// (acc_, prd_, cus_, lic_, dev_, rft_, ...). Secrets are stored as SHA-256 hashes.
+// ---------------------------------------------------------------------------
+
+/// A vendor account that owns products, customers and licenses.
+model LicenseAccount {
+  id               String                       @id
+  name             String
+  createdAt        DateTime                     @default(now()) @map("created_at")
+  products         LicenseProduct[]
+  apiKeys          LicenseApiKey[]
+  customers        LicenseCustomer[]
+  licenses         License[]
+  auditEvents      LicenseAuditEvent[]
+  webhookEndpoints LicenseWebhookEndpoint[]
+  inboundEvents    LicenseInboundWebhookEvent[]
+
+  @@map("license_accounts")
+}
+
+/// Which surfaces a product serves.
+enum LicenseChannel {
+  web
+  desktop
+  both
+}
+
+/// secret = server-side key; publishable = shipped inside an installed app.
+enum LicenseApiKeyKind {
+  secret
+  publishable
+}
+
+/// active and past_due grant access (past_due only within the grace period). canceled and revoked do not.
+enum LicenseStatus {
+  active
+  past_due
+  canceled
+  revoked
+}
+
+enum LicenseDeviceStatus {
+  active
+  deactivated
+}
+
+/// A product sold by a vendor. `channels` is web | desktop | both.
+model LicenseProduct {
+  id                    String          @id
+  accountId             String          @map("account_id")
+  account               LicenseAccount  @relation(fields: [accountId], references: [id])
+  name                  String
+  channels              LicenseChannel
+  desktopEntitlementTtl Int             @default(86400) @map("desktop_entitlement_ttl")
+  webEntitlementTtl     Int             @default(900) @map("web_entitlement_ttl")
+  pastDueGrace          Int             @default(259200) @map("past_due_grace")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  apiKeys               LicenseApiKey[]
+  licenses              License[]
+
+  @@index([accountId])
+  @@map("license_products")
+}
+
+/// Secret (server) or publishable (installed app) key. Only the hash is stored.
+model LicenseApiKey {
+  id        String            @id
+  accountId String            @map("account_id")
+  account   LicenseAccount    @relation(fields: [accountId], references: [id])
+  kind      LicenseApiKeyKind
+  productId String?           @map("product_id")
+  product   LicenseProduct?   @relation(fields: [productId], references: [id])
+  keyHash   String            @unique @map("key_hash")
+  lastFour  String            @map("last_four")
+  revokedAt DateTime?         @map("revoked_at")
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  @@index([accountId])
+  @@index([productId])
+  @@map("license_api_keys")
+}
+
+/// The vendor's own customer, identified by its external id.
+model LicenseCustomer {
+  id         String         @id
+  accountId  String         @map("account_id")
+  account    LicenseAccount @relation(fields: [accountId], references: [id])
+  externalId String         @map("external_id")
+  email      String?
+  createdAt  DateTime       @default(now()) @map("created_at")
+  licenses   License[]
+
+  @@unique([accountId, externalId])
+  @@map("license_customers")
+}
+
+/// One license per (account, product, customer). status is active | past_due | canceled | revoked.
+model License {
+  id                     String                @id
+  accountId              String                @map("account_id")
+  account                LicenseAccount        @relation(fields: [accountId], references: [id])
+  productId              String                @map("product_id")
+  product                LicenseProduct        @relation(fields: [productId], references: [id])
+  customerId             String                @map("customer_id")
+  customer               LicenseCustomer       @relation(fields: [customerId], references: [id])
+  externalSubscriptionId String?               @map("external_subscription_id")
+  plan                   String
+  features               String[]              @default([])
+  seats                  Int
+  status                 LicenseStatus
+  currentPeriodEnd       DateTime              @map("current_period_end")
+  entitlementEpoch       Int                   @default(1) @map("entitlement_epoch")
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime              @updatedAt @map("updated_at")
+  keys                   LicenseKey[]
+  devices                LicenseDevice[]
+  refreshTokens          LicenseRefreshToken[]
+
+  @@unique([accountId, productId, customerId])
+  @@index([accountId, status])
+  @@index([customerId])
+  @@index([productId])
+  @@map("licenses")
+}
+
+/// A desktop activation key for a license. The plaintext is shown once.
+model LicenseKey {
+  id        String    @id
+  licenseId String    @map("license_id")
+  license   License   @relation(fields: [licenseId], references: [id])
+  keyHash   String    @unique @map("key_hash")
+  lastFour  String    @map("last_four")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([licenseId])
+  @@map("license_keys")
+}
+
+/// A seat. status is active | deactivated.
+model LicenseDevice {
+  id            String                @id
+  licenseId     String                @map("license_id")
+  license       License               @relation(fields: [licenseId], references: [id])
+  installId     String                @map("install_id")
+  label         String?
+  platform      String?
+  appVersion    String?               @map("app_version")
+  status        LicenseDeviceStatus
+  lastSeenAt    DateTime              @default(now()) @map("last_seen_at")
+  createdAt     DateTime              @default(now()) @map("created_at")
+  refreshTokens LicenseRefreshToken[]
+
+  @@unique([licenseId, installId])
+  @@map("license_devices")
+}
+
+/// Rotating refresh token for a desktop device. Only the hash is stored.
+model LicenseRefreshToken {
+  id         String        @id
+  licenseId  String        @map("license_id")
+  license    License       @relation(fields: [licenseId], references: [id])
+  deviceId   String        @map("device_id")
+  device     LicenseDevice @relation(fields: [deviceId], references: [id])
+  familyId   String        @map("family_id")
+  tokenHash  String        @map("token_hash")
+  expiresAt  DateTime      @map("expires_at")
+  revokedAt  DateTime?     @map("revoked_at")
+  replacedBy String?       @map("replaced_by")
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  @@index([familyId])
+  @@index([licenseId])
+  @@index([deviceId])
+  @@map("license_refresh_tokens")
+}
+
+model LicenseAuditEvent {
+  id        String         @id
+  accountId String         @map("account_id")
+  account   LicenseAccount @relation(fields: [accountId], references: [id])
+  licenseId String?        @map("license_id")
+  deviceId  String?        @map("device_id")
+  type      String
+  ip        String?
+  metadata  Json           @default("{}")
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([accountId, createdAt])
+  @@map("license_audit_events")
+}
+
+/// Outbound webhook endpoint. The signing secret is encrypted at rest, since HMAC needs the raw value.
+model LicenseWebhookEndpoint {
+  id         String                   @id
+  accountId  String                   @map("account_id")
+  account    LicenseAccount           @relation(fields: [accountId], references: [id])
+  url        String
+  secretEnc  String                   @map("secret_enc")
+  active     Boolean                  @default(true)
+  createdAt  DateTime                 @default(now()) @map("created_at")
+  deliveries LicenseWebhookDelivery[]
+
+  @@index([accountId])
+  @@map("license_webhook_endpoints")
+}
+
+/// Inbound vendor webhook event ids. A repeated id is a no-op.
+model LicenseInboundWebhookEvent {
+  id         String         @id
+  accountId  String         @map("account_id")
+  account    LicenseAccount @relation(fields: [accountId], references: [id])
+  eventId    String         @map("event_id")
+  receivedAt DateTime       @default(now()) @map("received_at")
+
+  @@unique([accountId, eventId])
+  @@index([accountId, receivedAt])
+  @@map("license_inbound_webhook_events")
+}
+
+/// Outbound delivery queue. Retries reuse the event id.
+model LicenseWebhookDelivery {
+  id            String                 @id
+  endpointId    String                 @map("endpoint_id")
+  endpoint      LicenseWebhookEndpoint @relation(fields: [endpointId], references: [id])
+  eventId       String                 @map("event_id")
+  type          String
+  payload       Json
+  attempts      Int                    @default(0)
+  nextAttemptAt DateTime               @default(now()) @map("next_attempt_at")
+  deliveredAt   DateTime?              @map("delivered_at")
+  /// Lease held by the instance sending this delivery. Other instances skip it until the lease ends.
+  claimedUntil  DateTime?              @map("claimed_until")
+  lastError     String?                @map("last_error")
+  createdAt     DateTime               @default(now()) @map("created_at")
+
+  @@index([deliveredAt, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@map("license_webhook_deliveries")
 }

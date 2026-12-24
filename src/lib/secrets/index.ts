@@ -49,6 +49,13 @@ export const SECRET_NAMES = {
   stripePlatformWebhookSecret: "daywalker/stripe/platform-webhook-secret",
   /** One JSON secret holding every vendor credential: { smtp_password, twilio_auth_token }. */
   vendors: "daywalker/vendors",
+  /** License service: JSON array of signing keys [{ kid, status, privateJwk }]. */
+  licenseSigningKeys: "daywalker/license/signing-keys",
+  /** License service: 32 random bytes, base64url. Encrypts outbound webhook secrets at rest. */
+  /** License service: 32 random bytes, base64url. Keys API keys and license keys with HMAC-SHA256. */
+  licenseKeyPepper: "daywalker/license/key-pepper",
+  /** 32+ random bytes, base64. HMAC key for platform API and account token hashes. */
+  tokenPepper: "daywalker/token/pepper",
 } as const;
 
 let activeProvider: SecretsProvider | null = null;

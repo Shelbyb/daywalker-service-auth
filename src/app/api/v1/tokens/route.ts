@@ -149,7 +149,7 @@ export async function POST(request: Request) {
     const processedOrigins = allowlist.entries;
 
     // Generate cryptographic token
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
 
     const createdToken = await dataStore.createToken({
       name: name.trim(),

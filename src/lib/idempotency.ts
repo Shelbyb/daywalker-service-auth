@@ -23,8 +23,23 @@ export function idempotencyScope(request: Request): string {
 const jsonResponse = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/**
+ * Stored in place of a response body when the response carried a secret (a key, a client secret or a webhook
+ * signing secret). Such a body is never written to the database. A retry is answered with 409 instead of a replay.
+ */
+export const RESPONSE_NOT_STORED = '{"error":"Conflict","message":"The first response contained a secret and was not stored. Check the first response, or create a new resource."}';
+
+export interface IdempotencyOptions {
+  /** Set false when the response contains a secret. Default true. */
+  storeBody?: boolean;
+}
+
 /** Wraps a POST handler. Requests without an Idempotency-Key pass through unchanged. */
-export function withIdempotency<C = unknown>(handler: (request: Request, ctx: C) => Promise<Response>) {
+export function withIdempotency<C = unknown>(
+  handler: (request: Request, ctx: C) => Promise<Response>,
+  options: IdempotencyOptions = {}
+) {
+  const storeBody = options.storeBody ?? true;
   return async (request: Request, ctx?: C): Promise<Response> => {
     const key = request.headers.get("idempotency-key");
     if (!key) return handler(request, ctx as C);
@@ -67,7 +82,7 @@ export function withIdempotency<C = unknown>(handler: (request: Request, ctx: C)
       return response;
     }
 
-    const responseBody = await response.clone().text();
+    const responseBody = storeBody ? await response.clone().text() : RESPONSE_NOT_STORED;
     await prisma.idempotencyKey.update({
       where: { id: claimed.id },
       data: { responseStatus: response.status, responseBody },
@@ -85,6 +100,9 @@ function replay(
   }
   if (row.responseStatus === null || row.responseBody === null) {
     return jsonResponse(409, { error: "Conflict", message: "Request with this Idempotency-Key is in progress" });
+  }
+  if (row.responseBody === RESPONSE_NOT_STORED) {
+    return new Response(RESPONSE_NOT_STORED, { status: 409, headers: { "Content-Type": "application/json", "Idempotent-Replayed": "true" } });
   }
   return new Response(row.responseBody, {
     status: row.responseStatus,

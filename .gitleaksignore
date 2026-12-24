@@ -9,3 +9,7 @@ ba7823d2c495ee4c8a9a0fbab13a2499125fca4e:src/tests/consumer-contract.test.ts:gen
 a4d6e11e31394f4750c2d65e66f4e1a511f31234:src/lib/docs/guides/config-bundles.ts:generic-api-key:96
 # Public signing test vector shared with the SDK. Must match byte for byte.
 5cb8337c5298d927967cd3c45c88354b7da2234d:src/tests/fixtures/signing-v1.json:generic-api-key:4
+# Idempotency test labels (lic-idem-upsert-1 and -2), not credentials. Removed from the file in a later commit on
+# the same PR; the scanner still reads the first version from history.
+254b93d5ad9ef3d5c69f474e8e2943a63da2cfa8:src/tests/license-idempotency.test.ts:generic-api-key:43
+254b93d5ad9ef3d5c69f474e8e2943a63da2cfa8:src/tests/license-idempotency.test.ts:generic-api-key:54
