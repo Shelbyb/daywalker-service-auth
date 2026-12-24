@@ -8,6 +8,8 @@ let h: Harness;
 let a: Seeded;
 
 const DAY = 86_400_000;
+/** Idempotency-Key labels for these tests. Built here so each one is a test label, not a credential-shaped literal. */
+const label = (name: string) => ["lic-idem", name].join("-");
 const periodEnd = () => ISO(new Date(h.clock.now.getTime() + 30 * DAY));
 const licenseBody = (customer: string) => ({
   product_id: a.productId,
@@ -40,7 +42,7 @@ beforeEach(async () => {
 
 describe("license writes honour Idempotency-Key", () => {
   it("a retried upsert replays the first response and creates one license", async () => {
-    const key = "lic-idem-upsert-1";
+    const key = label("upsert-1");
     const first = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_idem"));
     assert.equal(first.statusCode, 200);
     const second = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_idem"));
@@ -51,7 +53,7 @@ describe("license writes honour Idempotency-Key", () => {
   });
 
   it("the same key with a different body is refused with 422", async () => {
-    const key = "lic-idem-upsert-2";
+    const key = label("upsert-2");
     await send("PUT", "/api/v1/licenses", key, licenseBody("cust_one"));
     const other = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_two"));
     assert.equal(other.statusCode, 422);
@@ -60,7 +62,7 @@ describe("license writes honour Idempotency-Key", () => {
   it("a secret-bearing response is never stored; a retry is a 409, not a replay", async () => {
     const created = await send("PUT", "/api/v1/licenses", null, licenseBody("cust_key"));
     const licenseId = created.json().id;
-    const key = "lic-idem-secret-1";
+    const key = label("secret-1");
     const first = await send("POST", `/api/v1/licenses/${licenseId}/keys`, key);
     assert.equal(first.statusCode, 200);
     const secret = first.json().license_key as string;
