@@ -102,8 +102,9 @@ Other: `GET /v1/health`, `GET /v1/jwks` (also `/.well-known/jwks.json`).
 | 409 | `seat_limit`, `device_mismatch`, `replayed_event` |
 | 429 | `rate_limited` |
 
-Rate limits are per process and in memory, as before. Run the count-based limits behind one process, or move them to
-Valkey before scaling out.
+Rate limits are counted in Valkey, so the limit holds across every instance. If Valkey is unavailable, each instance
+counts in memory for itself, so the effective limit can be higher than stated during an outage. Activation keys are
+hashed before they reach Valkey.
 
 ## Admin API
 

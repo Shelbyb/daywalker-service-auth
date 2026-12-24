@@ -3,6 +3,7 @@ import { resolveClientIp } from "@/lib/auth";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
 import { RateLimiter } from "./ratelimit";
+import { sha256 } from "./crypto";
 import { authenticate } from "./auth";
 import { publicJwksFromConfig } from "./signing";
 import * as L from "./licensing";
@@ -17,10 +18,10 @@ export interface LicenseDeps {
 
 const MAX_BODY_BYTES = 64 * 1024;
 
-const activateByIp = new RateLimiter(30, 60_000);
-const activateByKey = new RateLimiter(10, 60_000);
-const refreshByIp = new RateLimiter(120, 60_000);
-const refreshByDevice = new RateLimiter(30, 60_000);
+const activateByIp = new RateLimiter("activate-ip", 30, 60_000);
+const activateByKey = new RateLimiter("activate-key", 10, 60_000);
+const refreshByIp = new RateLimiter("refresh-ip", 120, 60_000);
+const refreshByDevice = new RateLimiter("refresh-device", 30, 60_000);
 
 /** Clears the in-memory counters. Tests use it between cases. */
 export function resetLicenseRateLimits() {
@@ -156,11 +157,11 @@ const routes: Route[] = [
   // Desktop (publishable key for activate, refresh token for refresh)
   route("POST", "/v1/devices/activate", async (c) => {
     if (c.req.headers.get("origin")) throw new ApiError("browser_origin_not_allowed", "activation is for installed apps, not browsers");
-    limited(activateByIp.hit(`ip:${c.ip}`));
+    limited(await activateByIp.hit(`ip:${c.ip}`));
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "publishable");
     const body = obj(c.body ?? {});
     const licenseKey = str(body, "license_key", 64)!;
-    limited(activateByKey.hit(`key:${licenseKey.replace(/[\s-]/g, "").toUpperCase()}`));
+    limited(await activateByKey.hit(`key:${sha256(licenseKey.replace(/[\s-]/g, "").toUpperCase())}`));
     return L.activateDesktop(ctxOf(c), { productId: auth.productId!, accountId: auth.accountId }, {
       license_key: licenseKey,
       install_id: str(body, "install_id", 100)!,
@@ -171,10 +172,10 @@ const routes: Route[] = [
   }, 201),
 
   route("POST", "/v1/licenses/refresh", async (c) => {
-    limited(refreshByIp.hit(`ip:${c.ip}`));
+    limited(await refreshByIp.hit(`ip:${c.ip}`));
     const body = obj(c.body ?? {});
     const deviceId = str(body, "device_id", 100)!;
-    limited(refreshByDevice.hit(`dev:${deviceId}`));
+    limited(await refreshByDevice.hit(`dev:${deviceId}`));
     return L.refreshDesktop(ctxOf(c), {
       refresh_token: str(body, "refresh_token", 200)!,
       device_id: deviceId,
