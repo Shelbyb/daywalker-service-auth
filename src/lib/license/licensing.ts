@@ -361,7 +361,7 @@ async function createRefreshToken(ctx: Ctx, licenseId: string, deviceId: string,
       licenseId,
       deviceId,
       familyId,
-      tokenHash: sha256(token),
+      tokenHash: refreshTokenHash(ctx.config.keyPepper, token),
       expiresAt: new Date(ctx.now().getTime() + ctx.config.refreshTtlSeconds * 1000),
     },
   });
@@ -369,6 +369,17 @@ async function createRefreshToken(ctx: Ctx, licenseId: string, deviceId: string,
 }
 
 const randomToken = () => crypto.randomBytes(32).toString("base64url");
+
+/**
+ * Refresh tokens are stored as an HMAC under the license pepper, so a database copy alone cannot be checked
+ * offline. Rows written before this change hold an unkeyed SHA-256. They are still accepted and are replaced
+ * when the token rotates. They expire within the refresh TTL, after which the unkeyed path is unused.
+ */
+const refreshTokenHash = (pepper: Buffer, token: string) => keyedHash(pepper, token);
+
+function refreshTokenMatches(pepper: Buffer, stored: string, token: string) {
+  return digestsEqual(refreshTokenHash(pepper, token), stored) || digestsEqual(sha256(token), stored);
+}
 
 const REFRESH_RE = /^(rft_[a-z0-9]{16})\.([A-Za-z0-9_-]{43})$/;
 
@@ -399,7 +410,7 @@ export async function refreshDesktop(ctx: Ctx, input: { refresh_token: string; d
   const m = REFRESH_RE.exec(input.refresh_token);
   if (!m) throw new ApiError("invalid_token", "refresh token is not valid");
   const row = await ctx.db.licenseRefreshToken.findUnique({ where: { id: m[1] } });
-  if (!row || !digestsEqual(sha256(input.refresh_token), row.tokenHash)) {
+  if (!row || !refreshTokenMatches(ctx.config.keyPepper, row.tokenHash, input.refresh_token)) {
     throw new ApiError("invalid_token", "refresh token is not valid");
   }
   if (row.revokedAt && row.replacedBy === null) {
@@ -443,7 +454,7 @@ export async function refreshDesktop(ctx: Ctx, input: { refresh_token: string; d
         licenseId: row.licenseId,
         deviceId: row.deviceId,
         familyId: row.familyId,
-        tokenHash: sha256(newToken),
+        tokenHash: refreshTokenHash(ctx.config.keyPepper, newToken),
         expiresAt: new Date(now.getTime() + ctx.config.refreshTtlSeconds * 1000),
       },
     });
