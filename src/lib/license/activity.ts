@@ -47,16 +47,27 @@ export async function listActivity(ctx: Ctx, accountId: string, kind: ActivityKi
     });
     for (const r of rows) items.push({ id: r.id, at: r.receivedAt, type: "vendor webhook", status: null, detail: { event_id: r.eventId } });
   } else {
-    const rows = await ctx.db.licenseAuditEvent.findMany({
+    // License audit lives in the platform audit log (action "license.<type>", metadata.accountId).
+    const rows = await ctx.db.auditLog.findMany({
       where: {
-        accountId,
+        action: { startsWith: "license." },
+        metadata: { path: ["accountId"], equals: accountId },
         ...(cursor ? { OR: [{ createdAt: { lt: cursor.t } }, { createdAt: cursor.t, id: { lt: cursor.id } }] } : {}),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      select: { id: true, type: true, licenseId: true, deviceId: true, ip: true, createdAt: true },
+      select: { id: true, action: true, metadata: true, ipAddress: true, createdAt: true },
     });
-    for (const r of rows) items.push({ id: r.id, at: r.createdAt, type: r.type, status: null, detail: { license_id: r.licenseId, device_id: r.deviceId, ip: r.ip } });
+    for (const r of rows) {
+      const m = (r.metadata ?? {}) as Record<string, unknown>;
+      items.push({
+        id: r.id,
+        at: r.createdAt,
+        type: r.action.slice("license.".length),
+        status: null,
+        detail: { license_id: m.licenseId ?? null, device_id: m.deviceId ?? null, ip: r.ipAddress },
+      });
+    }
   }
 
   const hasMore = items.length > limit;
