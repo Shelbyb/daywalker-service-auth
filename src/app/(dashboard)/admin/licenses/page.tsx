@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBan, faBoxOpen, faBuilding, faCopy, faKey, faPlus, faRotate, faShieldHalved, faTrashCan, faUsers, faLink } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Pagination, SearchInput } from "@/components/ui/Pagination";
+import { SearchInput } from "@/components/ui/Pagination";
 
 /* ----------------------------------------------------------------------------------------------
  * Types. Mirror the JSON returned by /api/v1/admin/license-* and /api/v1/admin/licenses.
@@ -158,14 +158,17 @@ type Tab = "licenses" | "catalog";
 export default function AdminLicensesPage() {
   const [tab, setTab] = useState<Tab>("licenses");
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
+  const [counts, setCounts] = useState<Record<LicenseStatus, number>>({ active: 0, past_due: 0, canceled: 0, revoked: 0 });
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | LicenseStatus>("all");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  // Ignores responses to a search or filter the user has already changed.
+  const requestSeq = useRef(0);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNewLicense, setShowNewLicense] = useState(false);
@@ -174,42 +177,62 @@ export default function AdminLicensesPage() {
   const [showNewKey, setShowNewKey] = useState(false);
   const [revealed, setRevealed] = useState<RevealedKey | null>(null);
 
+  const listQuery = useCallback(() => {
+    const qs = new URLSearchParams({ limit: "50" });
+    const q = search.trim();
+    if (q) qs.set("q", q);
+    if (statusFilter !== "all") qs.set("status", statusFilter);
+    return qs.toString();
+  }, [search, statusFilter]);
+
+  /** Loads the first page for the current search and filter, plus the accounts. */
   const reload = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoadError(null);
     try {
       const [l, a] = await Promise.all([
-        api<{ licenses: LicenseRow[] }>("/api/v1/admin/licenses"),
+        api<{ licenses: LicenseRow[]; nextCursor: string | null; counts: Record<LicenseStatus, number> }>(`/api/v1/admin/licenses?${listQuery()}`),
         api<{ accounts: Account[] }>("/api/v1/admin/license-accounts"),
       ]);
+      if (seq !== requestSeq.current) return;
       setLicenses(l.licenses);
+      setCounts(l.counts);
+      setNextCursor(l.nextCursor);
       setAccounts(a.accounts);
     } catch (err) {
-      setLoadError((err as Error).message);
+      if (seq === requestSeq.current) setLoadError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
-  }, []);
+  }, [listQuery]);
 
+  /** Appends the next page of the same search and filter. */
+  const loadMore = useCallback(async () => {
+    if (!nextCursor) return;
+    const seq = requestSeq.current;
+    setLoadingMore(true);
+    try {
+      const l = await api<{ licenses: LicenseRow[]; nextCursor: string | null }>(
+        `/api/v1/admin/licenses?${listQuery()}&cursor=${encodeURIComponent(nextCursor)}`
+      );
+      if (seq !== requestSeq.current) return;
+      setLicenses((prev) => [...prev, ...l.licenses]);
+      setNextCursor(l.nextCursor);
+    } catch (err) {
+      if (seq === requestSeq.current) setLoadError((err as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [listQuery, nextCursor]);
+
+  // Search waits a moment after typing; a status change loads at once.
   useEffect(() => {
-    reload();
-  }, [reload]);
+    const t = setTimeout(reload, search ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [reload, search]);
 
-  const counts = useMemo(() => {
-    const c: Record<LicenseStatus, number> = { active: 0, past_due: 0, canceled: 0, revoked: 0 };
-    for (const l of licenses) c[l.status] += 1;
-    return c;
-  }, [licenses]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return licenses.filter((l) => {
-      if (statusFilter !== "all" && l.status !== statusFilter) return false;
-      if (!q) return true;
-      return [l.customer.externalId, l.customer.email ?? "", l.plan, l.product.name, l.account.name].some((v) => v.toLowerCase().includes(q));
-    });
-  }, [licenses, search, statusFilter]);
-
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const totalCount = useMemo(() => counts.active + counts.past_due + counts.canceled + counts.revoked, [counts]);
+  const filtersActive = search.trim() !== "" || statusFilter !== "all";
 
   return (
     <div className="space-y-8 animate-in fade-in-50 duration-300">
@@ -260,28 +283,28 @@ export default function AdminLicensesPage() {
       ) : tab === "licenses" ? (
         <Card className="p-0 overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-slate-800 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search by customer, email, plan or product" className="sm:max-w-sm" />
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by customer, email, plan or product" className="sm:max-w-sm" />
             <div className="flex flex-wrap gap-2">
               {(["all", "active", "past_due", "canceled", "revoked"] as const).map((s) => (
                 <button
                   key={s}
-                  onClick={() => { setStatusFilter(s); setPage(1); }}
+                  onClick={() => setStatusFilter(s)}
                   className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition ${
                     statusFilter === s ? "bg-sky-500/15 text-sky-200 ring-sky-500/40" : "text-slate-400 ring-slate-700 hover:text-slate-200"
                   }`}
                 >
-                  {s === "all" ? `All (${licenses.length})` : `${STATUS_LABEL[s]} (${counts[s]})`}
+                  {s === "all" ? `All (${totalCount})` : `${STATUS_LABEL[s]} (${counts[s]})`}
                 </button>
               ))}
             </div>
           </div>
 
-          {filtered.length === 0 ? (
+          {licenses.length === 0 && !loadingMore ? (
             <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
               <FontAwesomeIcon icon={faBoxOpen} className="h-8 w-8 text-slate-600" />
-              <p className="font-medium text-slate-200">{licenses.length === 0 ? "No licenses yet" : "No licenses match these filters"}</p>
+              <p className="font-medium text-slate-200">{filtersActive ? "No licenses match these filters" : "No licenses yet"}</p>
               <p className="max-w-md text-sm text-slate-400">
-                {licenses.length === 0
+                {!filtersActive
                   ? "Create a license for a customer, or send one from your billing system. It appears here as soon as it is saved."
                   : "Try a different search or status."}
               </p>
@@ -300,7 +323,7 @@ export default function AdminLicensesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {paged.map((l) => (
+                  {licenses.map((l) => (
                     <tr key={l.id} onClick={() => setSelectedId(l.id)} className="cursor-pointer transition hover:bg-slate-800/40">
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-100">{l.customer.externalId}</div>
@@ -323,16 +346,12 @@ export default function AdminLicensesPage() {
             </div>
           )}
 
-          {filtered.length > 0 && (
-            <Pagination
-              currentPage={page}
-              totalItems={filtered.length}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={(s) => { setPageSize(s); setPage(1); }}
-              itemLabel="licenses"
-              className="border-t border-slate-800 p-4"
-            />
+          {nextCursor && (
+            <div className="flex justify-center border-t border-slate-800 p-4">
+              <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading..." : `Load more (${licenses.length} shown)`}
+              </Button>
+            </div>
           )}
         </Card>
       ) : (
