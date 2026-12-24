@@ -2,6 +2,15 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Public repository cleanup, badges and first-time setup guide
+
+- Badges in the README come from Badgesmith (`badge.daywalker.dev`) in the gradient style, and include a live CI status badge.
+- `docs/getting-started.md`: a step-by-step setup guide for first-time contributors and operators.
+- Removed internal operations material (the AWS runbook, the migration plan and the staging teardown workflow). The AWS account ID is read from the `AWS_ACCOUNT_ID` repository variable in the workflows.
+- `.npmrc` no longer routes `@fortawesome` to the Pro registry, so a fresh `npm install` works without a token.
+- Removed the unused coverage-gist step from CI and the unused `@aws-sdk/client-elastic-load-balancing-v2` and `ts-node` dependencies. `@types/node` follows Node 26.
+- Documented `LEASE_SIGNING_PRIVATE_KEY` in `.env.example`.
+
 ## Production on AWS and documentation refresh
 
 - Production now runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache Valkey, CloudFront, ALB), managed by Terraform stacks in `infra/` and deployed by GitHub Actions. See the deployment section of the README.

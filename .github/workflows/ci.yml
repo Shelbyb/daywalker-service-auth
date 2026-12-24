@@ -46,9 +46,6 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/auth_token_test?schema=public
       VALKEY_URL: redis://localhost:6379
-      # .npmrc references this for the FontAwesome Pro registry. The project only uses the
-      # free icon packages (installed from public npm below), so a placeholder is enough.
-      FONTAWESOME_PACKAGE_TOKEN: ${{ secrets.FONTAWESOME_PACKAGE_TOKEN || 'unused' }}
 
     steps:
       - uses: actions/checkout@v5
@@ -59,9 +56,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        # The lockfile resolves @fortawesome/* from public npm; override the scoped registry
-        # from .npmrc so npm doesn't redirect those downloads to the authenticated Pro registry.
-        run: npm ci --no-audit --no-fund --@fortawesome:registry=https://registry.npmjs.org/
+        run: npm ci --no-audit --no-fund
 
       - name: Generate Prisma client
         run: npx prisma generate
@@ -108,30 +103,3 @@ jobs:
           path: coverage/lcov.info
           if-no-files-found: ignore
           retention-days: 14
-
-      # Optional coverage JSON in a gist. The README coverage badge is static; this keeps the
-      # percentage available for a live badge later.
-      # Set the repo variable COVERAGE_GIST_ID and the secret GIST_TOKEN (a token with the
-      # "gist" scope) to enable it; otherwise this step is skipped.
-      - name: Update coverage badge
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          steps.coverage.outputs.pct != '' && vars.COVERAGE_GIST_ID != ''
-        env:
-          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
-          GIST_ID: ${{ vars.COVERAGE_GIST_ID }}
-          PCT: ${{ steps.coverage.outputs.pct }}
-        run: |
-          if [ -z "$GIST_TOKEN" ]; then
-            echo "GIST_TOKEN secret not set; skipping badge update."
-            exit 0
-          fi
-          color=$(awk -v p="$PCT" 'BEGIN{ print (p>=90) ? "brightgreen" : (p>=80) ? "green" : (p>=70) ? "yellow" : "red" }')
-          badge=$(printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}' "$PCT" "$color")
-          payload=$(jq -n --arg content "$badge" '{files: {"daywalker-coverage.json": {content: $content}}}')
-          curl -fsS -X PATCH \
-            -H "Authorization: Bearer $GIST_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/gists/$GIST_ID" \
-            -d "$payload" > /dev/null
-          echo "Coverage badge updated to ${PCT}%."

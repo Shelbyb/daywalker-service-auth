@@ -18,7 +18,7 @@
 [![OpenAPI](https://badge.daywalker.dev/b/gradient/OpenAPI/3.0.svg?c=,6ba539&i=openapiinitiative)](#-api-endpoints-overview)
 [![Twilio](https://badge.daywalker.dev/b/gradient/Twilio/Verify_SMS_2FA.svg?c=,f22f46&i=twilio)](https://www.twilio.com/docs/verify)
 [![Email](https://badge.daywalker.dev/b/gradient/Email/Resend_SMTP.svg?c=,000000&i=resend)](https://resend.com/)
-[![CI](https://badge.daywalker.dev/b/gradient/CI/GitHub_Actions.svg?c=,2088ff&i=githubactions)](./.github/workflows/ci.yml)
+[![CI status](https://badge.daywalker.dev/s/github/workflow/status/Shelbyb/daywalker-service-auth/ci.yml?style=gradient)](https://github.com/Shelbyb/daywalker-service-auth/actions/workflows/ci.yml)
 [![coverage](https://badge.daywalker.dev/b/gradient/coverage/%E2%89%A580%25_enforced.svg?c=,2ea44f&i=github)](#-testing)
 
 <p align="center">
@@ -104,6 +104,8 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 <a name="quick-start"></a>
 
 ## 🛠️ Quick Start
+
+New to the project? [docs/getting-started.md](docs/getting-started.md) walks through the same steps with the checks and troubleshooting. The short version:
 
 ### Requirements
 - **Node.js 26** — pinned in `.nvmrc`, `.node-version`, `package.json` `engines`, and the `Dockerfile`. `.npmrc` sets `engine-strict`, so `npm install` fails on other versions. Run `nvm use` (or `fnm use`) in the project directory.
@@ -642,6 +644,13 @@ DNS lookups, signing keys, email, and Twilio are faked in tests (`setDnsOverride
 ---
 
 ## 📚 Documentation
+
+- **First-time setup:** [docs/getting-started.md](docs/getting-started.md)
+- **Operations and deployment:** [infra/README.md](infra/README.md) (Terraform stacks)
+- **Troubleshooting:** [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+- **Licensing service:** [docs/licensing.md](docs/licensing.md)
+
+The in-app guides below are also served at `/docs`.
 
 The guide site at `/docs` is assembled from source, not from Markdown files: each guide is a `DocPage` in `src/lib/docs/guides/<slug>.ts`, the shared types and the backtick helper (`md`) live in `src/lib/docs/types.ts`, and `src/lib/docs/pages.ts` imports every guide into `DOC_PAGES` in reading order and derives the navigation from it. Adding a guide means adding a module and one import.
 

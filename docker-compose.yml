@@ -13,7 +13,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
 
   valkey:
-    # Matches DigitalOcean Managed Valkey (new clusters default to Valkey 9)
+    # Same major version as the production cache
     image: valkey/valkey:9-alpine
     container_name: auth-token-valkey
     restart: always
