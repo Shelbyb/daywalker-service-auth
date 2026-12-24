@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { resolveClientIp } from "@/lib/auth";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
+import { withIdempotency } from "@/lib/idempotency";
 import { checkRateLimit, resetRateLimitsForTests } from "@/lib/rate-limit";
 import { sha256 } from "./crypto";
 import { authenticate } from "./auth";
@@ -64,11 +65,25 @@ interface Call {
 
 interface Route {
   method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE";
+  path: string;
   pattern: RegExp;
   keys: string[];
   status?: number;
   run: (c: Call) => Promise<unknown>;
 }
+
+/**
+ * Routes that honour Idempotency-Key. A retry replays the first response. Routes whose response returns a secret
+ * (a license key, a webhook signing secret, a device's refresh token) do not store the body, so a retry is a 409.
+ */
+const IDEMPOTENT_ROUTES = new Map<string, { returnsSecret: boolean }>([
+  ["PUT /api/v1/customers/:externalId", { returnsSecret: false }],
+  ["PUT /api/v1/licenses", { returnsSecret: false }],
+  ["POST /api/v1/licenses/:id/keys", { returnsSecret: true }],
+  ["POST /api/v1/licenses/:id/revocations", { returnsSecret: false }],
+  ["POST /api/v1/webhook-endpoints", { returnsSecret: true }],
+  ["POST /api/v1/devices", { returnsSecret: true }],
+]);
 
 /** Turns "/api/v1/licenses/:id/keys" into a matcher. */
 function route(method: Route["method"], path: string, run: Route["run"], status?: number): Route {
@@ -77,7 +92,7 @@ function route(method: Route["method"], path: string, run: Route["run"], status?
     keys.push(k);
     return "([^/]+)";
   });
-  return { method, pattern: new RegExp(`^${src}$`), keys, status, run };
+  return { method, path, pattern: new RegExp(`^${src}$`), keys, status, run };
 }
 
 const ctxOf = (c: Call): L.Ctx => ({ db: c.deps.db, config: c.deps.config, now: () => c.now, ip: c.ip });
@@ -221,6 +236,16 @@ function errorResponse(err: unknown): Response {
  * standalone service.
  */
 export async function handleLicenseRequest(req: Request, deps: LicenseDeps): Promise<Response> {
+  const path = new URL(req.url).pathname;
+  const match = routes.find((r) => r.method === req.method && r.pattern.test(path));
+  const idem = match && IDEMPOTENT_ROUTES.get(`${match.method} ${match.path}`);
+  if (idem && req.headers.get("idempotency-key")) {
+    return withIdempotency((r: Request, d: LicenseDeps) => serveLicense(r, d), { storeBody: !idem.returnsSecret })(req, deps);
+  }
+  return serveLicense(req, deps);
+}
+
+async function serveLicense(req: Request, deps: LicenseDeps): Promise<Response> {
   try {
     const rawPath = new URL(req.url).pathname;
     // The platform rewrites /.well-known/jwks.json to /api/v1/jwks (next.config.ts). Accept it directly too.
