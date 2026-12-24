@@ -43,7 +43,7 @@ interface NavLink {
 
 const PRIMARY_LINKS: NavLink[] = [
   { label: "Dashboard", href: "/dashboard", icon: faGauge },
-  { label: "Pages", href: "/pages", icon: faGlobe },
+  { label: "Applications", href: "/pages", icon: faGlobe },
   { label: "Tokens", href: "/tokens", icon: faKey },
 ];
 
