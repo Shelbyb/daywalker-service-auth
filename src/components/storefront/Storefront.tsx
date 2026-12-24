@@ -16,6 +16,11 @@ export interface StorefrontPlan {
   annualSavingsPercent: number | null;
   trialDays: number;
   features: string[];
+  /** Licensing limits. null means unlimited. */
+  seats?: number | null;
+  monthlyRequests?: number | null;
+  requestsPerHour?: number | null;
+  monthlyUniqueUsers?: number | null;
 }
 
 export interface StorefrontData {
@@ -107,6 +112,7 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
               {useAnnual && plan.annualSavingsPercent !== null && (
                 <p className="sf-savings">Save {plan.annualSavingsPercent}% with annual billing</p>
               )}
+              {plan.seats !== undefined && plan.seats !== null && <p className="sf-seats">Up to {plan.seats} {plan.seats === 1 ? "seat" : "seats"}</p>}
               {!free && plan.trialDays > 0 && <p className="sf-trial">{plan.trialDays}-day free trial, card required, no charge until it ends</p>}
               <ul className="sf-features">
                 {plan.features.map((f) => <li key={f}>{f}</li>)}
@@ -120,6 +126,54 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
           );
         })}
       </ul>
+
+      {data.plans.length > 1 && <FeatureMatrix plans={data.plans} />}
     </section>
+  );
+}
+
+const LIMIT_ROWS: Array<{ key: "seats" | "monthlyRequests" | "requestsPerHour" | "monthlyUniqueUsers"; label: string; unit?: string }> = [
+  { key: "seats", label: "Seats" },
+  { key: "monthlyRequests", label: "Requests per month" },
+  { key: "requestsPerHour", label: "Requests per hour" },
+  { key: "monthlyUniqueUsers", label: "Unique users per month" },
+];
+
+/** Compares plans row by row: licensing limits first, then every feature any plan includes. */
+function FeatureMatrix({ plans }: { plans: StorefrontPlan[] }) {
+  const features = Array.from(new Set(plans.flatMap((p) => p.features)));
+  const limitText = (v: number | null | undefined) => (v === undefined || v === null ? "Unlimited" : v.toLocaleString());
+  return (
+    <div className="sf-matrix-wrap">
+      <table className="sf-matrix">
+        <caption className="sf-sr">Compare plans</caption>
+        <thead>
+          <tr>
+            <th scope="col"><span className="sf-sr">Feature</span></th>
+            {plans.map((p) => (
+              <th scope="col" key={p.id}>{p.name}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {LIMIT_ROWS.map((row) => (
+            <tr key={row.key}>
+              <th scope="row">{row.label}</th>
+              {plans.map((p) => (
+                <td key={p.id}>{limitText(p[row.key])}</td>
+              ))}
+            </tr>
+          ))}
+          {features.map((f) => (
+            <tr key={f}>
+              <th scope="row">{f}</th>
+              {plans.map((p) => (
+                <td key={p.id}>{p.features.includes(f) ? <span className="sf-yes" aria-label="Included">✓</span> : <span className="sf-no" aria-label="Not included">–</span>}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
