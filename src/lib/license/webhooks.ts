@@ -2,11 +2,31 @@ import crypto from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { decryptAtRest, digestsEqual, encryptAtRest, newId, signPayload } from "./crypto";
+import { encryptData, decryptData } from "@/lib/encryption";
+import { decryptAtRest, digestsEqual, newId, signPayload } from "./crypto";
 import { upsertLicense, type LicenseInput } from "./licensing";
 
 export const OUTBOUND_EVENTS = ["license.updated", "license.revoked", "device.activated", "device.deactivated", "refresh.reused"] as const;
 export type OutboundEvent = (typeof OUTBOUND_EVENTS)[number];
+
+/**
+ * Webhook signing secrets now use the platform's encryptData (one key source, one format). Rows written before
+ * the merge hold the older `iv.tag.data` base64url form under the separate webhook key; they are read with
+ * that key until upgradeLegacyWebhookSecrets rewrites them.
+ */
+export function openWebhookSecret(stored: string, legacyKey: Buffer): string {
+  return stored.split(".").length === 3 ? decryptAtRest(stored, legacyKey) : decryptData(stored);
+}
+
+/** Rewrites legacy-format webhook secrets with encryptData. Idempotent: rows already upgraded are skipped. */
+export async function upgradeLegacyWebhookSecrets(db: PrismaClient, legacyKey: Buffer): Promise<number> {
+  const legacy = await db.licenseWebhookEndpoint.findMany({ where: { secretEnc: { contains: "." } }, select: { id: true, secretEnc: true } });
+  for (const row of legacy) {
+    const plaintext = decryptAtRest(row.secretEnc, legacyKey);
+    await db.licenseWebhookEndpoint.update({ where: { id: row.id }, data: { secretEnc: encryptData(plaintext) } });
+  }
+  return legacy.length;
+}
 
 export interface WebhookCtx {
   db: PrismaClient;
@@ -37,7 +57,7 @@ export async function publishEvent(ctx: WebhookCtx, accountId: string, type: Out
 export async function createWebhookEndpoint(ctx: WebhookCtx, accountId: string, url: string) {
   const secret = `whsec_${crypto.randomBytes(32).toString("base64url")}`;
   const row = await ctx.db.licenseWebhookEndpoint.create({
-    data: { id: newId("whe"), accountId, url, secretEnc: encryptAtRest(secret, ctx.config.webhookEncryptionKey) },
+    data: { id: newId("whe"), accountId, url, secretEnc: encryptData(secret) },
   });
   return { id: row.id, url: row.url, secret };
 }
@@ -85,7 +105,7 @@ export async function dispatchDue(ctx: WebhookCtx, fetchImpl: typeof fetch = fet
       await ctx.db.licenseWebhookDelivery.update({ where: { id: d.id }, data: { claimedUntil: null } });
       continue;
     }
-    const secret = decryptAtRest(endpoint.secretEnc, ctx.config.webhookEncryptionKey);
+    const secret = openWebhookSecret(endpoint.secretEnc, ctx.config.webhookEncryptionKey);
     const body = JSON.stringify(d.payload);
     const timestamp = Math.floor(ctx.now().getTime() / 1000);
     try {
@@ -159,7 +179,7 @@ export async function receiveVendorWebhook(ctx: WebhookCtx, input: InboundInput)
   if (!sig) throw new ApiError("invalid_signature", "missing or malformed signature");
   const now = Math.floor(ctx.now().getTime() / 1000);
   if (Math.abs(now - sig.t) > ctx.config.webhookTolerance) throw new ApiError("invalid_signature", "timestamp outside tolerance");
-  const secret = decryptAtRest(endpoint.secretEnc, ctx.config.webhookEncryptionKey);
+  const secret = openWebhookSecret(endpoint.secretEnc, ctx.config.webhookEncryptionKey);
   const expected = signPayload(secret, sig.t, input.rawBody.toString("utf8"));
   if (!digestsEqual(expected, sig.v1)) throw new ApiError("invalid_signature", "signature does not match");
 
