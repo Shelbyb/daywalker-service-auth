@@ -19,6 +19,15 @@ export async function register() {
   const { initSecretsFromAws } = await import("./lib/secrets");
   await initSecretsFromAws();
 
+  // License service: outbound webhook queue (see lib/license/dispatcher.ts).
+  // DISABLE_LICENSE_WEBHOOK_DISPATCH=true keeps this instance from sending; the others still do.
+  if (process.env.DISABLE_LICENSE_WEBHOOK_DISPATCH === "true") {
+    console.log("[License] Webhook dispatch disabled on this instance");
+  } else {
+    const { startLicenseWebhookDispatcher } = await import("./lib/license/dispatcher");
+    startLicenseWebhookDispatcher();
+  }
+
   if (process.env.NODE_ENV !== "production") return;
   if (process.env.DISABLE_SCHEDULED_MAINTENANCE === "true") return;
 

@@ -107,7 +107,7 @@ describe("OAuth introspection (RFC 7662) and revocation (RFC 7009)", () => {
     serviceSlug = service.slug;
     await dataStore.grantEntitlement(owner.user.id, service.id);
 
-    const gen = generateApiToken();
+    const gen = await generateApiToken();
     const t = await dataStore.createToken({
       name: "t",
       keyPrefix: gen.keyPrefix,
@@ -118,7 +118,7 @@ describe("OAuth introspection (RFC 7662) and revocation (RFC 7009)", () => {
     });
     apiKey = { rawToken: gen.rawToken, id: t.id };
 
-    const gen2 = generateApiToken();
+    const gen2 = await generateApiToken();
     const t2 = await dataStore.createToken({
       name: "t2",
       keyPrefix: gen2.keyPrefix,

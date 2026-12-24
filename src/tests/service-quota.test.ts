@@ -134,7 +134,7 @@ describe("checkServiceQuota", () => {
 
   it("returns 403 NO_SUBSCRIPTION from the validate endpoint, then 429 once the plan's limit is used", async () => {
     const user = await makeUser("endpoint");
-    const generated = generateApiToken();
+    const generated = await generateApiToken();
     await prisma.apiToken.create({
       data: { name: `endpoint ${RUN}`, keyPrefix: generated.keyPrefix, tokenHash: generated.tokenHash, userId: user.id, serviceId: service.id },
     });

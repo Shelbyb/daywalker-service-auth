@@ -4,23 +4,31 @@
 
 <h1 align="center">Service Authorization &amp; Token Validation Platform</h1>
 
-[![Node.js](https://badge.daywalker.dev/b/gradient/Node.js/26.svg?c=,5fa04e&i=nodedotjs)](https://nodejs.org/)
-[![Next.js](https://badge.daywalker.dev/b/gradient/Next.js/16.5.svg?c=,000000&i=nextdotjs)](https://nextjs.org/)
-[![React](https://badge.daywalker.dev/b/gradient/React/19.3.svg?c=,61dafb&i=react)](https://react.dev/)
-[![TypeScript](https://badge.daywalker.dev/b/gradient/TypeScript/5.7%2B.svg?c=,3178c6&i=typescript)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://badge.daywalker.dev/b/gradient/Tailwind_CSS/4.svg?c=,06b6d4&i=tailwindcss)](https://tailwindcss.com/)
-[![Prisma](https://badge.daywalker.dev/b/gradient/Prisma/6.4%2B.svg?c=,2d3748&i=prisma)](https://www.prisma.io/)
-[![PostgreSQL](https://badge.daywalker.dev/b/gradient/PostgreSQL/16%2B.svg?c=,4169e1&i=postgresql)](https://www.postgresql.org/)
-[![Valkey](https://badge.daywalker.dev/b/gradient/Valkey/9.svg?c=,6983ff&i=valkey)](https://valkey.io/)
-[![Stripe](https://badge.daywalker.dev/b/gradient/Stripe/Checkout.svg?c=,635bff&i=stripe)](https://stripe.com/)
-[![Docker](https://badge.daywalker.dev/b/gradient/Docker/ready.svg?c=,2496ed&i=docker)](./Dockerfile)
-[![Deploy](https://badge.daywalker.dev/b/gradient/Deploy/AWS.svg?c=,232f3e&i=amazonaws)](#-deploying-to-aws)
-[![OpenAPI](https://badge.daywalker.dev/b/gradient/OpenAPI/3.0.svg?c=,6ba539&i=openapiinitiative)](#-api-endpoints-overview)
-[![Twilio](https://badge.daywalker.dev/b/gradient/Twilio/Verify_SMS_2FA.svg?c=,f22f46&i=twilio)](https://www.twilio.com/docs/verify)
-[![Email](https://badge.daywalker.dev/b/gradient/Email/Resend_SMTP.svg?c=,000000&i=resend)](https://resend.com/)
-[![CI status](https://badge.daywalker.dev/s/github/workflow/status/Shelbyb/daywalker-service-auth/ci.yml?style=gradient)](https://github.com/Shelbyb/daywalker-service-auth/actions/workflows/ci.yml)
-[![Status](https://badge.daywalker.dev/s/json/Status?c=%2C6366f1&style=gradient&url=https%3A%2F%2Fauth.daywalker.dev%2Fapi%2Fv1%2Fstatus&path=%24.level&ts=1.5%2C2.5&tc=green%2Corange%2Cred)](https://auth.daywalker.dev/status)
-[![coverage](https://badge.daywalker.dev/b/gradient/coverage/%E2%89%A580%25_enforced.svg?c=,2ea44f&i=github)](#-testing)
+<p align="center">
+  <a href="https://auth.daywalker.dev"><b>🌐 Visit auth.daywalker.dev</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Shelbyb/daywalker-service-auth/actions/workflows/pull-request.yml"><img alt="CI status" src="https://badge.daywalker.dev/s/github/workflow/status/Shelbyb/daywalker-service-auth/pull-request.yml?style=minimal"></a>
+  <a href="#-testing"><img alt="coverage" src="https://badge.daywalker.dev/b/minimal/coverage/%E2%89%A580%25_enforced.svg?c=2ea44f"></a>
+  <a href="https://auth.daywalker.dev/status"><img alt="status: stable" src="https://badge.daywalker.dev/s/website/status/https%3A%2F%2Fauth.daywalker.dev%2Fapi%2Fv1%2Fstatus?c=%2C6366f1&style=minimal"></a>
+</p>
+
+<p align="center">
+  <a href="https://nodejs.org/"><img alt="Node.js" src="https://badge.daywalker.dev/b/gradient/Node.js/26.svg?c=,5fa04e&i=nodedotjs"></a>
+  <a href="https://nextjs.org/"><img alt="Next.js" src="https://badge.daywalker.dev/b/gradient/Next.js/16.5.svg?c=,000000&i=nextdotjs"></a>
+  <a href="https://react.dev/"><img alt="React" src="https://badge.daywalker.dev/b/gradient/React/19.3.svg?c=,61dafb&i=react"></a>
+  <a href="https://www.typescriptlang.org/"><img alt="TypeScript" src="https://badge.daywalker.dev/b/gradient/TypeScript/5.7%2B.svg?c=,3178c6&i=typescript"></a>
+  <a href="https://tailwindcss.com/"><img alt="Tailwind CSS" src="https://badge.daywalker.dev/b/gradient/Tailwind_CSS/4.svg?c=,06b6d4&i=tailwindcss"></a>
+  <a href="https://www.prisma.io/"><img alt="Prisma" src="https://badge.daywalker.dev/b/gradient/Prisma/6.4%2B.svg?c=,2d3748&i=prisma"></a>
+  <a href="https://www.postgresql.org/"><img alt="PostgreSQL" src="https://badge.daywalker.dev/b/gradient/PostgreSQL/16%2B.svg?c=,4169e1&i=postgresql"></a>
+  <a href="https://valkey.io/"><img alt="Valkey" src="https://badge.daywalker.dev/b/gradient/Valkey/9.svg?c=,6983ff&i=valkey"></a>
+  <a href="https://stripe.com/"><img alt="Stripe" src="https://badge.daywalker.dev/b/gradient/Stripe/Checkout.svg?c=,635bff&i=stripe"></a>
+  <a href="./Dockerfile"><img alt="Docker" src="https://badge.daywalker.dev/b/gradient/Docker/ready.svg?c=,2496ed&i=docker"></a>
+  <a href="#-api-endpoints-overview"><img alt="OpenAPI" src="https://badge.daywalker.dev/b/gradient/OpenAPI/3.0.svg?c=,6ba539&i=openapiinitiative"></a>
+  <a href="https://www.twilio.com/docs/verify"><img alt="Twilio" src="https://badge.daywalker.dev/b/gradient/Twilio/Verify_SMS_2FA.svg?c=,f22f46&i=twilio"></a>
+  <a href="https://resend.com/"><img alt="Email" src="https://badge.daywalker.dev/b/gradient/Email/Resend_SMTP.svg?c=,000000&i=resend"></a>
+</p>
 
 <p align="center">
   <a href="#-key-features"><b>🚀 Features</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;

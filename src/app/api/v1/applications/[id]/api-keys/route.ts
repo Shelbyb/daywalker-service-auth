@@ -43,4 +43,5 @@ async function handlePost(request: Request, { params }: Params) {
   );
 }
 
-export const POST = withIdempotency(handlePost);
+// The response returns the API key once, so it is not stored for replay.
+export const POST = withIdempotency(handlePost, { storeBody: false });

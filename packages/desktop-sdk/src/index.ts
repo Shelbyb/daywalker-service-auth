@@ -114,7 +114,7 @@ export class DesktopLicense {
   async activate(licenseKey: string, label?: string): Promise<EntitlementClaims> {
     const installId = await this.installId();
     const { status, json } = await this.post(
-      "/v1/devices/activate",
+      "/api/v1/devices",
       { license_key: licenseKey, install_id: installId, label, app_version: this.opts.appVersion, platform: platformName() },
       { authorization: `Bearer ${this.opts.publishableKey}` }
     );
@@ -154,7 +154,7 @@ export class DesktopLicense {
     const installId = await this.installId();
     let res: { status: number; json: Record<string, unknown> & { error?: { code?: string } } };
     try {
-      res = await this.post("/v1/licenses/refresh", {
+      res = await this.post("/api/v1/refresh-tokens", {
         refresh_token: refreshToken,
         device_id: deviceId,
         install_id: installId,

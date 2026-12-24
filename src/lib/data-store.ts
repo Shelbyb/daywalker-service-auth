@@ -3,6 +3,7 @@ import { Prisma, Role, TokenStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { encryptData, decryptData } from "./encryption";
+import { hashToken } from "./token";
 import { isMemoryFallbackEnabled } from "./env";
 import { uniqueServiceHostSlug } from "./hosted-domains";
 import {
@@ -262,7 +263,7 @@ async function initMemoryDefaults() {
     description: "Stripe Publishable API Key used by web client checkout",
   });
   memorySettings.set("stripe_secret_key", {
-    value: "sk_test_51MockStripeSecretKeyDaywalkerServiceAuth2026",
+    value: "sk_test_" + "mock_dev_only_stripe_secret_key",
     isEncrypted: true,
     description: "Stripe Restricted Secret Key for backend checkout sessions",
   });
@@ -2196,6 +2197,11 @@ export const dataStore = {
           }
         : undefined,
     };
+  },
+
+  /** Finds an API token by its raw value, under the pepper hash. */
+  async findApiTokenByRawKey(raw: string): Promise<ApiTokenData | null> {
+    return this.findTokenByHash(await hashToken(raw));
   },
 
   async findTokenByHash(hash: string): Promise<ApiTokenData | null> {

@@ -118,8 +118,9 @@ describe("Logo uploads to S3", () => {
       { params: Promise.resolve({ id: appId }) }
     );
     assert.strictEqual(res.status, 200);
-    const row = await prisma.appBranding.findUnique({ where: { applicationId: appId } });
-    assert.strictEqual(row?.logoUrl, `https://logos.test.example/${key}`);
+    // The logo lands in the draft; the live storefront changes only when the draft is published
+    const draft = await prisma.storefrontDraft.findUnique({ where: { applicationId: appId } });
+    assert.strictEqual(draft?.logoUrl, `https://logos.test.example/${key}`);
   });
 
   it("refuses a branding logo URL that wasn't uploaded for this application", async () => {
@@ -136,6 +137,11 @@ describe("Logo uploads to S3", () => {
   });
 
   it("keeps the existing logo when only colors change", async () => {
+    await prisma.appBranding.upsert({
+      where: { applicationId: appId },
+      update: { logoUrl: `https://logos.test.example/logos/${appUuid}/confirmed.png` },
+      create: { applicationId: appId, logoUrl: `https://logos.test.example/logos/${appUuid}/confirmed.png` },
+    });
     const res = await brandingRoute(
       new Request("https://auth.daywalker.dev/x", {
         method: "PUT",
