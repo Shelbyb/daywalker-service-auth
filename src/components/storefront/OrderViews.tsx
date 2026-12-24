@@ -2,6 +2,7 @@
 import { CheckoutButton } from "./CheckoutButton";
 import { formatPrice } from "./format";
 import type { StorefrontData } from "./Storefront";
+import { resolveStylePreset } from "@/lib/storefront-presets";
 
 /**
  * The storefront's own checkout review and order-complete pages. Shared by the live pages and the
@@ -28,7 +29,7 @@ export function CheckoutView({ data, planId, interval, apiBase = "", useSessionC
   const period = annual ? "year" : "month";
 
   return (
-    <section className="sf-root sf-checkout" aria-label="Review your subscription">
+    <section className="sf-root sf-checkout" data-style={resolveStylePreset(data.branding.stylePreset)} aria-label="Review your subscription">
       <header className="sf-header">
         <h2>Review your subscription</h2>
         <p>{data.branding.displayName}</p>
@@ -73,7 +74,7 @@ export interface OrderCompleteViewProps {
 
 export function OrderCompleteView({ data, backHref }: OrderCompleteViewProps) {
   return (
-    <section className="sf-root sf-complete" aria-label="Order complete">
+    <section className="sf-root sf-complete" data-style={resolveStylePreset(data.branding.stylePreset)} aria-label="Order complete">
       <header className="sf-header">
         {/* eslint-disable-next-line @next/next/no-img-element -- embeds run outside Next.js, where next/image is unavailable */}
         {data.branding.logoUrl && <img src={data.branding.logoUrl} alt="" className="sf-logo" />}

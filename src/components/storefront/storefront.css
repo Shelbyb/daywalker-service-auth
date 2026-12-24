@@ -488,3 +488,81 @@
   font-size: 0.875rem;
   color: var(--sf-muted);
 }
+
+/* ---- Style presets: one per application, applied to every view through data-style ----
+   The names match STYLE_PRESETS in src/lib/storefront-presets.ts. "modern" is the default above. */
+
+.sf-root[data-style="modern"] {
+  --sf-radius-card: 1.5rem;
+  --sf-radius-control: 0.375rem;
+  --sf-card-ring: inset 0 0 0 1px #e5e7eb;
+}
+
+.sf-root[data-style="classic"] {
+  --sf-text: #2b2118;
+  --sf-muted: #7a6a58;
+  --sf-border: #e3d7c3;
+  --sf-surface: #fffdf8;
+  --sf-radius-card: 0.375rem;
+  --sf-radius-control: 0;
+  --sf-card-ring: inset 0 0 0 1px #e3d7c3;
+  --sf-font: Georgia, "Times New Roman", serif;
+  background: #faf6ef;
+  font-family: var(--sf-font);
+}
+
+.sf-root[data-style="classic"] .sf-header h2,
+.sf-root[data-style="classic"] .sf-plan h3 {
+  font-family: var(--sf-font);
+  font-weight: 400;
+}
+
+.sf-root[data-style="minimal"] {
+  --sf-text: #111827;
+  --sf-muted: #6b7280;
+  --sf-border: #e5e7eb;
+  --sf-surface: #ffffff;
+  --sf-radius-card: 0;
+  --sf-radius-control: 0;
+  --sf-card-ring: inset 0 0 0 1px #e5e7eb;
+  background: #ffffff;
+}
+
+.sf-root[data-style="minimal"] .sf-button {
+  background: var(--sf-primary);
+}
+
+.sf-root[data-style="dark"] {
+  --sf-text: #f1f5f9;
+  --sf-muted: #94a3b8;
+  --sf-border: #1f2937;
+  --sf-surface: #111827;
+  --sf-radius-card: 1rem;
+  --sf-radius-control: 0.5rem;
+  --sf-card-ring: inset 0 0 0 1px #1f2937;
+  background: #0b1020;
+  color-scheme: dark;
+}
+
+.sf-root[data-style="dark"] .sf-savings {
+  color: #34d399;
+}
+
+/* Shapes read the preset tokens. Each rule keeps its own default when no preset is set. */
+.sf-root .sf-plan,
+.sf-root .sf-signin,
+.sf-root .sf-summary,
+.sf-root.sf-complete {
+  border-radius: var(--sf-radius-card, 1.5rem);
+}
+
+.sf-root .sf-plan,
+.sf-root .sf-signin {
+  box-shadow: var(--sf-card-ring, inset 0 0 0 1px #e5e7eb);
+}
+
+.sf-root .sf-button,
+.sf-root .sf-signin input,
+.sf-root .sf-toggle {
+  border-radius: var(--sf-radius-control, 0.375rem);
+}

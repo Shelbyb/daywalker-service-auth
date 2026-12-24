@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { annualSavingsPercent } from "@/lib/app-plans";
+import { isStylePreset, resolveStylePreset } from "@/lib/storefront-presets";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -8,10 +9,11 @@ export interface BrandingInput {
   primaryColor?: unknown;
   accentColor?: unknown;
   logoUrl?: unknown;
+  stylePreset?: unknown;
 }
 
 export type BrandingResult =
-  | { ok: true; value: { displayName: string | null; primaryColor: string | null; accentColor: string | null; logoUrl: string | null } }
+  | { ok: true; value: { displayName: string | null; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; stylePreset: string | null } }
   | { ok: false; message: string };
 
 /**
@@ -32,6 +34,11 @@ export function normalizeBranding(input: BrandingInput): BrandingResult {
       return { ok: false, message: `${field} must be a 6-digit hex color like #1f2937` };
     }
   }
+
+  if (input.stylePreset !== undefined && input.stylePreset !== null && input.stylePreset !== "" && !isStylePreset(input.stylePreset)) {
+    return { ok: false, message: "stylePreset must be one of modern, classic, minimal or dark" };
+  }
+  const stylePreset = isStylePreset(input.stylePreset) ? input.stylePreset : null;
 
   let logoUrl: string | null = null;
   if (input.logoUrl !== undefined && input.logoUrl !== null && input.logoUrl !== "") {
@@ -54,6 +61,7 @@ export function normalizeBranding(input: BrandingInput): BrandingResult {
       primaryColor: (input.primaryColor as string | undefined) || null,
       accentColor: (input.accentColor as string | undefined) || null,
       logoUrl,
+      stylePreset,
     },
   };
 }
@@ -82,6 +90,7 @@ export async function getStorefront(uuid: string) {
       accentColor: app.branding?.accentColor ?? null,
       logoUrl: app.branding?.logoUrl ?? null,
       logoBlurDataUrl: app.branding?.logoUrl ? (app.branding?.logoBlurDataUrl ?? null) : null,
+      stylePreset: resolveStylePreset(app.branding?.stylePreset),
     },
     // Buyer-facing text only: the key the application checks is never sent to buyers
     features: app.features.map((f) => ({ displayName: f.displayName, description: f.description })),
