@@ -47,7 +47,8 @@ locals {
   # One validation record per certificate name, keyed by the name (known at plan time).
   cloudfront_validation = merge(
     { platform = { domain = var.platform_domain, zone = var.platform_zone_id } },
-    local.hosted_enabled ? { hosted = { domain = "*.${var.hosted_base_domain}", zone = var.hosted_zone_id } } : {}
+    local.hosted_enabled ? { hosted = { domain = "*.${var.hosted_base_domain}", zone = var.hosted_zone_id } } : {},
+    local.service_hosted_enabled ? { service_hosted = { domain = "*.${var.service_hosted_base_domain}", zone = var.hosted_zone_id } } : {}
   )
 }
 

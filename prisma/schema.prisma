@@ -189,6 +189,8 @@ model Service {
   // Nullable: services without an application are never quota-enforced, so existing consumers are unaffected
   applicationId      String?
   application        Application?        @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  /// Label for the generated service address (<label>.playground.daywalker.host), e.g. sonalyze-blue-birds. Lowercase, unique.
+  hostedSlug         String?             @unique
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 

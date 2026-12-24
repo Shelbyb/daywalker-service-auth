@@ -65,6 +65,7 @@ interface Service {
   id: string;
   name: string;
   slug: string;
+  hostedSlug?: string | null;
   description: string | null;
   rateLimitPerMinute: number;
   rateLimitPerHour: number;
@@ -472,6 +473,16 @@ export default function AdminServicesPage() {
                       <code className="text-xs text-indigo-400 bg-indigo-950/60 px-1.5 py-0.5 rounded font-mono">
                         {service.slug}
                       </code>
+                      {service.hostedSlug && (
+                        <a
+                          href={`https://${service.hostedSlug}.playground.daywalker.host`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block text-xs text-slate-400 hover:text-white font-mono mt-1"
+                        >
+                          {service.hostedSlug}.playground.daywalker.host
+                        </a>
+                      )}
                     </div>
                     <div className="flex items-center space-x-1.5">
                       {service.isExclusiveTier && (

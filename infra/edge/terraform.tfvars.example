@@ -4,6 +4,7 @@ vpc_id             = "vpc-REPLACE"
 public_subnet_ids  = ["subnet-REPLACE-a", "subnet-REPLACE-b"]
 platform_domain    = "auth.daywalker.dev"
 hosted_base_domain = "daywalker.host"
+service_hosted_base_domain = "playground.daywalker.host"
 platform_zone_id   = "REPLACE-zone-id"
 hosted_zone_id     = "REPLACE-zone-id"
 origin_hostname    = "origin.daywalker.dev"

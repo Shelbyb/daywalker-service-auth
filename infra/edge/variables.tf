@@ -35,6 +35,12 @@ variable "hosted_base_domain" {
   default     = ""
 }
 
+variable "service_hosted_base_domain" {
+  description = "Base domain for generated service addresses, e.g. playground.daywalker.host. Served as *.<base> (a second wildcard under the hosted zone). Leave empty to skip it."
+  type        = string
+  default     = ""
+}
+
 variable "platform_zone_id" {
   description = "Route 53 hosted zone ID for the platform domain."
   type        = string
@@ -47,8 +53,12 @@ variable "hosted_zone_id" {
 }
 
 locals {
-  hosted_enabled = var.hosted_base_domain != ""
-  hosted_names   = local.hosted_enabled ? ["*.${var.hosted_base_domain}"] : []
+  hosted_enabled         = var.hosted_base_domain != ""
+  service_hosted_enabled = var.service_hosted_base_domain != ""
+  hosted_names = concat(
+    local.hosted_enabled ? ["*.${var.hosted_base_domain}"] : [],
+    local.service_hosted_enabled ? ["*.${var.service_hosted_base_domain}"] : [],
+  )
 }
 
 variable "origin_hostname" {

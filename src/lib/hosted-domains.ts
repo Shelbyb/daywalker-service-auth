@@ -8,8 +8,53 @@ import prisma from "@/lib/prisma";
 
 export const HOSTED_BASE_DOMAIN = "daywalker.host";
 
+/** Generated service addresses: <service-slug>-<adjective>-<noun>.playground.daywalker.host */
+export const SERVICE_HOSTED_BASE_DOMAIN = `playground.${HOSTED_BASE_DOMAIN}`;
+
+const SERVICE_WORDS_ADJECTIVES = [
+  "blue", "bright", "brave", "calm", "clever", "cosmic", "crisp", "daring", "eager", "gentle",
+  "golden", "happy", "jolly", "keen", "lively", "lucky", "mellow", "mighty", "nimble", "proud",
+  "quiet", "rapid", "rustic", "silver", "sunny", "swift", "tidy", "vivid", "warm", "wild",
+];
+
+const SERVICE_WORDS_NOUNS = [
+  "birds", "boats", "bridges", "clouds", "comets", "dunes", "falcons", "forests", "gardens", "hares",
+  "harbors", "islands", "lanterns", "meadows", "otters", "owls", "peaks", "pines", "rivers", "rockets",
+  "sails", "springs", "stars", "stones", "trails", "tulips", "valleys", "waves", "wolves", "orchards",
+];
+
+/** Two random words, e.g. "blue-birds". Collisions are handled by the caller, which retries. */
+export function randomServiceWords(): string {
+  const pick = (list: string[]) => list[crypto.randomInt(list.length)];
+  return `${pick(SERVICE_WORDS_ADJECTIVES)}-${pick(SERVICE_WORDS_NOUNS)}`;
+}
+
+/**
+ * Hostname label for a service: its slug plus two random words, kept within the 63-character label limit.
+ * Example: "sonalyze" -> "sonalyze-blue-birds".
+ */
+export function generateServiceHostSlug(serviceSlug: string): string {
+  const base = (serviceSlug.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "service").slice(0, 40).replace(/-+$/g, "");
+  const candidate = `${base || "service"}-${randomServiceWords()}`;
+  return isValidSlug(candidate) ? candidate : `service-${crypto.randomBytes(4).toString("hex")}`;
+}
+
+/** A service address label that no other service holds. Retries on the rare collision of random words. */
+export async function uniqueServiceHostSlug(serviceSlug: string): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = generateServiceHostSlug(serviceSlug);
+    const taken = await prisma.service.findUnique({ where: { hostedSlug: candidate }, select: { id: true } });
+    if (!taken) return candidate;
+  }
+  throw new Error("Could not generate a unique service address");
+}
+
+export function serviceHostedUrl(slug: string): string {
+  return `https://${slug}.${SERVICE_HOSTED_BASE_DOMAIN}`;
+}
+
 /** Labels that can't be handed out, so they keep their meaning for the platform's own hostnames. */
-const RESERVED_SLUGS = new Set(["www", "api", "app", "admin", "auth", "mail", "static", "cdn", "status", "docs"]);
+const RESERVED_SLUGS = new Set(["www", "api", "app", "admin", "auth", "mail", "static", "cdn", "status", "docs", "playground"]);
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 // Hostname: dot-separated labels, no leading/trailing hyphen, at least two labels
@@ -50,12 +95,21 @@ export function normalizeHost(host: string | null | undefined): string | null {
   return withoutPort.endsWith(".") ? withoutPort.slice(0, -1) : withoutPort;
 }
 
-export type HostedTarget = { kind: "slug"; slug: string } | { kind: "custom"; host: string };
+export type HostedTarget =
+  | { kind: "slug"; slug: string }
+  | { kind: "service"; slug: string }
+  | { kind: "custom"; host: string };
 
 /** Which hosted-page address a Host header names, or null for the platform's own host and anything else. */
 export function parseHostedHost(host: string | null | undefined): HostedTarget | null {
   const normalized = normalizeHost(host);
   if (!normalized) return null;
+  const serviceSuffix = `.${SERVICE_HOSTED_BASE_DOMAIN}`;
+  if (normalized.endsWith(serviceSuffix)) {
+    const label = normalized.slice(0, -serviceSuffix.length);
+    if (label.includes(".")) return null;
+    return isValidSlug(label) ? { kind: "service", slug: label } : null;
+  }
   const suffix = `.${HOSTED_BASE_DOMAIN}`;
   if (normalized.endsWith(suffix)) {
     const label = normalized.slice(0, -suffix.length);
@@ -89,6 +143,15 @@ export async function resolveHostedApplicationUuid(host: string | null | undefin
   const target: HostedTarget | null =
     hosted ?? (normalized.endsWith(`.${HOSTED_BASE_DOMAIN}`) || normalized === HOSTED_BASE_DOMAIN ? null : { kind: "custom", host: normalized });
   if (!target) return null;
+
+  if (target.kind === "service") {
+    // A service address serves its application's hosted storefront. Services without an application have none.
+    const service = await prisma.service.findFirst({
+      where: { hostedSlug: target.slug, isArchived: false, deletedAt: null, application: { status: "ACTIVE", disabledAt: null } },
+      select: { application: { select: { uuid: true } } },
+    });
+    return service?.application?.uuid ?? null;
+  }
 
   const app = await prisma.application.findFirst({
     where:
