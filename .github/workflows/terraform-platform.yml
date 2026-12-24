@@ -55,7 +55,7 @@ jobs:
     env:
       ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/daywalker-tf-platform
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Terraform (checksum verified)
         run: |
@@ -144,7 +144,7 @@ jobs:
     env:
       ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/daywalker-tf-platform
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Terraform (checksum verified)
         run: |
