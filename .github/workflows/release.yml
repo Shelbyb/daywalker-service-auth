@@ -33,6 +33,11 @@ jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/checks.yml
+    # Granted here because checks.yml's CodeQL job asks for security-events. Without it the whole
+    # run fails at startup, even with full: false.
+    permissions:
+      contents: read
+      security-events: write
     with:
       full: false
 
