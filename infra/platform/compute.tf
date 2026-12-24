@@ -67,22 +67,41 @@ resource "aws_security_group" "app" {
     security_groups = [var.load_balancer_security_group_id]
   }
 
-  egress {
-    description = "HTTPS to AWS APIs and vendors (via endpoints or NAT)"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+}
 
-  egress {
-    description = "Postgres inside the VPC"
-    from_port   = 5432
-    to_port     = 5432
-    protocol    = "tcp"
-    cidr_blocks = [var.vpc_cidr]
-  }
+# Outbound rules are separate resources, not inline egress blocks. Inline blocks replace every
+# egress rule on each apply, which would delete the Valkey rule below.
+resource "aws_security_group_rule" "app_https_egress" {
+  type              = "egress"
+  description       = "HTTPS to AWS APIs and vendors (via endpoints or NAT)"
+  from_port         = 443
+  to_port           = 443
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.app.id
+}
 
+resource "aws_security_group_rule" "app_postgres_egress" {
+  type              = "egress"
+  description       = "Postgres inside the VPC"
+  from_port         = 5432
+  to_port           = 5432
+  protocol          = "tcp"
+  cidr_blocks       = [var.vpc_cidr]
+  security_group_id = aws_security_group.app.id
+}
+
+# SMTP submission (STARTTLS and implicit TLS) to the email provider. Provider IPs are not fixed, so the
+# destination is open on these two ports only.
+resource "aws_security_group_rule" "app_smtp_egress" {
+  for_each          = toset(["587", "465"])
+  type              = "egress"
+  description       = "SMTP ${each.value} to the email provider"
+  from_port         = tonumber(each.value)
+  to_port           = tonumber(each.value)
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.app.id
 }
 
 # Separate rules, as for the database, so the app and Valkey groups don't reference each other inline.
