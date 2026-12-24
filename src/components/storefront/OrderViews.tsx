@@ -46,6 +46,7 @@ export function CheckoutView({ data, planId, interval, apiBase = "", useSessionC
           <span>{plan.trialDays > 0 ? formatPrice(0, plan.currency) : formatPrice(cents, plan.currency)}</span>
         </div>
         <p className="sf-small">You can cancel any time from your account.</p>
+        <LicenseTerms data={data} plan={plan} />
       </div>
       {preview ? (
         <button type="button" className="sf-button" disabled>
@@ -63,6 +64,45 @@ export function CheckoutView({ data, planId, interval, apiBase = "", useSessionC
         />
       )}
     </section>
+  );
+}
+
+/**
+ * What the buyer is licensed for on this plan: seats, usage limits and the included features.
+ * Built from the same plan data as the pricing matrix, so the two always agree.
+ */
+function LicenseTerms({ data, plan }: { data: StorefrontData; plan: StorefrontData["plans"][number] }) {
+  const limit = (v: number | null | undefined) => (v === undefined || v === null ? "Unlimited" : v.toLocaleString());
+  const included = data.features && plan.includes ? data.features.filter((_, i) => plan.includes?.[i]).map((f) => f.displayName) : plan.features;
+  return (
+    <div className="sf-license" aria-label="License terms">
+      <h4 className="sf-license-title">Your license</h4>
+      <dl className="sf-license-limits">
+        <div>
+          <dt>Seats</dt>
+          <dd>{plan.seats === undefined || plan.seats === null ? "Unlimited" : plan.seats}</dd>
+        </div>
+        <div>
+          <dt>Requests per month</dt>
+          <dd>{limit(plan.monthlyRequests)}</dd>
+        </div>
+        <div>
+          <dt>Requests per hour</dt>
+          <dd>{limit(plan.requestsPerHour)}</dd>
+        </div>
+        <div>
+          <dt>Unique users per month</dt>
+          <dd>{limit(plan.monthlyUniqueUsers)}</dd>
+        </div>
+      </dl>
+      {included.length > 0 && (
+        <ul className="sf-license-features">
+          {included.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
