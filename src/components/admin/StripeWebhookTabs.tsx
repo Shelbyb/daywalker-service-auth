@@ -43,7 +43,7 @@ const WEBHOOKS: Record<
     path: "/api/v1/webhooks/stripe-connect",
     field: "stripe_connect_webhook_secret",
     description: "Events on connected accounts. In Stripe, choose Events on Connected accounts.",
-    events: ["checkout.session.completed", "account.updated"],
+    events: ["checkout.session.completed", "customer.subscription.updated", "customer.subscription.deleted"],
   },
 };
 

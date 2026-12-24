@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-# Pre-commit hook: never rewrite .do/app.yaml automatically (the repo file is the
-# source of truth and is applied with `doctl apps update`). Pull the live spec
-# explicitly with `npm run do:pull-spec` when you want to sync.
-exit 0

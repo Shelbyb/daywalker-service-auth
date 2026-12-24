@@ -11,6 +11,6 @@ Shared pieces:
 Decisions that differ from the earlier design in this repo:
 
 - Entitlements are not encrypted. The payload is readable; the private key, secret keys, and refresh tokens are the secrets.
-- Expiry is the product's TTL (15 minutes for web, 24 hours for desktop), not an offline window.
+- Expiry is the product's TTL (15 minutes for web, 24 hours for desktop), not an offline window. Refresh tokens last 30 days.
 - Limits are advisory fields on the license. Seats are enforced at activation.
 - The previous license layer (Prisma tables `licenses`, `license_entitlements`, `license_devices`, `client_bearer_tokens`, `application_features`) is no longer used. It is left in the schema until a drop migration is approved.
