@@ -6,7 +6,6 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Ca
 
 type PageRow = {
   id: string;
-  uuid: string;
   name: string;
   hostedSlug: string | null;
   customDomain: string | null;
@@ -77,7 +76,7 @@ export default function PagesListPage() {
             </div>
             <div className="flex gap-2">
               <a
-                href={`/store/${page.uuid}`}
+                href={`/applications/${page.id}/preview`}
                 target="_blank"
                 rel="noreferrer"
                 className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"

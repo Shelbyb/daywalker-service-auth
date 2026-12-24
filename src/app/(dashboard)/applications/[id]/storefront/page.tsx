@@ -165,6 +165,12 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
     },
   };
 
+  // What the storefront would look like with the draft, including unsaved features. The preview page reads it.
+  const livePreview: StorefrontData = {
+    ...previewData,
+    features: features ? features.map((f) => ({ displayName: f.displayName, description: f.description })) : previewData.features,
+  };
+
   async function save() {
     if (!draft || !colorsValid) return;
     setBusy(true);
@@ -201,7 +207,11 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
             <>
               <div>
                 <p className="text-xs font-semibold text-slate-300">Preview</p>
-                <a href={addresses.previewUrl} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                <a href={`/applications/${id}/preview`} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                  Open the draft preview
+                </a>
+                <p className="mt-2 text-xs font-semibold text-slate-300">Live on auth</p>
+                <a href={addresses.previewUrl} target="_blank" rel="noreferrer" className="break-all font-mono text-slate-400 hover:text-slate-300">
                   {addresses.previewUrl}
                 </a>
                 <p className="mt-2 text-xs font-semibold text-slate-300">Public address</p>
@@ -364,6 +374,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           ))}
         </div>
         <div className="rounded-xl border border-slate-800 bg-white p-4 text-slate-900" inert>
+          <PreviewBroadcaster applicationId={id} data={livePreview} />
           {view === "store" && <Storefront data={previewData} apiBase="" accessToken={null} />}
           {view === "checkout" && <CheckoutView data={previewData} planId={previewData.plans[0]?.id ?? null} interval="month" preview />}
           {view === "complete" && <OrderCompleteView data={previewData} />}
@@ -371,4 +382,16 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
       </div>
     </div>
   );
+}
+
+/** Sends the editor's current storefront to the preview page on this origin. Renders nothing. */
+function PreviewBroadcaster({ applicationId, data }: { applicationId: string; data: StorefrontData }) {
+  const payload = JSON.stringify(data);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`storefront-preview:${applicationId}`);
+    channel.postMessage(payload);
+    channel.close();
+  }, [applicationId, payload]);
+  return null;
 }
