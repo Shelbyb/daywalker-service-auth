@@ -36,7 +36,7 @@ A request reaches the platform in three different ways, and each needs a clear a
 
 ## Verification still needed
 
-- Staging test: a request through CloudFront arrives at the app with the viewer `Host` (e.g. a hosted slug), and a direct request to the ALB without the secret header gets 403.
+- Pre-release test: a request through CloudFront arrives at the app with the viewer `Host` (e.g. a hosted slug), and a direct request to the ALB without the secret header gets 403.
 - Log one real request and confirm which headers the app receives, before relying on this in production.
 
 ## The verification function
@@ -62,6 +62,6 @@ A request reaches the platform in three different ways, and each needs a clear a
 
 ### Not done
 
-- Wiring into `src/proxy.ts` and the API routes. Turning this on changes live behaviour, so it should go in after staging tests.
+- Wiring into `src/proxy.ts` and the API routes. Turning this on changes live behaviour, so it should go in after pre-release tests.
 - The ALB listener rule and the security group in Terraform (see `infra/`).
 - Rotating `EDGE_SECRET` and `SERVICE_SECRET` on a schedule.
