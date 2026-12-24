@@ -1,6 +1,5 @@
 import { ApiError } from "@/lib/license/errors";
 import { withLicenseAdmin } from "@/lib/license/admin";
-import { findLicenseForAdmin } from "@/lib/license/admin-lookup";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;

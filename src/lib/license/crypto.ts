@@ -11,11 +11,23 @@ export function digestsEqual(a: string, b: string): boolean {
 
 const ID_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
-export function newId(prefix: string): string {
-  const bytes = crypto.randomBytes(16);
+/**
+ * `length` characters from `alphabet`, uniformly. Bytes at or above the largest multiple of the alphabet size
+ * are rejected, so `% alphabet.length` does not favour the first characters.
+ */
+function randomChars(alphabet: string, length: number): string {
+  const limit = 256 - (256 % alphabet.length);
   let out = "";
-  for (const b of bytes) out += ID_CHARS[b % 36];
-  return `${prefix}_${out}`;
+  while (out.length < length) {
+    for (const b of crypto.randomBytes(length)) {
+      if (b < limit && out.length < length) out += alphabet[b % alphabet.length];
+    }
+  }
+  return out;
+}
+
+export function newId(prefix: string): string {
+  return `${prefix}_${randomChars(ID_CHARS, 16)}`;
 }
 
 /** Secret keys look like sk_live_<32 base64url>. */
@@ -28,10 +40,7 @@ const LICENSE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
 /** XXXX-XXXX-XXXX-XXXX, 16 characters from an unambiguous alphabet. */
 export function newLicenseKey(): string {
-  const bytes = crypto.randomBytes(16);
-  let raw = "";
-  for (const b of bytes) raw += LICENSE_ALPHABET[b % LICENSE_ALPHABET.length];
-  return raw.match(/.{4}/g)!.join("-");
+  return randomChars(LICENSE_ALPHABET, 16).match(/.{4}/g)!.join("-");
 }
 
 /** Strips spaces and dashes and uppercases, so the key the user types matches the stored hash. */
