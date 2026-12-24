@@ -66,13 +66,6 @@ export async function verifyTokenHash(candidateToken: string, storedHash: string
   return candidate.length === stored.length && crypto.timingSafeEqual(candidate, stored);
 }
 
-/**
- * Unkeyed SHA-256 used before the pepper. Rows written then are still matched until they are used again, when
- * they are rewritten with hashToken. Remove once no such row can still be valid.
- */
-export function legacyTokenHash(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
 
 /**
  * Checks if a string has the valid token format prefix.
