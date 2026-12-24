@@ -70,10 +70,16 @@ jobs:
           set -euo pipefail
           TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
           aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "tf-platform-${{ github.run_id }}" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          AK=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
+          SK=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
+          ST=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
+          echo "::add-mask::$SK"
+          echo "::add-mask::$ST"
+          echo "::add-mask::$AK"
           {
-            echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')"
-            echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')"
-            echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')"
+            echo "AWS_ACCESS_KEY_ID=$AK"
+            echo "AWS_SECRET_ACCESS_KEY=$SK"
+            echo "AWS_SESSION_TOKEN=$ST"
           } >> "$GITHUB_ENV"
           rm -f creds.json
           export $(grep -E '^AWS_' "$GITHUB_ENV" | xargs)
@@ -90,7 +96,7 @@ jobs:
           e = {k: v.get("value") for k, v in json.load(open("edge.json"))["outputs"].items()}
           print("VPC_ID=" + n["vpc_id"])
           print("VPC_CIDR=" + n["vpc_cidr"])
-          print("PRIVATE_SUBNETS=" + json.dumps(n["private_subnet_ids"]))
+          print("PRIVATE_SUBNETS='" + json.dumps(n["private_subnet_ids"]) + "'")
           print("TARGET_GROUP_ARN=" + e["target_group_arn"])
           print("LB_SG_ID=" + e["load_balancer_security_group_id"])
           print("EDGE_SECRET_ARN=" + e["edge_secret_arn"])
@@ -153,10 +159,16 @@ jobs:
           set -euo pipefail
           TOKEN=$(curl -sSfL -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
           aws sts assume-role-with-web-identity --no-sign-request --role-arn "$ROLE_ARN" --role-session-name "apply-platform-${{ github.run_id }}" --web-identity-token "$TOKEN" --duration-seconds 3600 --query Credentials --output json > creds.json
+          AK=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')
+          SK=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')
+          ST=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')
+          echo "::add-mask::$SK"
+          echo "::add-mask::$ST"
+          echo "::add-mask::$AK"
           {
-            echo "AWS_ACCESS_KEY_ID=$(python3 -c 'import json;print(json.load(open("creds.json"))["AccessKeyId"])')"
-            echo "AWS_SECRET_ACCESS_KEY=$(python3 -c 'import json;print(json.load(open("creds.json"))["SecretAccessKey"])')"
-            echo "AWS_SESSION_TOKEN=$(python3 -c 'import json;print(json.load(open("creds.json"))["SessionToken"])')"
+            echo "AWS_ACCESS_KEY_ID=$AK"
+            echo "AWS_SECRET_ACCESS_KEY=$SK"
+            echo "AWS_SESSION_TOKEN=$ST"
           } >> "$GITHUB_ENV"
           rm -f creds.json
           export $(grep -E '^AWS_' "$GITHUB_ENV" | xargs)
@@ -173,7 +185,7 @@ jobs:
           e = {k: v.get("value") for k, v in json.load(open("edge.json"))["outputs"].items()}
           print("VPC_ID=" + n["vpc_id"])
           print("VPC_CIDR=" + n["vpc_cidr"])
-          print("PRIVATE_SUBNETS=" + json.dumps(n["private_subnet_ids"]))
+          print("PRIVATE_SUBNETS='" + json.dumps(n["private_subnet_ids"]) + "'")
           print("TARGET_GROUP_ARN=" + e["target_group_arn"])
           print("LB_SG_ID=" + e["load_balancer_security_group_id"])
           print("EDGE_SECRET_ARN=" + e["edge_secret_arn"])
