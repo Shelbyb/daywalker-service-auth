@@ -68,15 +68,15 @@ export async function audit(
   ctx: Ctx,
   input: { accountId: string; licenseId?: string; deviceId?: string; type: string; metadata?: Record<string, unknown> }
 ) {
-  await ctx.db.licenseAuditEvent.create({
+  // Written to the platform audit log (action "license.<type>"), so the admin audit view has one source.
+  await ctx.db.auditLog.create({
     data: {
-      id: newId("aud"),
-      accountId: input.accountId,
-      licenseId: input.licenseId ?? null,
-      deviceId: input.deviceId ?? null,
-      type: input.type,
-      ip: ctx.ip,
-      metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+      actorType: "SYSTEM",
+      action: `license.${input.type}`,
+      targetType: input.licenseId ? "LICENSE" : "LICENSE_ACCOUNT",
+      targetId: input.licenseId ?? input.accountId,
+      metadata: { accountId: input.accountId, licenseId: input.licenseId ?? null, deviceId: input.deviceId ?? null, ...(input.metadata ?? {}) } as Prisma.InputJsonValue,
+      ipAddress: ctx.ip ?? null,
     },
   });
 }

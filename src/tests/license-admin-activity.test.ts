@@ -60,7 +60,10 @@ describe("license admin activity and token check", () => {
         },
       });
       await prisma.licenseInboundWebhookEvent.create({ data: { id: crypto.randomUUID(), accountId, eventId: `in_${i}`, receivedAt: new Date(base + i * 1000) } });
-      await prisma.licenseAuditEvent.create({ data: { id: crypto.randomUUID(), accountId, type: "license.activated", ip: "203.0.113.5", createdAt: new Date(base + i * 1000) } });
+      // License audit is written to the platform audit log (action "license.<type>", metadata.accountId).
+      await prisma.auditLog.create({
+        data: { actorType: "SYSTEM", action: "license.activated", metadata: { accountId }, ipAddress: "203.0.113.5", createdAt: new Date(base + i * 1000) },
+      });
     }
   });
 
@@ -69,7 +72,7 @@ describe("license admin activity and token check", () => {
     await prisma.licenseWebhookDelivery.deleteMany({ where: { endpointId } });
     await prisma.licenseWebhookEndpoint.deleteMany({ where: { accountId } });
     await prisma.licenseInboundWebhookEvent.deleteMany({ where: { accountId } });
-    await prisma.licenseAuditEvent.deleteMany({ where: { accountId } });
+    await prisma.auditLog.deleteMany({ where: { action: { startsWith: "license." }, metadata: { path: ["accountId"], equals: accountId } } });
     await prisma.licenseAccount.deleteMany({ where: { id: accountId } });
   });
 
@@ -126,5 +129,14 @@ describe("license admin activity and token check", () => {
     const { token } = await createTestSession("ADMIN");
     assert.equal((await introspectRoute(post("/api/v1/admin/licensing/token-introspections", token, { entitlement: "x" }))).status, 400);
     assert.equal((await introspectRoute(post("/api/v1/admin/licensing/token-introspections", token, { accountId }))).status, 400);
+  });
+});
+
+describe("license audit is written to the platform audit log", () => {
+  it("a license write lands in audit_logs with the account in its metadata", async () => {
+    const { licenseAuditRecord } = await import("./license-audit-check");
+    const row = await licenseAuditRecord();
+    assert.equal(row.action, "license.test_fold");
+    assert.equal(row.actorType, "SYSTEM");
   });
 });
