@@ -367,6 +367,22 @@ curl -X POST https://auth.daywalker.dev/api/v1/tokens/validate \\
 
   return (
     <div className="space-y-8">
+      <Link
+        href="/pages"
+        className="flex items-center justify-between gap-4 rounded-xl border border-indigo-500/40 bg-indigo-500/10 p-4 hover:bg-indigo-500/20"
+      >
+        <div>
+          <div className="font-medium text-white">Applications and pages</div>
+          <div className="text-sm text-slate-300">Preview and customize your storefront, set its logo and features, and connect your own domain.</div>
+        </div>
+        <span className="shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white">Open</span>
+      </Link>
+      <Link
+        href="/pages?new=1"
+        className="shrink-0 rounded-lg border border-indigo-500/60 px-3 py-2 text-sm font-medium text-indigo-200 hover:bg-indigo-500/20"
+      >
+        New application
+      </Link>
       {checkoutNotice && (
         <div
           className={`flex items-start justify-between gap-3 rounded-lg border p-3 text-xs ${

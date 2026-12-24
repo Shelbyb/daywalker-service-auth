@@ -15,7 +15,7 @@ describe("Token Lifecycle & Validation Engine", () => {
       rateLimitPerMinute: 10,
     });
 
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     const tokenRecord = await dataStore.createToken({
       name: "Integration Test Token",
       keyPrefix,
@@ -56,7 +56,7 @@ describe("Token Lifecycle & Validation Engine", () => {
       rateLimitPerMinute: 100,
     });
 
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     const tokenRecord = await dataStore.createToken({
       name: "Revokable Token",
       keyPrefix,
@@ -99,7 +99,7 @@ describe("Token Lifecycle & Validation Engine", () => {
       rateLimitPerMinute: 3, // Very low limit for quick test
     });
 
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     await dataStore.createToken({
       name: "Throttled Token",
       keyPrefix,
@@ -140,7 +140,7 @@ describe("Token Lifecycle & Validation Engine", () => {
       rateLimitPerMinute: 100,
       rateLimitPerHour: 3,
     });
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     await dataStore.createToken({ name: "Hourly Token", keyPrefix, tokenHash, userId: user.id, serviceId: service.id });
     const call = () =>
       validateRoute(
@@ -181,7 +181,7 @@ describe("Token Lifecycle & Validation Engine", () => {
       rateLimitPerMinute: 2,
       rateLimitPerHour: 10,
     });
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     await dataStore.createToken({ name: "Burst Token", keyPrefix, tokenHash, userId: user.id, serviceId: service.id });
     const call = () =>
       validateRoute(

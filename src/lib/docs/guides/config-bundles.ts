@@ -93,7 +93,7 @@ Inside, once opened:
 ¦¦¦json
 {
   "serviceSlug": "fast-geo-ip",
-  "dataKeySalt": "3f91c0a7b45d28e6f1a0c3b7d9e24f58",
+  "dataKeySalt": "<16 random bytes, hex-encoded>",
   "features": {
     "exclusiveTier": false,
     "stage": "LIVE",

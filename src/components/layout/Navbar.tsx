@@ -8,6 +8,8 @@ import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import {
   faGauge,
   faKey,
+  faGlobe,
+  faPlus,
   faLayerGroup,
   faChartSimple,
   faBookOpen,
@@ -42,6 +44,8 @@ interface NavLink {
 
 const PRIMARY_LINKS: NavLink[] = [
   { label: "Dashboard", href: "/dashboard", icon: faGauge },
+  { label: "Applications", href: "/pages", icon: faGlobe },
+  { label: "New application", href: "/pages?new=1", icon: faPlus },
   { label: "Tokens", href: "/tokens", icon: faKey },
 ];
 
@@ -53,6 +57,7 @@ const ADMIN_GROUPS: { title: string; links: NavLink[] }[] = [
     links: [
       { label: "Services", href: "/admin/services", icon: faLayerGroup },
       { label: "Tiers", href: "/admin/tiers", icon: faWandMagicSparkles },
+      { label: "Licenses", href: "/admin/licenses", icon: faKey },
       { label: "Credentials", href: "/admin/credentials", icon: faLock },
       { label: "Users & Access", href: "/admin/users", icon: faUsers },
     ],

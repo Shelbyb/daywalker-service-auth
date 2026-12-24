@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { dataStore } from "@/lib/data-store";
-import { hashToken } from "@/lib/token";
 import { isDomainAllowed, parseRegistration, registerSigningKey } from "@/lib/signing-keys";
 import { recordAudit } from "@/lib/audit";
 
@@ -14,7 +13,7 @@ export async function POST(request: Request) {
   if (!/^bearer /i.test(header)) return err(401, "missing_api_key", "Authorization: Bearer <DAYWALKER_API_KEY> required");
   const apiKey = header.slice(7).trim();
 
-  const token = apiKey ? await dataStore.findTokenByHash(hashToken(apiKey)) : null;
+  const token = apiKey ? await dataStore.findApiTokenByRawKey(apiKey) : null;
   if (
     !token ||
     token.deletedAt ||
