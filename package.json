@@ -23,8 +23,8 @@
     "admin:create": "tsx scripts/create-admin.ts",
     "signing-key:generate": "tsx scripts/generate-signing-key.ts",
     "db:reencrypt": "tsx scripts/re-encrypt.ts",
-    "test": "NODE_ENV=test DATABASE_URL=\"${TEST_DATABASE_URL:-postgresql://postgres:postgrespassword@localhost:5432/auth_token_test?schema=public}\" sh -c 'prisma migrate deploy > /dev/null && tsx --test --test-concurrency=1 src/**/*.test.ts packages/license-tokens/src/index.test.ts'",
-    "test:coverage": "NODE_ENV=test DATABASE_URL=\"${TEST_DATABASE_URL:-postgresql://postgres:postgrespassword@localhost:5432/auth_token_test?schema=public}\" sh -c 'prisma migrate deploy > /dev/null && mkdir -p coverage && node --import tsx --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=80 --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-exclude=\"src/tests/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"src/**/*.test.ts\"'",
+    "test": "NODE_ENV=test DATABASE_URL=\"${TEST_DATABASE_URL:-postgresql://postgres:postgrespassword@localhost:5432/auth_token_test?schema=public}\" sh -c 'prisma migrate deploy > /dev/null && tsx --import ./src/tests/setup-secrets.ts --test --test-concurrency=1 src/**/*.test.ts packages/license-tokens/src/index.test.ts'",
+    "test:coverage": "NODE_ENV=test DATABASE_URL=\"${TEST_DATABASE_URL:-postgresql://postgres:postgrespassword@localhost:5432/auth_token_test?schema=public}\" sh -c 'prisma migrate deploy > /dev/null && mkdir -p coverage && node --import tsx --import ./src/tests/setup-secrets.ts --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=80 --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-exclude=\"src/tests/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"src/**/*.test.ts\"'",
     "maintenance:prune": "tsx scripts/prune.ts"
   },
   "dependencies": {

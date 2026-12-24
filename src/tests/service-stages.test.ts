@@ -27,7 +27,7 @@ function validate(rawToken: string) {
 }
 
 async function issueToken(userId: string, serviceId: string) {
-  const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+  const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
   await dataStore.createToken({ name: "stage-test", keyPrefix, tokenHash, userId, serviceId });
   return rawToken;
 }

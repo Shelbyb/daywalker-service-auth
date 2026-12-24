@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { dataStore } from "@/lib/data-store";
-import { hashToken } from "@/lib/token";
 import { isDomainAllowed, listSigningKeys } from "@/lib/signing-keys";
 import { isValidDomain } from "@/lib/caller-allowlist";
 
@@ -16,7 +15,7 @@ export async function GET(request: Request) {
   }
   const apiKey = header.slice(7).trim();
 
-  const token = apiKey ? await dataStore.findTokenByHash(hashToken(apiKey)) : null;
+  const token = apiKey ? await dataStore.findApiTokenByRawKey(apiKey) : null;
   if (
     !token ||
     token.deletedAt ||
