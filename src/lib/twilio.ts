@@ -1,6 +1,5 @@
 import { dataStore } from "./data-store";
-import { readVendorSecret } from "./vendor-secrets";
-import { SECRET_NAMES } from "./secrets";
+import { readVendorSecret, VENDOR_FIELDS } from "./vendor-secrets";
 
 /**
  * Minimal Twilio Verify client (SMS one-time codes) over fetch, so we don't pull
@@ -86,7 +85,7 @@ export async function getTwilioConfig(): Promise<TwilioConfig | null> {
   }
   const [accountSid, authToken, verifyServiceSid, enabled] = await Promise.all([
     dataStore.getSetting(TWILIO_SETTING_KEYS.accountSid),
-    readVendorSecret(SECRET_NAMES.twilioAuthToken),
+    readVendorSecret(VENDOR_FIELDS.twilioAuthToken),
     dataStore.getSetting(TWILIO_SETTING_KEYS.verifyServiceSid),
     dataStore.getSetting(TWILIO_SETTING_KEYS.enabled),
   ]);
@@ -223,7 +222,7 @@ export async function fetchVerifyService(config: TwilioConfig): Promise<{
 export async function getTwilioSettings() {
   const [accountSid, authToken, verifyServiceSid, enabled] = await Promise.all([
     dataStore.getSetting(TWILIO_SETTING_KEYS.accountSid),
-    readVendorSecret(SECRET_NAMES.twilioAuthToken),
+    readVendorSecret(VENDOR_FIELDS.twilioAuthToken),
     dataStore.getSetting(TWILIO_SETTING_KEYS.verifyServiceSid),
     dataStore.getSetting(TWILIO_SETTING_KEYS.enabled),
   ]);

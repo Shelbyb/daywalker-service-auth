@@ -4,8 +4,7 @@ import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
 import { SMTP_SETTING_KEYS, getSmtpConfig, sendEmail } from "@/lib/email/mailer";
 import { testEmail } from "@/lib/email/templates";
-import { readVendorSecret, storeVendorSecret } from "@/lib/vendor-secrets";
-import { SECRET_NAMES } from "@/lib/secrets";
+import { readVendorSecret, storeVendorSecret, VENDOR_FIELDS } from "@/lib/vendor-secrets";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -22,7 +21,7 @@ export async function GET(request: Request) {
       smtp_port: get(SMTP_SETTING_KEYS.port),
       smtp_secure: get(SMTP_SETTING_KEYS.secure) !== "false",
       smtp_user: get(SMTP_SETTING_KEYS.user),
-      smtp_has_password: Boolean(await readVendorSecret(SECRET_NAMES.smtpPassword)),
+      smtp_has_password: Boolean(await readVendorSecret(VENDOR_FIELDS.smtpPassword)),
       smtp_from_email: get(SMTP_SETTING_KEYS.fromEmail),
       smtp_from_name: get(SMTP_SETTING_KEYS.fromName),
     },
@@ -83,7 +82,7 @@ export async function POST(request: Request) {
   if (smtp_user !== undefined) await save(SMTP_SETTING_KEYS.user, String(smtp_user).trim(), false, "SMTP username");
   if (typeof smtp_password === "string" && smtp_password.length > 0) {
     // Secrets Manager only; the old database copy is removed. The name is logged, never the value.
-    await storeVendorSecret(SECRET_NAMES.smtpPassword, smtp_password, SMTP_SETTING_KEYS.password);
+    await storeVendorSecret(VENDOR_FIELDS.smtpPassword, smtp_password, SMTP_SETTING_KEYS.password);
     changed.push("smtp_password");
   }
   if (smtp_from_email !== undefined)
