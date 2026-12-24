@@ -153,7 +153,7 @@ function KeyReveal({ revealed, onClose }: { revealed: RevealedKey | null; onClos
  * Page
  * -------------------------------------------------------------------------------------------- */
 
-type Tab = "licenses" | "catalog";
+type Tab = "licenses" | "catalog" | "activity" | "tokens";
 
 export default function AdminLicensesPage() {
   const [tab, setTab] = useState<Tab>("licenses");
@@ -260,6 +260,8 @@ export default function AdminLicensesPage() {
           [
             { id: "licenses", label: "Licenses" },
             { id: "catalog", label: "Products and keys" },
+            { id: "activity", label: "Activity" },
+            { id: "tokens", label: "Token check" },
           ] as const
         ).map((t) => (
           <button
@@ -354,7 +356,7 @@ export default function AdminLicensesPage() {
             </div>
           )}
         </Card>
-      ) : (
+      ) : tab === "catalog" ? (
         <CatalogTab
           accounts={accounts}
           onNewAccount={() => setShowNewAccount(true)}
@@ -362,6 +364,10 @@ export default function AdminLicensesPage() {
           onNewKey={() => setShowNewKey(true)}
           onRevealed={(k) => setRevealed(k)}
         />
+      ) : tab === "activity" ? (
+        <ActivityTab accounts={accounts} />
+      ) : (
+        <TokenCheckTab accounts={accounts} />
       )}
 
       {selectedId && (
@@ -1161,5 +1167,209 @@ function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevea
         </ul>
       )}
     </div>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------
+ * Activity: outbound webhook deliveries, inbound vendor webhooks and the audit log, per account.
+ * Delivery payloads are not shown; the server does not return them.
+ * ------------------------------------------------------------------------------------------- */
+
+type ActivityKind = "deliveries" | "inbound" | "audit";
+type ActivityItem = { id: string; at: string; type: string; status: string | null; detail: Record<string, unknown> };
+
+const ACTIVITY_LABEL: Record<ActivityKind, string> = {
+  deliveries: "Outbound deliveries",
+  inbound: "Inbound vendor webhooks",
+  audit: "Audit log",
+};
+
+const DELIVERY_STYLE: Record<string, string> = {
+  delivered: "text-emerald-300",
+  retrying: "text-amber-300",
+  pending: "text-slate-400",
+};
+
+function describeActivity(kind: ActivityKind, d: Record<string, unknown>): string {
+  if (kind === "deliveries") {
+    const parts = [String(d.url ?? ""), `attempt ${Number(d.attempts ?? 0)}`];
+    if (d.last_error) parts.push(String(d.last_error));
+    return parts.join(" · ");
+  }
+  if (kind === "inbound") return `event ${String(d.event_id ?? "")}`;
+  const parts: string[] = [];
+  if (d.license_id) parts.push(`license ${String(d.license_id)}`);
+  if (d.device_id) parts.push(`device ${String(d.device_id)}`);
+  if (d.ip) parts.push(`from ${String(d.ip)}`);
+  return parts.join(" · ") || "account";
+}
+
+function ActivityTab({ accounts }: { accounts: Account[] }) {
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [kind, setKind] = useState<ActivityKind>("deliveries");
+  const [items, setItems] = useState<ActivityItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestSeq = useRef(0);
+
+  const fetchPage = useCallback(
+    async (cursor: string | null, reset: boolean) => {
+      if (!accountId) return;
+      const id = reset ? ++requestSeq.current : requestSeq.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({ accountId, kind, limit: "50" });
+        if (cursor) qs.set("cursor", cursor);
+        const r = await api<{ items: ActivityItem[]; nextCursor: string | null }>(`/api/v1/admin/license-activity?${qs}`);
+        if (id !== requestSeq.current) return;
+        setItems((prev) => (reset ? r.items : [...prev, ...r.items]));
+        setNextCursor(r.nextCursor);
+      } catch (err) {
+        if (id === requestSeq.current) setError((err as Error).message);
+      } finally {
+        if (id === requestSeq.current) setLoading(false);
+      }
+    },
+    [accountId, kind]
+  );
+
+  useEffect(() => {
+    fetchPage(null, true);
+  }, [fetchPage]);
+
+  return (
+    <Card className="p-0 overflow-hidden">
+      <div className="flex flex-col gap-3 border-b border-slate-800 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <select className={`${inputClass} sm:w-64`} value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account">
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+          <select className={`${inputClass} sm:w-56`} value={kind} onChange={(e) => setKind(e.target.value as ActivityKind)} aria-label="Activity type">
+            {(Object.keys(ACTIVITY_LABEL) as ActivityKind[]).map((k) => (
+              <option key={k} value={k}>{ACTIVITY_LABEL[k]}</option>
+            ))}
+          </select>
+        </div>
+        <Button variant="outline" onClick={() => fetchPage(null, true)} disabled={loading}>
+          <FontAwesomeIcon icon={faRotate} className="mr-2 h-3.5 w-3.5" />
+          Refresh
+        </Button>
+      </div>
+
+      {error && <div className="p-4"><ErrorLine message={error} /></div>}
+
+      {accounts.length === 0 ? (
+        <div className="px-6 py-16 text-center text-sm text-slate-400">Create an account first. Activity is recorded per account.</div>
+      ) : items.length === 0 && !loading ? (
+        <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
+          <FontAwesomeIcon icon={faBoxOpen} className="h-8 w-8 text-slate-600" />
+          <p className="font-medium text-slate-200">Nothing here yet</p>
+          <p className="max-w-md text-sm text-slate-400">
+            {kind === "deliveries" && "Outbound webhooks appear here once a license changes and an endpoint is set up."}
+            {kind === "inbound" && "Vendor webhooks appear here once a signed event is received."}
+            {kind === "audit" && "Activations, refreshes and admin changes appear here."}
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-800 text-sm">
+            <thead className="bg-slate-900/60 text-left text-xs uppercase tracking-wide text-slate-400">
+              <tr>
+                <th className="px-4 py-3 font-medium">When</th>
+                <th className="px-4 py-3 font-medium">Event</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {items.map((i) => (
+                <tr key={i.id}>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-300">{new Date(i.at).toLocaleString()}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-200">{i.type}</td>
+                  <td className={`px-4 py-3 text-xs font-medium ${i.status ? DELIVERY_STYLE[i.status] ?? "text-slate-400" : "text-slate-500"}`}>{i.status ?? "—"}</td>
+                  <td className="max-w-xl break-all px-4 py-3 text-xs text-slate-400">{describeActivity(kind, i.detail)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {nextCursor && (
+        <div className="flex justify-center border-t border-slate-800 p-4">
+          <Button variant="outline" onClick={() => fetchPage(nextCursor, false)} disabled={loading}>
+            {loading ? "Loading..." : `Load more (${items.length} shown)`}
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------
+ * Token check: paste an entitlement token and see whether it is good for an account right now.
+ * The token is cleared from the box after the check and is never stored.
+ * ------------------------------------------------------------------------------------------- */
+
+function TokenCheckTab({ accounts }: { accounts: Account[] }) {
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [token, setToken] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<unknown>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check(e: React.FormEvent) {
+    e.preventDefault();
+    setChecking(true);
+    setError(null);
+    setResult(null);
+    const value = token.trim();
+    setToken("");
+    try {
+      setResult(await api<unknown>("/api/v1/admin/license-introspect", { body: { accountId, entitlement: value } }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-5 p-6">
+      <div>
+        <CardTitle>Check an entitlement token</CardTitle>
+        <CardDescription>
+          Paste a token a customer&apos;s app sent. It is checked for signature, product, expiry, seat and license state, the same way the app would check it. Nothing is stored, and the box is cleared after each check.
+        </CardDescription>
+      </div>
+      <form onSubmit={check} className="space-y-4">
+        <Field label="Account">
+          <select className={inputClass} value={accountId} onChange={(e) => setAccountId(e.target.value)} required>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Entitlement token">
+          <textarea className={`${inputClass} min-h-28 font-mono text-xs`} value={token} onChange={(e) => setToken(e.target.value)} required spellCheck={false} autoComplete="off" />
+        </Field>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={checking || !accountId || !token.trim()}>
+            {checking ? "Checking..." : "Check token"}
+          </Button>
+        </div>
+      </form>
+      <ErrorLine message={error} />
+      {result !== null && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-emerald-300">The token is good for this account.</p>
+          <pre className="overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-300">{JSON.stringify(result, null, 2)}</pre>
+        </div>
+      )}
+    </Card>
   );
 }
