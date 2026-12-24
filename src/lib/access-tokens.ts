@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { SignJWT, jwtVerify, errors, importPKCS8, exportJWK, type KeyLike, type JWK } from "jose";
+import { SignJWT, jwtVerify, errors, importPKCS8, exportJWK, type JWK } from "jose";
 import { getJwtSecret } from "./env";
 
 /**
@@ -10,7 +10,10 @@ import { getJwtSecret } from "./env";
 
 const PKCS8_ED25519_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
-let cached: { privateKey: KeyLike; publicKey: crypto.KeyObject; publicJwk: JWK; kid: string } | null = null;
+/** jose 6 no longer exports KeyLike; importPKCS8 returns a CryptoKey or a Node KeyObject. */
+type SigningKey = CryptoKey | crypto.KeyObject;
+
+let cached: { privateKey: SigningKey; publicKey: crypto.KeyObject; publicJwk: JWK; kid: string } | null = null;
 
 function loadPem(): string {
   const env = process.env.LEASE_SIGNING_PRIVATE_KEY;
