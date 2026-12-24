@@ -574,9 +574,20 @@ model AppPlan {
   updatedAt          DateTime    @updatedAt
 
   subscriptions AppSubscription[]
+  planFeatures  PlanFeature[]
 
   @@index([applicationId])
   @@map("app_plans")
+}
+
+/// Which catalog features (by key) a plan includes. The catalog is the application's feature list.
+model PlanFeature {
+  planId     String
+  plan       AppPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  featureKey String
+
+  @@id([planId, featureKey])
+  @@map("plan_features")
 }
 
 enum SubscriptionStatus {
