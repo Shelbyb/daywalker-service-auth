@@ -57,6 +57,7 @@ const ADMIN_GROUPS: { title: string; links: NavLink[] }[] = [
     links: [
       { label: "Services", href: "/admin/services", icon: faLayerGroup },
       { label: "Tiers", href: "/admin/tiers", icon: faWandMagicSparkles },
+      { label: "Licenses", href: "/admin/licenses", icon: faKey },
       { label: "Credentials", href: "/admin/credentials", icon: faLock },
       { label: "Users & Access", href: "/admin/users", icon: faUsers },
     ],

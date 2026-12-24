@@ -14,7 +14,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 FROM base AS deps
 COPY package.json package-lock.json .npmrc ./
 # Workspace manifests must be present so npm ci installs their dependencies too
-COPY apps/license-api/package.json ./apps/license-api/package.json
 COPY packages/desktop-sdk/package.json ./packages/desktop-sdk/package.json
 COPY packages/license-tokens/package.json ./packages/license-tokens/package.json
 COPY packages/server-sdk/package.json ./packages/server-sdk/package.json
