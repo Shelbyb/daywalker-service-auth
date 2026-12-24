@@ -5,8 +5,12 @@ import prisma from "../lib/prisma";
 import { setSecretsProvider, SECRET_NAMES } from "../lib/secrets";
 import { MemorySecrets } from "../lib/secrets/memory";
 import { createTestSession } from "./helpers";
-import { GET as listActivity } from "../app/api/v1/admin/license-activity/route";
-import { POST as introspectRoute } from "../app/api/v1/admin/license-introspect/route";
+import { GET as listDeliveries } from "../app/api/v1/admin/licensing/accounts/[accountId]/deliveries/route";
+import { GET as listInbound } from "../app/api/v1/admin/licensing/accounts/[accountId]/inbound-events/route";
+import { GET as listAudit } from "../app/api/v1/admin/licensing/accounts/[accountId]/audit-events/route";
+import { POST as introspectRoute } from "../app/api/v1/admin/licensing/token-introspections/route";
+
+const forAccount = (accountId: string) => ({ params: Promise.resolve({ accountId }) });
 
 const BASE = "https://platform.example.com";
 
@@ -71,7 +75,7 @@ describe("license admin activity and token check", () => {
 
   it("lists deliveries with status and last error, and never the payload", async () => {
     const { token } = await createTestSession("ADMIN");
-    const res = await listActivity(get(`/api/v1/admin/license-activity?kind=deliveries&accountId=${accountId}`, token));
+    const res = await listDeliveries(get(`/api/v1/admin/licensing/accounts/${accountId}/deliveries`, token), forAccount(accountId));
     assert.equal(res.status, 200);
     const text = await res.text();
     assert.ok(!text.includes(secretPayload), "payload must not be returned");
@@ -84,37 +88,43 @@ describe("license admin activity and token check", () => {
 
   it("pages inbound events and audit events without repeats", async () => {
     const { token } = await createTestSession("ADMIN");
-    for (const kind of ["inbound", "audit"] as const) {
+    const collections = [
+      ["inbound-events", listInbound],
+      ["audit-events", listAudit],
+    ] as const;
+    for (const [name, handler] of collections) {
       const seen: string[] = [];
       let cursor: string | null = null;
       do {
-        const qs = `kind=${kind}&limit=2&accountId=${accountId}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-        const res = await listActivity(get(`/api/v1/admin/license-activity?${qs}`, token));
+        const qs: string = `limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+        const res: Response = await handler(get(`/api/v1/admin/licensing/accounts/${accountId}/${name}?${qs}`, token), forAccount(accountId));
         assert.equal(res.status, 200);
         const body = (await res.json()) as { items: Array<{ id: string }>; nextCursor: string | null };
         seen.push(...body.items.map((i) => i.id));
         cursor = body.nextCursor;
       } while (cursor);
-      assert.equal(new Set(seen).size, 3, `${kind}: every row once`);
+      assert.equal(new Set(seen).size, 3, `${name}: every row once`);
     }
   });
 
-  it("refuses a missing account, an unknown kind, and a foreign cursor", async () => {
+  it("refuses a bad cursor and an unknown account", async () => {
     const { token } = await createTestSession("ADMIN");
-    assert.equal((await listActivity(get(`/api/v1/admin/license-activity?kind=audit`, token))).status, 400);
-    assert.equal((await listActivity(get(`/api/v1/admin/license-activity?kind=secrets&accountId=${accountId}`, token))).status, 400);
-    assert.equal((await listActivity(get(`/api/v1/admin/license-activity?kind=audit&accountId=${accountId}&cursor=bad`, token))).status, 400);
+    const bad = await listAudit(get(`/api/v1/admin/licensing/accounts/${accountId}/audit-events?cursor=bad`, token), forAccount(accountId));
+    assert.equal(bad.status, 400);
+    const none = await listAudit(get(`/api/v1/admin/licensing/accounts/nope/audit-events`, token), forAccount("nope"));
+    assert.equal(none.status, 200, "an account with no activity has an empty page, not an error");
+    assert.equal(((await none.json()) as { items: unknown[] }).items.length, 0);
   });
 
   it("token check refuses a token that is not an entitlement", async () => {
     const { token } = await createTestSession("ADMIN");
-    const res = await introspectRoute(post("/api/v1/admin/license-introspect", token, { accountId, entitlement: "not.a.token" }));
+    const res = await introspectRoute(post("/api/v1/admin/licensing/token-introspections", token, { accountId, entitlement: "not.a.token" }));
     assert.equal(res.status, 401);
   });
 
   it("token check needs an account and a token", async () => {
     const { token } = await createTestSession("ADMIN");
-    assert.equal((await introspectRoute(post("/api/v1/admin/license-introspect", token, { entitlement: "x" }))).status, 400);
-    assert.equal((await introspectRoute(post("/api/v1/admin/license-introspect", token, { accountId }))).status, 400);
+    assert.equal((await introspectRoute(post("/api/v1/admin/licensing/token-introspections", token, { entitlement: "x" }))).status, 400);
+    assert.equal((await introspectRoute(post("/api/v1/admin/licensing/token-introspections", token, { accountId }))).status, 400);
   });
 });

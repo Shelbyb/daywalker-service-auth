@@ -1,8 +1,7 @@
 # Licensing
 
 The license service runs inside the platform app. Its code is in `src/lib/license/`, its routes are
-`src/app/api/v1/[...license]/route.ts` (served at `/v1/*`) and `src/app/api/v1/admin/license-*` and
-`src/app/api/v1/admin/licenses/*` (admin), and its admin screen is **Admin → Licenses**.
+`src/app/api/v1/[...license]/route.ts` (served at `/v1/*`) and `src/app/api/v1/admin/licensing/*` (admin), and its admin screen is **Admin → Licenses**.
 
 Shared packages (workspaces, used by the app and by vendors' code):
 
@@ -112,10 +111,17 @@ All under `/api/v1/admin` and checked with `requireAdmin(…, "licenses:manage")
 
 | Route | Purpose |
 | --- | --- |
-| `GET/POST /license-accounts` | List accounts with their products; create one |
-| `POST /license-products` | Add a product to an account |
-| `POST /license-api-keys` | Create a secret or publishable key (returned once) |
-| `GET/POST /licenses` | List (`status`, `accountId`, `q`); create or update by hand |
-| `GET /licenses/:id` | Detail with devices and active activation keys |
-| `POST /licenses/:id/revoke`, `/logout-everywhere`, `/keys` | Actions as in the vendor API |
-| `POST /licenses/:id/devices/:deviceId/deactivate` | Remove one seat |
+| `GET/POST /admin/licensing/accounts` | List accounts with their products; create one |
+| `POST /admin/licensing/accounts/:accountId/products` | Add a product to an account |
+| `POST /admin/licensing/accounts/:accountId/api-keys` | Create a secret or publishable key (returned once) |
+| `GET/POST /admin/licensing/accounts/:accountId/webhook-endpoints` | List or create an outbound webhook endpoint |
+| `GET /admin/licensing/accounts/:accountId/{deliveries,inbound-events,audit-events}` | Paged activity, newest first |
+| `GET/POST /admin/licensing/licenses` | List (`status`, `accountId`, `q`); create or update by hand |
+| `GET /admin/licensing/licenses/:id` | Detail with devices and active activation keys |
+| `PUT /admin/licensing/licenses/:id/customer` | Set the customer's email (empty clears it) |
+| `POST /admin/licensing/licenses/:id/access-checks` | Run the vendor's entitlement check for this license |
+| `POST /admin/licensing/licenses/:id/revocations` | Revoke the license |
+| `DELETE /admin/licensing/licenses/:id/sessions` | End every session on the license |
+| `POST /admin/licensing/licenses/:id/keys` | New activation key (returned once) |
+| `PATCH /admin/licensing/licenses/:id/devices/:deviceId` | Set `status` to `deactivated` to free one seat |
+| `POST /admin/licensing/token-introspections` | Check a token for an account |

@@ -5,7 +5,7 @@ import prisma from "../lib/prisma";
 import { setSecretsProvider, SECRET_NAMES } from "../lib/secrets";
 import { MemorySecrets } from "../lib/secrets/memory";
 import { createTestSession } from "./helpers";
-import { GET as listLicenses } from "../app/api/v1/admin/licenses/route";
+import { GET as listLicenses } from "../app/api/v1/admin/licensing/licenses/route";
 
 const BASE = "https://platform.example.com";
 
@@ -77,7 +77,7 @@ describe("license admin list pagination", () => {
     let pages = 0;
     do {
       const qs = `limit=2&accountId=${accountId}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-      const res = await listLicenses(request(`/api/v1/admin/licenses?${qs}`, token));
+      const res = await listLicenses(request(`/api/v1/admin/licensing/licenses?${qs}`, token));
       assert.equal(res.status, 200);
       const body = (await res.json()) as { licenses: Array<{ id: string }>; nextCursor: string | null };
       seen.push(...body.licenses.map((l) => l.id));
@@ -91,7 +91,7 @@ describe("license admin list pagination", () => {
 
   it("returns counts for the whole account, and filters by status on the server", async () => {
     const { token } = await createTestSession("ADMIN");
-    const res = await listLicenses(request(`/api/v1/admin/licenses?limit=50&accountId=${accountId}&status=active`, token));
+    const res = await listLicenses(request(`/api/v1/admin/licensing/licenses?limit=50&accountId=${accountId}&status=active`, token));
     const body = (await res.json()) as { licenses: Array<{ status: string }>; counts: Record<string, number> };
     assert.equal(body.licenses.length, 2);
     assert.ok(body.licenses.every((l) => l.status === "active"));
@@ -100,14 +100,14 @@ describe("license admin list pagination", () => {
 
   it("searches every license, not only the loaded page", async () => {
     const { token } = await createTestSession("ADMIN");
-    const res = await listLicenses(request(`/api/v1/admin/licenses?limit=50&accountId=${accountId}&q=pager-4`, token));
+    const res = await listLicenses(request(`/api/v1/admin/licensing/licenses?limit=50&accountId=${accountId}&q=pager-4`, token));
     const body = (await res.json()) as { licenses: Array<{ customer: { externalId: string } }> };
     assert.deepEqual(body.licenses.map((l) => l.customer.externalId), ["pager-4"]);
   });
 
   it("rejects a cursor it did not issue", async () => {
     const { token } = await createTestSession("ADMIN");
-    const res = await listLicenses(request(`/api/v1/admin/licenses?cursor=not-a-cursor`, token));
+    const res = await listLicenses(request(`/api/v1/admin/licensing/licenses?cursor=not-a-cursor`, token));
     assert.equal(res.status, 400);
   });
 });

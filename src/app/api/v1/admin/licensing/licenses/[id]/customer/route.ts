@@ -4,8 +4,8 @@ import { upsertCustomer } from "@/lib/license/licensing";
 import { withLicenseAdmin } from "@/lib/license/admin";
 import { findLicenseForAdmin } from "@/lib/license/admin-lookup";
 
-/** Updates the customer's contact email. Pass an empty string to clear it. */
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+/** Sets the customer's contact email. Pass an empty string to clear it. Repeating the call has the same result. */
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const body = (await request.json().catch(() => ({}))) as { email?: string };
   const email = body.email?.trim() ?? "";
