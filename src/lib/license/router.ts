@@ -214,7 +214,9 @@ function errorResponse(err: unknown): Response {
  */
 export async function handleLicenseRequest(req: Request, deps: LicenseDeps): Promise<Response> {
   try {
-    const path = new URL(req.url).pathname.replace(/^\/api(?=\/v1(\/|$))/, "");
+    const rawPath = new URL(req.url).pathname.replace(/^\/api(?=\/v1(\/|$))/, "");
+    // The platform rewrites /.well-known/jwks.json to /v1/jwks (next.config.ts). Accept it directly too.
+    const path = rawPath === "/.well-known/jwks.json" ? "/v1/jwks" : rawPath;
     const r = routes.find((candidate) => candidate.method === req.method && candidate.pattern.test(path));
     if (!r) return json(404, { error: { code: "not_found", message: "no such route" } });
 
