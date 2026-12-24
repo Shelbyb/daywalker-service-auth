@@ -3,7 +3,7 @@ import { Prisma, Role, TokenStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { encryptData, decryptData } from "./encryption";
-import { hashToken, legacyTokenHash } from "./token";
+import { hashToken } from "./token";
 import { isMemoryFallbackEnabled } from "./env";
 import { uniqueServiceHostSlug } from "./hosted-domains";
 import {
@@ -2199,18 +2199,9 @@ export const dataStore = {
     };
   },
 
-  /**
-   * Finds an API token by its raw value. Tries the pepper hash first, then a pre-pepper row. A legacy row that
-   * matches is rewritten to the pepper hash, so it is upgraded on first use.
-   */
+  /** Finds an API token by its raw value, under the pepper hash. */
   async findApiTokenByRawKey(raw: string): Promise<ApiTokenData | null> {
-    const current = await hashToken(raw);
-    const found = await this.findTokenByHash(current);
-    if (found) return found;
-    const legacy = await this.findTokenByHash(legacyTokenHash(raw));
-    if (!legacy) return null;
-    await prisma.apiToken.update({ where: { id: legacy.id }, data: { tokenHash: current } }).catch(() => undefined);
-    return { ...legacy, tokenHash: current };
+    return this.findTokenByHash(await hashToken(raw));
   },
 
   async findTokenByHash(hash: string): Promise<ApiTokenData | null> {

@@ -15,7 +15,7 @@ const TTL_MS: Record<AccountTokenType, number> = {
   [AccountTokenType.EMAIL_VERIFICATION]: EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000,
 };
 
-import { hashToken, legacyTokenHash } from "./token";
+import { hashToken } from "./token";
 
 /**
  * Issue a single-use emailed token. Any earlier unused token of the same type
@@ -43,15 +43,7 @@ export async function createAccountToken(userId: string, type: AccountTokenType)
 export async function findValidAccountToken(raw: string) {
   if (!raw) return null;
   const include = { user: { select: { id: true, email: true, name: true, deletedAt: true, emailVerifiedAt: true } } } as const;
-  let record = await prisma.accountToken.findUnique({ where: { tokenHash: await hashToken(raw) }, include });
-  if (!record) {
-    const legacy = await prisma.accountToken.findUnique({ where: { tokenHash: legacyTokenHash(raw) }, include });
-    if (legacy) {
-      // Rewrite a pre-pepper row the first time it is used. A concurrent rewrite just loses the race.
-      await prisma.accountToken.update({ where: { id: legacy.id }, data: { tokenHash: await hashToken(raw) } }).catch(() => undefined);
-      record = legacy;
-    }
-  }
+  const record = await prisma.accountToken.findUnique({ where: { tokenHash: await hashToken(raw) }, include });
   if (!record || record.usedAt || record.expiresAt < new Date() || record.user.deletedAt) {
     return null;
   }
