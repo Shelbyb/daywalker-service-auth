@@ -21,8 +21,8 @@ Shared packages (workspaces, used by the app and by vendors' code):
      Rotate by adding a new `active` entry and setting the old one to `verify-only` until its tokens expire.
    - `daywalker/license/webhook-encryption-key`: 32 random bytes, base64url.
      Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
-   - `daywalker/license/key-pepper`: 32 random bytes, base64url. Keys API keys and license keys with HMAC-SHA256,
-     so a database leak alone can't be checked against guessed keys. Generate the same way. Changing it invalidates every existing key.
+   - `daywalker/license/key-pepper`: 32 random bytes, base64url. Keys API keys, license keys and refresh tokens with HMAC-SHA256,
+     so a database leak alone can't be checked against guessed keys. Generate the same way. Changing it invalidates every existing key and refresh token (devices must activate again).
    The `daywalker/*` IAM grant already covers both.
 3. **Issuer.** Entitlement `iss` is the platform's public URL (`NEXT_PUBLIC_APP_URL`).
 4. **Webhook dispatch.** Outbound webhooks are sent every 5 seconds by a timer started in `src/instrumentation.ts`.
