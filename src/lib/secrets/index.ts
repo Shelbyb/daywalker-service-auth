@@ -72,7 +72,7 @@ export function getSecretsProvider(): SecretsProvider {
 async function ensureSecretsProvider(): Promise<void> {
   if (activeProvider) return;
   const region = process.env.AWS_REGION;
-  if (!region) throw new Error("AWS_REGION is not set; secret reads are unavailable");
+  if (!region) throw new Error("Secrets provider is not configured (AWS_REGION is not set)");
   const { AwsSecretsProvider } = await import("./aws");
   activeProvider = new CachedSecrets(new AwsSecretsProvider(region));
 }
