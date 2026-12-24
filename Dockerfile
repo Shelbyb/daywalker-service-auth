@@ -13,6 +13,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # --- Install dependencies -----------------------------------------------------
 FROM base AS deps
 COPY package.json package-lock.json .npmrc ./
+# Workspace manifests must be present so npm ci installs their dependencies too
+COPY apps/license-api/package.json ./apps/license-api/package.json
+COPY packages/desktop-sdk/package.json ./packages/desktop-sdk/package.json
+COPY packages/license-tokens/package.json ./packages/license-tokens/package.json
+COPY packages/server-sdk/package.json ./packages/server-sdk/package.json
 COPY prisma ./prisma
 # BuildKit cache keeps downloaded packages between builds, so unchanged lockfiles install fast
 RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund
