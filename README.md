@@ -82,7 +82,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Runtime | [Node.js](https://nodejs.org/) 24 LTS | Pinned via `.nvmrc`, `.node-version`, `engines.node = 24.x`, and the Docker image |
+| Runtime | [Node.js](https://nodejs.org/) 26 | Pinned via `.nvmrc`, `.node-version`, `engines.node = 26.x`, and the Docker image |
 | Framework | [Next.js](https://nextjs.org/) 16.4.2 (App Router) | UI pages, API route handlers, middleware, standalone server output |
 | UI | [React](https://react.dev/) 19.3.1, [Tailwind CSS](https://tailwindcss.com/) ^4.0.9, [Font Awesome](https://fontawesome.com/) icons | Dashboard and admin console |
 | State | [Zustand](https://zustand-demo.pmnd.rs/) | Client-side dashboard and settings state |
@@ -106,7 +106,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 ## 🛠️ Quick Start
 
 ### Requirements
-- **Node.js 24 (LTS)** — pinned in `.nvmrc`, `.node-version`, `package.json` `engines`, and the `Dockerfile`. `.npmrc` sets `engine-strict`, so `npm install` fails on other versions. Run `nvm use` (or `fnm use`) in the project directory.
+- **Node.js 26** — pinned in `.nvmrc`, `.node-version`, `package.json` `engines`, and the `Dockerfile`. `.npmrc` sets `engine-strict`, so `npm install` fails on other versions. Run `nvm use` (or `fnm use`) in the project directory.
 - Docker (for local PostgreSQL & Valkey, and for the production image)
 
 ### 1. Install Dependencies

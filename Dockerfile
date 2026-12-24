@@ -3,7 +3,7 @@
 # Production image. Node major version is pinned here and in .nvmrc,
 # .node-version and package.json "engines" — keep them in sync.
 
-ARG NODE_VERSION=24
+ARG NODE_VERSION=26
 
 FROM node:${NODE_VERSION}-alpine AS base
 RUN apk add --no-cache openssl libc6-compat

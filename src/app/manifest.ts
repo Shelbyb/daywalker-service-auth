@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Daywalker ServiceAuth",
     short_name: "ServiceAuth",
     description: "API token issuance, entitlements, and rate limiting.",
-    start_url: "/",
+    start_url: "/dashboard",
     display: "standalone",
     background_color: "#020617",
     theme_color: "#0f172a",
