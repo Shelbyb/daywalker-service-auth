@@ -80,7 +80,7 @@ describe("Client credentials: one token, several services", () => {
   const key = makeSigningKey("k1");
 
   const newToken = async (opts: { serviceId: string; additionalServiceIds?: string[]; allowedOrigins?: string[]; userId?: string }) => {
-    const gen = generateApiToken();
+    const gen = await generateApiToken();
     const t = await dataStore.createToken({
       name: "t",
       keyPrefix: gen.keyPrefix,

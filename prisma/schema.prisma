@@ -64,6 +64,7 @@ model User {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  @@index([tierId])
   @@map("users")
 }
 
@@ -201,6 +202,7 @@ model UserEntitlement {
   grantedAt DateTime  @default(now())
 
   @@unique([userId, serviceId])
+  @@index([serviceId])
   @@map("user_entitlements")
 }
 
@@ -227,6 +229,7 @@ model ApiToken {
 
   @@index([tokenHash])
   @@index([userId, serviceId])
+  @@index([serviceId])
   @@map("api_tokens")
 }
 
@@ -289,6 +292,7 @@ model ClientCredential {
   updatedAt        DateTime                   @updatedAt
 
   @@index([clientId])
+  @@index([applicationId])
   @@map("client_credentials")
 }
 
@@ -596,6 +600,7 @@ model AppSubscription {
 
   @@unique([userId, applicationId])
   @@index([applicationId])
+  @@index([planId])
   @@map("app_subscriptions")
 }
 
@@ -709,13 +714,39 @@ model LicenseAccount {
   @@map("license_accounts")
 }
 
+/// Which surfaces a product serves.
+enum LicenseChannel {
+  web
+  desktop
+  both
+}
+
+/// secret = server-side key; publishable = shipped inside an installed app.
+enum LicenseApiKeyKind {
+  secret
+  publishable
+}
+
+/// active and past_due grant access (past_due only within the grace period). canceled and revoked do not.
+enum LicenseStatus {
+  active
+  past_due
+  canceled
+  revoked
+}
+
+enum LicenseDeviceStatus {
+  active
+  deactivated
+}
+
 /// A product sold by a vendor. `channels` is web | desktop | both.
 model LicenseProduct {
   id                    String          @id
   accountId             String          @map("account_id")
   account               LicenseAccount  @relation(fields: [accountId], references: [id])
   name                  String
-  channels              String
+  channels              LicenseChannel
   desktopEntitlementTtl Int             @default(86400) @map("desktop_entitlement_ttl")
   webEntitlementTtl     Int             @default(900) @map("web_entitlement_ttl")
   pastDueGrace          Int             @default(259200) @map("past_due_grace")
@@ -729,17 +760,19 @@ model LicenseProduct {
 
 /// Secret (server) or publishable (installed app) key. Only the hash is stored.
 model LicenseApiKey {
-  id        String          @id
-  accountId String          @map("account_id")
-  account   LicenseAccount  @relation(fields: [accountId], references: [id])
-  kind      String
-  productId String?         @map("product_id")
-  product   LicenseProduct? @relation(fields: [productId], references: [id])
-  keyHash   String          @unique @map("key_hash")
-  lastFour  String          @map("last_four")
-  revokedAt DateTime?       @map("revoked_at")
-  createdAt DateTime        @default(now()) @map("created_at")
+  id        String            @id
+  accountId String            @map("account_id")
+  account   LicenseAccount    @relation(fields: [accountId], references: [id])
+  kind      LicenseApiKeyKind
+  productId String?           @map("product_id")
+  product   LicenseProduct?   @relation(fields: [productId], references: [id])
+  keyHash   String            @unique @map("key_hash")
+  lastFour  String            @map("last_four")
+  revokedAt DateTime?         @map("revoked_at")
+  createdAt DateTime          @default(now()) @map("created_at")
 
+  @@index([accountId])
+  @@index([productId])
   @@map("license_api_keys")
 }
 
@@ -770,7 +803,7 @@ model License {
   plan                   String
   features               String[]              @default([])
   seats                  Int
-  status                 String
+  status                 LicenseStatus
   currentPeriodEnd       DateTime              @map("current_period_end")
   entitlementEpoch       Int                   @default(1) @map("entitlement_epoch")
   createdAt              DateTime              @default(now()) @map("created_at")
@@ -780,6 +813,9 @@ model License {
   refreshTokens          LicenseRefreshToken[]
 
   @@unique([accountId, productId, customerId])
+  @@index([accountId, status])
+  @@index([customerId])
+  @@index([productId])
   @@map("licenses")
 }
 
@@ -793,6 +829,7 @@ model LicenseKey {
   revokedAt DateTime? @map("revoked_at")
   createdAt DateTime  @default(now()) @map("created_at")
 
+  @@index([licenseId])
   @@map("license_keys")
 }
 
@@ -805,7 +842,7 @@ model LicenseDevice {
   label         String?
   platform      String?
   appVersion    String?               @map("app_version")
-  status        String
+  status        LicenseDeviceStatus
   lastSeenAt    DateTime              @default(now()) @map("last_seen_at")
   createdAt     DateTime              @default(now()) @map("created_at")
   refreshTokens LicenseRefreshToken[]
@@ -830,6 +867,7 @@ model LicenseRefreshToken {
 
   @@index([familyId])
   @@index([licenseId])
+  @@index([deviceId])
   @@map("license_refresh_tokens")
 }
 
@@ -859,6 +897,7 @@ model LicenseWebhookEndpoint {
   createdAt  DateTime                 @default(now()) @map("created_at")
   deliveries LicenseWebhookDelivery[]
 
+  @@index([accountId])
   @@map("license_webhook_endpoints")
 }
 
@@ -871,6 +910,7 @@ model LicenseInboundWebhookEvent {
   receivedAt DateTime       @default(now()) @map("received_at")
 
   @@unique([accountId, eventId])
+  @@index([accountId, receivedAt])
   @@map("license_inbound_webhook_events")
 }
 
@@ -885,9 +925,12 @@ model LicenseWebhookDelivery {
   attempts      Int                    @default(0)
   nextAttemptAt DateTime               @default(now()) @map("next_attempt_at")
   deliveredAt   DateTime?              @map("delivered_at")
+  /// Lease held by the instance sending this delivery. Other instances skip it until the lease ends.
+  claimedUntil  DateTime?              @map("claimed_until")
   lastError     String?                @map("last_error")
   createdAt     DateTime               @default(now()) @map("created_at")
 
   @@index([deliveredAt, nextAttemptAt])
+  @@index([endpointId, createdAt])
   @@map("license_webhook_deliveries")
 }

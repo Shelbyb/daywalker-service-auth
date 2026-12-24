@@ -1,8 +1,8 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { harness, seed, bearer, ISO, type Harness, type Seeded } from "./license-api-helpers";
-import { dispatchDue, parseSignatureHeader } from "../lib/license/webhooks";
-import { signPayload, decryptAtRest } from "../lib/license/crypto";
+import { dispatchDue, openWebhookSecret, parseSignatureHeader } from "../lib/license/webhooks";
+import { signPayload } from "../lib/license/crypto";
 
 let h: Harness;
 let a: Seeded;
@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 
 async function endpoint() {
-  const res = await h.app.inject({ method: "POST", url: "/v1/webhook-endpoints", headers: bearer(a.secret), payload: { url: "https://vendor.example.com/hook" } });
+  const res = await h.app.inject({ method: "POST", url: "/api/v1/webhook-endpoints", headers: bearer(a.secret), payload: { url: "https://vendor.example.com/hook" } });
   assert.equal(res.statusCode, 201);
   return res.json() as { id: string; secret: string };
 }
@@ -41,7 +41,7 @@ function body(over: Record<string, unknown> = {}) {
 function signedRequest(ep: { id: string; secret: string }, eventId: string, raw: string, ts = Math.floor(h.clock.now.getTime() / 1000)) {
   return h.app.inject({
     method: "POST",
-    url: "/v1/webhooks/vendor",
+    url: "/api/v1/vendor-webhook-events",
     headers: {
       "content-type": "application/json",
       "x-webhook-endpoint": ep.id,
@@ -61,7 +61,7 @@ describe("inbound vendor webhooks", () => {
 
     const badRes = await h.app.inject({
       method: "POST",
-      url: "/v1/webhooks/vendor",
+      url: "/api/v1/vendor-webhook-events",
       headers: { "content-type": "application/json", "x-webhook-endpoint": ep.id, "webhook-id": "evt_2", "webhook-signature": `t=${Math.floor(h.clock.now.getTime() / 1000)},v1=${"0".repeat(64)}` },
       payload: body(),
     });
@@ -97,9 +97,33 @@ describe("inbound vendor webhooks", () => {
 });
 
 describe("outbound vendor webhooks", () => {
+  it("two dispatchers running at once send each due delivery once", async () => {
+    const ep = await endpoint();
+    await h.app.inject({ method: "PUT", url: "/api/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
+    const pending = await h.db.licenseWebhookDelivery.count({ where: { endpointId: ep.id, deliveredAt: null } });
+    assert.ok(pending >= 1);
+
+    const sentTo: string[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const headers = init.headers as Record<string, string>;
+      sentTo.push(headers["webhook-id"]);
+      // Hold the request open so the second dispatcher runs while this delivery is in flight.
+      await new Promise((r) => setTimeout(r, 50));
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+
+    const ctx = { db: h.db, config: h.config, now: () => new Date(h.clock.now) };
+    await Promise.all([dispatchDue(ctx, fetchImpl), dispatchDue(ctx, fetchImpl)]);
+
+    const ids = new Set(sentTo);
+    assert.equal(sentTo.length, ids.size, "no delivery id was sent twice");
+    const stillPending = await h.db.licenseWebhookDelivery.count({ where: { endpointId: ep.id, deliveredAt: null } });
+    assert.equal(stillPending, 0);
+  });
+
   it("queues an event, signs it, and retries with the same event id until delivered", async () => {
     const ep = await endpoint();
-    await h.app.inject({ method: "PUT", url: "/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
+    await h.app.inject({ method: "PUT", url: "/api/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
     const deliveries = await h.db.licenseWebhookDelivery.findMany({ where: { endpointId: ep.id } });
     assert.ok(deliveries.length >= 1);
     const eventId = deliveries[0].eventId;
@@ -132,6 +156,6 @@ describe("outbound vendor webhooks", () => {
     const ep = await endpoint();
     const row = await h.db.licenseWebhookEndpoint.findUnique({ where: { id: ep.id } });
     assert.ok(!row!.secretEnc.includes(ep.secret));
-    assert.equal(decryptAtRest(row!.secretEnc, h.config.webhookEncryptionKey), ep.secret);
+    assert.equal(openWebhookSecret(row!.secretEnc), ep.secret);
   });
 });

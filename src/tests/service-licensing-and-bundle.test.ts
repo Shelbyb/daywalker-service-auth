@@ -34,7 +34,7 @@ describe("Service Licensing, Sealed Config Bundle, & Revocation Pipeline", () =>
   const DOMAIN_B = "api.service-b.com";
 
   const createTestToken = async (opts: { serviceId: string; additionalServiceIds?: string[]; allowedOrigins?: string[]; userId?: string }) => {
-    const gen = generateApiToken();
+    const gen = await generateApiToken();
     const t = await dataStore.createToken({
       name: "Test Token",
       keyPrefix: gen.keyPrefix,

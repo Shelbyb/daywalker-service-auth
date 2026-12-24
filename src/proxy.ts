@@ -76,6 +76,22 @@ async function hostedRewrite(request: NextRequest): Promise<NextResponse | null>
   return null;
 }
 
+/** Paths of the license router (src/lib/license/router.ts). Each route checks its own credential. */
+const LICENSE_API_ROUTES: RegExp[] = [
+  /^\/api\/v1\/health$/,
+  /^\/api\/v1\/jwks$/,
+  /^\/api\/v1\/customers\/[^/]+$/,
+  /^\/api\/v1\/licenses$/,
+  /^\/api\/v1\/licenses\/[^/]+\/(keys|revocations|sessions)$/,
+  /^\/api\/v1\/refresh-tokens$/,
+  /^\/api\/v1\/devices$/,
+  /^\/api\/v1\/devices\/[^/]+$/,
+  /^\/api\/v1\/webhook-endpoints$/,
+  /^\/api\/v1\/entitlement-checks$/,
+  /^\/api\/v1\/token-introspections$/,
+  /^\/api\/v1\/vendor-webhook-events$/,
+];
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -167,7 +183,11 @@ export async function proxy(request: NextRequest) {
   // The landing page at "/" is public. Exact match only: the prefix rule above would open every path.
   const isLandingPage = request.method === "GET" && pathname === "/";
 
-  if (isPublic || isLandingPage || isPublicStorefrontApi || isPublicSiteApi || isPublicConsentApi) {
+  // The license API is served under /api/v1. Its paths are listed below, so the session check never applies to them. Only the paths the license router owns are opened here; each one authenticates the caller itself
+  // (API key, or the webhook signature). The platform's own /v1 routes keep the session check.
+  const isLicenseApi = LICENSE_API_ROUTES.some((r) => r.test(pathname));
+
+  if (isPublic || isLandingPage || isPublicStorefrontApi || isPublicSiteApi || isPublicConsentApi || isLicenseApi) {
     return next();
   }
 
