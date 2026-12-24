@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here, one section per platform-revamp phase or merged pull request. Newest first.
 
+## Production on AWS and documentation refresh
+
+- Production now runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache Valkey, CloudFront, ALB), managed by Terraform stacks in `infra/` and deployed by GitHub Actions. See `docs/aws-production-runbook.md`.
+- Admin → Settings: one tab per Stripe webhook endpoint (platform and Connect), each with its URL, events and signing secret. The Connect signing secret is stored separately in Secrets Manager.
+- Vendor SMTP and Twilio credentials share one secret (`daywalker/vendors`).
+- Public signup is controlled by the `signup_enabled` setting, changed with the Set public signup workflow.
+- README deploy section, Stripe setup and environment notes rewritten for AWS. The migration plan is marked complete.
+
 ## ElastiCache Valkey for the platform stack (infra/platform)
 
 - `infra/platform/elasticache.tf`: Valkey replication group (2 nodes, multi-AZ, TLS and at-rest encryption, auth token), its subnet group, security group limited to app tasks, and the connection URL in Secrets Manager as `daywalker/<env>/valkey-url`.

@@ -14,7 +14,7 @@
 [![Valkey](https://img.shields.io/badge/Valkey-9-6983FF?logo=valkey&logoColor=white)](https://valkey.io/)
 [![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./Dockerfile)
-[![DigitalOcean](https://img.shields.io/badge/Deploy-DigitalOcean-0080FF?logo=digitalocean&logoColor=white)](./.do/app.yaml)
+[![AWS](https://img.shields.io/badge/Deploy-AWS-232F3E?logo=amazonaws&logoColor=white)](./docs/aws-production-runbook.md)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](#-api-endpoints-overview)
 [![Twilio](https://img.shields.io/badge/Twilio-Verify_SMS_2FA-F22F46?logo=twilio&logoColor=white)](https://www.twilio.com/docs/verify)
 [![Resend](https://img.shields.io/badge/Email-Resend_SMTP-000000?logo=resend&logoColor=white)](https://resend.com/)
@@ -29,7 +29,7 @@
   <a href="#-security-model"><b>🔐 Security</b></a>
   <br>
   <a href="#database-migrations"><b>🗄️ Migrations</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
-  <a href="#deploying-to-digitalocean"><b>☁️ Deploying</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
+  <a href="#deploying-to-aws"><b>☁️ Deploying</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="#-testing"><b>🧪 Testing</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="#-documentation"><b>📚 Documentation</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
   <a href="#-api-endpoints-overview"><b>📡 API Reference</b></a>
@@ -97,7 +97,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 | API Docs | [Swagger UI](https://swagger.io/tools/swagger-ui/) (`swagger-ui-react`) | User guides at `/docs` and interactive OpenAPI 3.0 docs at `/docs/api` |
 | Linting | [ESLint](https://eslint.org/) 9.39.5 (`eslint-config-next`) | `npm run lint` |
 | Testing | Node.js test runner + [tsx](https://tsx.is/) | Unit, integration, and end-to-end tests against a dedicated test database |
-| Deployment | Docker (multi-stage, non-root), DigitalOcean App Platform & Managed PostgreSQL | Production hosting, health checks, migrations on boot |
+| Deployment | Docker (multi-stage, non-root), AWS (ECS Fargate, RDS PostgreSQL, ElastiCache Valkey, CloudFront) | Production hosting, health checks, migrations on boot |
 
 ---
 
@@ -506,7 +506,7 @@ DAYWALKER_API_KEY=srv_live_… npx daywalker init --domain devpulse.daywalker.de
 | Message | Meaning and fix |
 |---|---|
 | `Caller IP '…' is not allowed … didn't identify its domain` | The allowlist has domain entries, but the request sent no signature and no hostname. Sign requests, or add the caller's IP. |
-| `Caller '<host>' (IP '…') is not allowed …` | A hostname was sent but not proven: its DNS doesn't point at the connecting IP (typical behind a CDN or App Platform). Sign requests for that domain. |
+| `Caller '<host>' (IP '…') is not allowed …` | A hostname was sent but not proven: its DNS doesn't point at the connecting IP (typical behind a CDN or a PaaS). Sign requests for that domain. |
 | `Signed domain '<domain>' is not on this API token's allowlist` | The signature is valid, but the domain doesn't match any entry. Add it, or a matching wildcard. |
 | `INVALID_SIGNATURE` (unknown key) | The `keyid` is not registered for this service, or was revoked. Run `npx daywalker init` or register the key. |
 | `INVALID_SIGNATURE` | The body sent differs from the body signed, the path or domain in the payload is wrong, or the private and published keys don't match. |
@@ -545,39 +545,22 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 | `npm run db:reencrypt -- --old-secret <OLD> --new-secret <NEW>` | Re-encrypt database secrets (MFA secrets and every encrypted setting: SMTP, Stripe, Twilio) after rotating `ENCRYPTION_SECRET` |
 | `npm run maintenance:prune` | Run data-retention cleanup once (also runs automatically every 6 hours in production) |
 | `npm run signing-key:generate -- <domain>` | Generate an Ed25519 key pair for [domain-signed validate requests](#signing-requests-with-the-sdk) |
-| `npm run db:transfer` | Copy schema, data, and migration history into an empty target database ([details](#2-move-your-data)) |
+| `npm run db:transfer` | Copy schema, data, and migration history into an empty target database (historical: used for the DigitalOcean move; production started empty) |
 | `npm run prisma:generate` | Regenerate the Prisma client (also run by `npm run build`) |
 
 > Existing databases created earlier with `prisma db push` need a one-time baseline: `npx prisma migrate resolve --applied 0_init`.
 
 ---
 
-<a name="deploying-to-digitalocean"></a>
+<a name="deploying-to-aws"></a>
 
-## ☁️ Deploying to DigitalOcean
+## ☁️ Deploying to AWS
 
-### 1. Create the managed services
-- **Managed PostgreSQL** with major version **16 or newer** (local Docker uses 16). Create an empty database and user.
-- **Managed Valkey** (recommended; version 9, same region as the app). Without it the app falls back to per-instance, in-process rate limiting and nonce tracking, which is not shared across instances.
-- Add your machine's IP to each cluster's **Trusted Sources** for the migration step.
+Production runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache for Valkey, CloudFront and an ALB), managed with Terraform in `infra/` and deployed by GitHub Actions. The full operating guide is [docs/aws-production-runbook.md](docs/aws-production-runbook.md). It covers the stack order, the workflows and their guards, secrets, first-time setup, rollback and known gaps.
 
-### 2. Move your data
-Copy schema, data, and migration history from your local database into the new, empty managed database:
-```bash
-TARGET_DATABASE_URL="postgresql://doadmin:PASSWORD@db-xxxx.db.ondigitalocean.com:25060/defaultdb?sslmode=require" \
-  npm run db:transfer
-```
-- Use the **direct** connection string (port `25060`), not the connection pool.
-- The script refuses non-empty targets, restores in a single transaction, verifies row counts, and keeps the dump in `backups/` (git-ignored — delete it when done; it contains password hashes).
-- **Re-enter secrets after transferring.** Stored Stripe keys, the SMTP password, and MFA secrets are encrypted with the source environment's `ENCRYPTION_SECRET` (or `JWT_SECRET`). Either use the same value in production, or re-enter the Stripe and SMTP secrets under **Admin → Settings** after deploying (users with MFA would need to re-enroll).
-- Starting fresh instead? Skip the transfer: the container applies migrations on boot, then run `npm run admin:create` locally with `DATABASE_URL` pointing at the managed database.
-
-### 3. Deploy the app
-The `Dockerfile` produces a minimal standalone Next.js server (non-root, health-checked at `/api/health`, runs `prisma migrate deploy` on start — set `RUN_MIGRATIONS=false` to disable).
-
-- **App Platform:** fill in `.do/app.yaml`, then `doctl apps create --spec .do/app.yaml`.
-- **Syncing App Spec:** Run `npm run do:pull-spec` to fetch the live DigitalOcean app spec into `.do/app.yaml`. The pre-commit hook no longer overwrites `.do/app.yaml`; edit it in git and apply it with `doctl apps update <app-id> --spec .do/app.yaml`.
-- **Droplet / any Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy.
+- **Image:** the `Dockerfile` builds a minimal standalone Next.js server (non-root, health-checked at `/api/health`). On start, `docker/entrypoint.sh` runs `prisma migrate deploy`. Set `RUN_MIGRATIONS=false` to disable.
+- **Deploy:** run the **Deploy** workflow from `main` and approve the `production` environment.
+- **Any other Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy. Points at the same environment variables below.
 
 ### Health and status probes
 
@@ -602,21 +585,21 @@ Consumer-facing health is separate: `GET /api/v1/status` returns a coarse, unaut
 ### Production environment variables
 | Variable | Required | Notes |
 |---|---|---|
-| `DATABASE_URL` | ✅ | Include `sslmode=require` for DigitalOcean |
+| `DATABASE_URL` | ✅ | PostgreSQL connection string. Include `sslmode=require` when the database requires TLS (RDS in production) |
 | `APP_ENV` | Optional | Deployment environment (`local`, `production`, `staging`). `NEXT_PUBLIC_APP_ENV` is accepted as a fallback. Default: `local` |
 | `JWT_SECRET` | ✅ | ≥ 32 random chars. The app refuses to issue/verify sessions without it |
 | `LEASE_SIGNING_PRIVATE_KEY` | ✅ | Ed25519 PKCS#8 PEM that signs access and refresh tokens and is published at `/.well-known/jwks.json`. Required in production; in development it is derived from `JWT_SECRET`. Set a new one to rotate |
 | `ENCRYPTION_SECRET` | Recommended | Encrypts stored Stripe/SMTP/Twilio secrets; falls back to `JWT_SECRET`. Never rotate without re-saving settings |
 | `WEBHOOK_SECRET` | ✅ for billing | Callers must send it as `x-webhook-secret`; the webhook is disabled when unset |
-| `VALKEY_URL` | Recommended | `rediss://` TLS URL of DigitalOcean Managed Valkey (bound automatically in `.do/app.yaml`). `REDIS_URL` is accepted as a fallback |
+| `VALKEY_URL` | Recommended | `rediss://` TLS URL of the Valkey cluster (set from the ElastiCache endpoint by Terraform in production). `REDIS_URL` is accepted as a fallback |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links, Stripe redirects, `robots.txt`, `sitemap.xml`, and canonical metadata. `APP_URL` is accepted as a fallback |
 | `SWAGGER_SERVER_URL` | Optional | Explicit Swagger/OpenAPI server base URL override (`NEXT_PUBLIC_SWAGGER_SERVER_URL` and `SWAGGER_URL` are accepted as fallbacks) |
-| `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header from your edge (`do-connecting-ip` on App Platform). Token allowlists depend on it |
+| `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header set by your edge, for example `cf-connecting-ip` on Cloudflare. Token allowlists depend on it. Production currently leaves it empty (see the runbook, section 9) |
 | `TRUST_PROXY_HOPS` | Optional | Proxies appending to `X-Forwarded-For` when no header is set (default `1`) |
 | `DISABLE_SCHEDULED_MAINTENANCE` | Optional | `true` to turn off the built-in 6-hourly retention cleanup |
 | `APP_VERSION` | Optional | Build-time release identifier reported by `/api/health`. Default: `unknown` |
 | `APP_COMMIT` | Optional | Build-time commit SHA reported by `/api/health`, truncated to 12 characters (`SOURCE_COMMIT` is accepted as a fallback). Default: `unknown` |
-| `DATABASE_READ_URL` | Optional | Connection string for a read replica used by analytics queries (`DATABASE_RO_URL`, `DATABASE_REPLICA_URL`, and `STANDBY_DATABASE_URL` are accepted as fallbacks). Falls back to `DATABASE_URL` |
+| `DATABASE_READ_URL` | Optional | Connection string for a read replica used by analytics queries (`DATABASE_RO_URL`, `DATABASE_REPLICA_URL`, and `STANDBY_DATABASE_URL` are accepted as fallbacks). Falls back to `DATABASE_URL`. Not set in production |
 | `PRISMA_LOG` | Optional | `true` to log Prisma `warn` and `error` events |
 | `RUN_MIGRATIONS` | Optional | `false` to stop the Docker entrypoint running `prisma migrate deploy` on boot |
 | `TEST_DATABASE_URL` | Optional | Database used by `npm test` / `npm run test:coverage` (see [Testing](#-testing)) |
@@ -624,9 +607,16 @@ Consumer-facing health is separate: `GET /api/v1/status` returns a coarse, unaut
 Stripe, SMTP, Twilio, and signup settings are configured in **Admin → Settings**, not environment variables.
 
 ### Stripe setup
-1. In **Admin → Settings → Stripe**, save your secret key (`sk_test_…` for sandbox, `sk_live_…` for real charges) and click **Test Connection**.
-2. In the Stripe Dashboard → Developers → Webhooks, add `https://<your-domain>/api/v1/webhooks/stripe` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`.
-3. Paste the endpoint's signing secret (`whsec_…`) into Settings.
+Stripe needs two webhook endpoints, one per kind of event:
+
+| Kind | Endpoint URL | Stripe endpoint type |
+|---|---|---|
+| Platform | `https://<your-domain>/api/v1/webhooks/stripe` | Events on your account |
+| Connect | `https://<your-domain>/api/v1/webhooks/stripe-connect` | Events on connected accounts |
+
+1. In **Admin → Settings → Stripe Credentials**, save your publishable and secret keys (`sk_test_…` for sandbox, `sk_live_…` for real charges) and click **Test Stripe Connection**.
+2. In the Stripe Dashboard → Developers → Webhooks, create both endpoints above. For the platform endpoint, subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated` and `customer.subscription.deleted`. For the Connect endpoint, subscribe to `checkout.session.completed` and `account.updated`.
+3. In **Admin → Settings → Webhook Endpoints**, open each tab and paste that endpoint's signing secret (`whsec_…`).
 
 Without a Stripe key, paid checkouts are simulated in development and refused in production.
 

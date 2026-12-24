@@ -1,6 +1,8 @@
 # Plan: moving the platform from DigitalOcean to AWS
 
-Status: **plan only.** No infrastructure changes until the code for the current roadmap (custom domains for hosted pages, and the phases after them) is ready. This document lists what runs today, what each piece becomes on AWS, what code changes the move needs, and the order of work.
+> **Status: complete (December 2026).** Production runs on AWS. The current reference is [aws-production-runbook.md](aws-production-runbook.md). The table below describes the DigitalOcean setup that was replaced, and is kept for history.
+
+Originally written as a plan. This document lists what ran on DigitalOcean, what each piece becomes on AWS, what code changes the move needs, and the order of work.
 
 ## 1. What runs today
 
