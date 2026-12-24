@@ -535,6 +535,8 @@ model Application {
   licenseEntitlements LicenseEntitlement[]
 
   @@index([ownerId])
+  storefrontDraft              StorefrontDraft?
+
   @@map("applications")
 }
 
@@ -746,4 +748,21 @@ model LicenseDevice {
 
   @@unique([licenseId, deviceHash])
   @@map("license_devices")
+}
+
+/// Unpublished storefront changes. The editor and its preview read and write this; the live storefront
+/// only changes when a draft is published.
+model StorefrontDraft {
+  applicationId   String      @id
+  application     Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  displayName     String
+  primaryColor    String?
+  accentColor     String?
+  logoUrl         String?
+  logoBlurDataUrl String?
+  /// [{ displayName, description, key, sortOrder }], the same shape as ApplicationFeature
+  features        Json        @default("[]")
+  updatedAt       DateTime    @updatedAt
+
+  @@map("storefront_drafts")
 }

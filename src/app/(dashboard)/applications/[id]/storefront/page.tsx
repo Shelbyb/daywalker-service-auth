@@ -4,13 +4,14 @@ import { use, useEffect, useState } from "react";
 import { Storefront, type StorefrontData } from "@/components/storefront/Storefront";
 import { CheckoutView, OrderCompleteView } from "@/components/storefront/OrderViews";
 import "@/components/storefront/storefront.css";
+import { CustomDomainCard } from "@/components/storefront/CustomDomainCard";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
 type Draft = { displayName: string; primaryColor: string; accentColor: string };
 type PreviewView = "store" | "checkout" | "complete";
 type FeatureDraft = { displayName: string; description: string; key: string };
-type Addresses = { url: string; services: Array<{ name: string; slug: string; url: string | null }> };
+type Addresses = { url: string; previewUrl: string; services: Array<{ name: string; slug: string; url: string | null }> };
 const VIEWS: Array<{ id: PreviewView; label: string }> = [
   { id: "store", label: "Storefront" },
   { id: "checkout", label: "Checkout" },
@@ -24,7 +25,7 @@ const inputClass =
 
 /**
  * Storefront editor for one application. Changes show in the preview as they're made; nothing is saved
- * until Save is pressed. The preview is inert, so buyers' actions (such as checkout) can't run from it.
+ * until Save draft is pressed, and buyers see changes only after Publish. The preview is inert, so buyers' actions (such as checkout) can't run from it.
  */
 export default function StorefrontEditorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -40,25 +41,11 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
   const [featuresSaved, setFeaturesSaved] = useState<string>("[]");
   const [logoBusy, setLogoBusy] = useState(false);
 
-  useEffect(() => {
-    fetch(`/api/v1/applications/${id}/features`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body) => {
-        const list: FeatureDraft[] = (body?.features ?? []).map((f: FeatureDraft) => ({
-          displayName: f.displayName,
-          description: f.description,
-          key: f.key,
-        }));
-        setFeatures(list);
-        setFeaturesSaved(JSON.stringify(list));
-      })
-      .catch(() => setFeatures([]));
-  }, [id]);
 
   useEffect(() => {
     fetch(`/api/v1/applications/${id}/hosted`, { credentials: "same-origin" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((body) => body && setAddresses({ url: body.url, services: body.services ?? [] }))
+      .then((body) => body && setAddresses({ url: body.url, previewUrl: body.previewUrl, services: body.services ?? [] }))
       .catch(() => setAddresses(null));
   }, [id]);
 
@@ -72,38 +59,73 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
         const storeRes = await fetch(`/api/v1/apps/${uuid}/storefront`);
         if (!storeRes.ok) throw new Error("Could not load the storefront");
         const store = (await storeRes.json()) as StorefrontData;
-        setData(store);
+        const draftRes = await fetch(`/api/v1/applications/${id}/draft`, { credentials: "same-origin" });
+        if (!draftRes.ok) throw new Error("Could not load the draft");
+        const { draft: d } = (await draftRes.json()) as {
+          draft: { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl: string | null; features: FeatureDraft[] };
+        };
+        // The editor edits the draft; the plans come from the live storefront
+        setData({
+          ...store,
+          branding: { ...store.branding, displayName: d.displayName, primaryColor: d.primaryColor, accentColor: d.accentColor, logoUrl: d.logoUrl, logoBlurDataUrl: d.logoBlurDataUrl },
+        });
         const start: Draft = {
-          displayName: store.branding.displayName,
-          primaryColor: store.branding.primaryColor ?? "#1f2937",
-          accentColor: store.branding.accentColor ?? "#2563eb",
+          displayName: d.displayName,
+          primaryColor: d.primaryColor ?? "#1f2937",
+          accentColor: d.accentColor ?? "#2563eb",
         };
         setDraft(start);
         setSaved(start);
+        const list: FeatureDraft[] = d.features.map((f) => ({ displayName: f.displayName, description: f.description, key: f.key }));
+        setFeatures(list);
+        setFeaturesSaved(JSON.stringify(list));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load the storefront");
       }
     })();
   }, [id]);
 
-  async function saveFeatures() {
-    if (!features) return;
+  /** Saves the draft: text, colors and features. Buyers don't see it until it's published. */
+  async function saveDraftChanges(): Promise<boolean> {
+    if (!draft || !features || !colorsValid) return false;
+    const res = await fetch(`/api/v1/applications/${id}/draft`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ displayName: draft.displayName, primaryColor: draft.primaryColor, accentColor: draft.accentColor, features }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.message || "Could not save the draft");
+    setSaved(draft);
+    setFeaturesSaved(JSON.stringify(features));
+    return true;
+  }
+
+  async function save() {
     setError(null);
     setNotice(null);
     setBusy(true);
     try {
-      const res = await fetch(`/api/v1/applications/${id}/features`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ features }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message || "Could not save features");
-      setFeaturesSaved(JSON.stringify(features));
-      setNotice("Features saved");
+      if (await saveDraftChanges()) setNotice("Draft saved. Publish to show it on the live storefront.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save features");
+      setError(err instanceof Error ? err.message : "Could not save the draft");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publish() {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      await saveDraftChanges();
+      const res = await fetch(`/api/v1/applications/${id}/draft/publish`, { method: "POST", credentials: "same-origin" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message || "Could not publish");
+      setNotice("Published. The live storefront now shows this draft.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not publish");
     } finally {
       setBusy(false);
     }
@@ -140,7 +162,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
       setData((current) =>
         current ? { ...current, branding: { ...current.branding, logoUrl: branding.logoUrl, logoBlurDataUrl: branding.logoBlurDataUrl ?? null } } : current
       );
-      setNotice("Logo saved");
+      setNotice("Logo added to the draft. Publish to put it on the live storefront.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload the logo");
     } finally {
@@ -152,7 +174,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
   if (!data || !draft || !saved) return <p className="p-6 text-sm text-slate-400">Loading storefront…</p>;
 
   const colorsValid = HEX.test(draft.primaryColor) && HEX.test(draft.accentColor);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(features) !== featuresSaved;
 
   const previewData: StorefrontData = {
     ...data,
@@ -164,28 +186,11 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
     },
   };
 
-  async function save() {
-    if (!draft || !colorsValid) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/v1/applications/${id}/branding`, {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message ?? "Could not save");
-      setSaved(draft);
-      setNotice("Saved.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save");
-    } finally {
-      setBusy(false);
-    }
-  }
+  // What the storefront would look like with the draft, including unsaved features. The preview page reads it.
+  const livePreview: StorefrontData = {
+    ...previewData,
+    features: features ? features.map((f) => ({ displayName: f.displayName, description: f.description })) : previewData.features,
+  };
 
   return (
     <div className="grid gap-6 p-6 lg:grid-cols-[320px_1fr]">
@@ -199,8 +204,16 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           {addresses ? (
             <>
               <div>
-                <p className="text-xs font-semibold text-slate-300">Application</p>
-                <a href={addresses.url} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                <p className="text-xs font-semibold text-slate-300">Preview</p>
+                <a href={`/applications/${id}/preview`} target="_blank" rel="noreferrer" className="break-all font-mono text-indigo-400 hover:text-indigo-300">
+                  Open the draft preview
+                </a>
+                <p className="mt-2 text-xs font-semibold text-slate-300">Live on auth</p>
+                <a href={addresses.previewUrl} target="_blank" rel="noreferrer" className="break-all font-mono text-slate-400 hover:text-slate-300">
+                  {addresses.previewUrl}
+                </a>
+                <p className="mt-2 text-xs font-semibold text-slate-300">Public address</p>
+                <a href={addresses.url} target="_blank" rel="noreferrer" className="break-all font-mono text-slate-400 hover:text-slate-300">
                   {addresses.url}
                 </a>
               </div>
@@ -222,10 +235,11 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           )}
         </div>
       </Card>
+      <CustomDomainCard applicationId={id} />
       <Card>
         <CardHeader>
           <CardTitle>Logo</CardTitle>
-          <CardDescription>PNG, JPEG or WebP, up to 2 MB. Saved as soon as the upload finishes.</CardDescription>
+          <CardDescription>PNG, JPEG or WebP, up to 2 MB. Added to the draft when the upload finishes; publish to go live.</CardDescription>
         </CardHeader>
         <div className="space-y-3 p-4 text-sm">
           {data.branding.logoUrl && (
@@ -304,10 +318,10 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
               <Button
                 variant="primary"
                 size="sm"
-                onClick={saveFeatures}
-                disabled={busy || JSON.stringify(features) === featuresSaved}
+                onClick={save}
+                disabled={busy || !dirty}
               >
-                Save features
+                Save draft
               </Button>
             </div>
           )}
@@ -316,7 +330,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
       <Card>
         <CardHeader>
           <CardTitle>Storefront</CardTitle>
-          <CardDescription>Changes appear in the preview as you make them. Save when you&apos;re done.</CardDescription>
+          <CardDescription>Changes appear in the preview as you make them. Save the draft, then publish it to the live storefront.</CardDescription>
         </CardHeader>
         <div className="space-y-4 p-4">
           <label className="block text-xs font-semibold text-slate-300">
@@ -334,9 +348,14 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           {!colorsValid && <p className="text-xs text-amber-400">Colors must be six-digit hex values, such as #2563eb.</p>}
           {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
           {notice && <p role="status" className="text-xs text-emerald-400">{notice}</p>}
-          <Button onClick={save} disabled={!dirty || !colorsValid || busy} isLoading={busy} className="w-full">
-            Save changes
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={save} disabled={!dirty || !colorsValid || busy} className="flex-1">
+              Save draft
+            </Button>
+            <Button onClick={publish} disabled={!colorsValid || busy} isLoading={busy} className="flex-1">
+              Publish
+            </Button>
+          </div>
         </div>
       </Card>
       </div>
@@ -358,6 +377,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           ))}
         </div>
         <div className="rounded-xl border border-slate-800 bg-white p-4 text-slate-900" inert>
+          <PreviewBroadcaster applicationId={id} data={livePreview} />
           {view === "store" && <Storefront data={previewData} apiBase="" accessToken={null} />}
           {view === "checkout" && <CheckoutView data={previewData} planId={previewData.plans[0]?.id ?? null} interval="month" preview />}
           {view === "complete" && <OrderCompleteView data={previewData} />}
@@ -365,4 +385,16 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
       </div>
     </div>
   );
+}
+
+/** Sends the editor's current storefront to the preview page on this origin. Renders nothing. */
+function PreviewBroadcaster({ applicationId, data }: { applicationId: string; data: StorefrontData }) {
+  const payload = JSON.stringify(data);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`storefront-preview:${applicationId}`);
+    channel.postMessage(payload);
+    channel.close();
+  }, [applicationId, payload]);
+  return null;
 }
