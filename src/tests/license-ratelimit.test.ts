@@ -17,7 +17,7 @@ describe("license rate limits", () => {
     const body = { refresh_token: "not-a-real-token", device_id: "dev_limit_test" };
     let last = 0;
     for (let i = 0; i < 121; i++) {
-      const r = await h.app.inject({ method: "POST", url: "/v1/licenses/refresh", payload: body, headers: { "x-forwarded-for": "198.51.100.50" } });
+      const r = await h.app.inject({ method: "POST", url: "/api/v1/refresh-tokens", payload: body, headers: { "x-forwarded-for": "198.51.100.50" } });
       last = r.statusCode;
     }
     assert.equal(last, 429);
@@ -25,7 +25,7 @@ describe("license rate limits", () => {
 
   it("the budget resets with the test harness", async () => {
     await h.reset();
-    const r = await h.app.inject({ method: "POST", url: "/v1/licenses/refresh", payload: { refresh_token: "x", device_id: "dev_limit_test" }, headers: { "x-forwarded-for": "198.51.100.50" } });
+    const r = await h.app.inject({ method: "POST", url: "/api/v1/refresh-tokens", payload: { refresh_token: "x", device_id: "dev_limit_test" }, headers: { "x-forwarded-for": "198.51.100.50" } });
     assert.notEqual(r.statusCode, 429);
   });
 });

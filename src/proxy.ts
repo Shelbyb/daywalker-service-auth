@@ -76,19 +76,20 @@ async function hostedRewrite(request: NextRequest): Promise<NextResponse | null>
   return null;
 }
 
-/** Paths of the license router (src/lib/license/router.ts), before the /v1 to /api/v1 rewrite. */
+/** Paths of the license router (src/lib/license/router.ts). Each route checks its own credential. */
 const LICENSE_API_ROUTES: RegExp[] = [
-  /^\/v1\/health$/,
-  /^\/v1\/jwks$/,
-  /^\/v1\/customers\/[^/]+$/,
-  /^\/v1\/licenses$/,
-  /^\/v1\/licenses\/[^/]+\/(keys|revoke|logout-everywhere)$/,
-  /^\/v1\/licenses\/refresh$/,
-  /^\/v1\/devices\/activate$/,
-  /^\/v1\/devices\/[^/]+\/deactivate$/,
-  /^\/v1\/webhook-endpoints$/,
-  /^\/v1\/entitlements\/(check|introspect)$/,
-  /^\/v1\/webhooks\/vendor$/,
+  /^\/api\/v1\/health$/,
+  /^\/api\/v1\/jwks$/,
+  /^\/api\/v1\/customers\/[^/]+$/,
+  /^\/api\/v1\/licenses$/,
+  /^\/api\/v1\/licenses\/[^/]+\/(keys|revocations|sessions)$/,
+  /^\/api\/v1\/refresh-tokens$/,
+  /^\/api\/v1\/devices$/,
+  /^\/api\/v1\/devices\/[^/]+$/,
+  /^\/api\/v1\/webhook-endpoints$/,
+  /^\/api\/v1\/entitlement-checks$/,
+  /^\/api\/v1\/token-introspections$/,
+  /^\/api\/v1\/vendor-webhook-events$/,
 ];
 
 export async function proxy(request: NextRequest) {
@@ -182,8 +183,7 @@ export async function proxy(request: NextRequest) {
   // The landing page at "/" is public. Exact match only: the prefix rule above would open every path.
   const isLandingPage = request.method === "GET" && pathname === "/";
 
-  // The license API is served under /v1 (rewritten to /api/v1 after this check), so the /api/ rules above never
-  // see it. Only the paths the license router owns are opened here; each one authenticates the caller itself
+  // The license API is served under /api/v1. Its paths are listed below, so the session check never applies to them. Only the paths the license router owns are opened here; each one authenticates the caller itself
   // (API key, or the webhook signature). The platform's own /v1 routes keep the session check.
   const isLicenseApi = LICENSE_API_ROUTES.some((r) => r.test(pathname));
 

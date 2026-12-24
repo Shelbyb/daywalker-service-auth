@@ -12,14 +12,16 @@ async function status(method: string, path: string, headers: Record<string, stri
 
 describe("middleware and the license API", () => {
   const licenseCalls: Array<[string, string, Record<string, string>]> = [
-    ["POST", "/v1/entitlements/check", { authorization: "Bearer sk_live_example" }],
-    ["POST", "/v1/entitlements/introspect", { authorization: "Bearer sk_live_example" }],
-    ["POST", "/v1/devices/activate", { authorization: "Bearer pk_live_example" }],
-    ["POST", "/v1/licenses/refresh", {}],
-    ["POST", "/v1/webhooks/vendor", { "x-webhook-endpoint": "example" }],
-    ["PUT", "/v1/customers/cust_1", { authorization: "Bearer sk_live_example" }],
-    ["POST", "/v1/licenses/lic_1/revoke", { authorization: "Bearer sk_live_example" }],
-    ["GET", "/v1/jwks", {}],
+    ["POST", "/api/v1/entitlement-checks", { authorization: "Bearer sk_live_example" }],
+    ["POST", "/api/v1/token-introspections", { authorization: "Bearer sk_live_example" }],
+    ["POST", "/api/v1/devices", { authorization: "Bearer pk_live_example" }],
+    ["POST", "/api/v1/refresh-tokens", {}],
+    ["POST", "/api/v1/vendor-webhook-events", { "x-webhook-endpoint": "example" }],
+    ["PUT", "/api/v1/customers/cust_1", { authorization: "Bearer sk_live_example" }],
+    ["POST", "/api/v1/licenses/lic_1/revocations", { authorization: "Bearer sk_live_example" }],
+    ["DELETE", "/api/v1/licenses/lic_1/sessions", { authorization: "Bearer sk_live_example" }],
+    ["PATCH", "/api/v1/devices/dev_1", { authorization: "Bearer sk_live_example" }],
+    ["GET", "/api/v1/jwks", {}],
     ["GET", "/.well-known/jwks.json", {}],
   ];
 
@@ -37,8 +39,8 @@ describe("middleware and the license API", () => {
     assert.match(r.location ?? "", /\/login$/);
   });
 
-  it("an unknown /v1 path still requires a session", async () => {
-    const r = await status("POST", "/v1/licenses/lic_1/unknown");
-    assert.equal(r.status, 307);
+  it("an unknown /api/v1 path still requires a session", async () => {
+    const r = await status("POST", "/api/v1/licenses/lic_1/unknown");
+    assert.equal(r.status, 401, "not a license route, so the session check answers");
   });
 });

@@ -1,7 +1,7 @@
 # Licensing
 
 The license service runs inside the platform app. Its code is in `src/lib/license/`, its routes are
-`src/app/api/v1/[...license]/route.ts` (served at `/v1/*`) and `src/app/api/v1/admin/licensing/*` (admin), and its admin screen is **Admin → Licenses**.
+`src/app/api/v1/[...license]/route.ts` (served at `/api/v1/*`) and `src/app/api/v1/admin/licensing/*` (admin), and its admin screen is **Admin → Licenses**.
 
 Shared packages (workspaces, used by the app and by vendors' code):
 
@@ -34,7 +34,7 @@ Shared packages (workspaces, used by the app and by vendors' code):
 2. **Add product**: web, desktop, or both. Desktop products need a publishable key.
 3. **New API key**: a *secret* key for the vendor's backend, a *publishable* key for the installed app.
    Each key is shown once.
-4. **New license** creates a license by hand. Vendors normally send licenses through `PUT /v1/licenses` instead.
+4. **New license** creates a license by hand. Vendors normally send licenses through `PUT /api/v1/licenses` instead.
 5. Open a license to see its devices, create activation keys, remove seats, sign out all devices, or revoke.
 
 ## Model
@@ -69,25 +69,25 @@ Vendor (secret key, `Authorization: Bearer sk_live_…`):
 
 | Route | Purpose |
 | --- | --- |
-| `PUT /v1/customers/:externalId` | Create or update a customer |
-| `PUT /v1/licenses` | Upsert by (account, product, customer). Renewal leaves the epoch alone; canceled or revoked bumps it |
-| `POST /v1/licenses/:id/keys` | Create a desktop license key (shown once) |
-| `POST /v1/licenses/:id/revoke` | Revoke: epoch bump, refresh killed, devices deactivated |
-| `POST /v1/licenses/:id/logout-everywhere` | Epoch bump and refresh killed; the subscription stays active |
-| `POST /v1/devices/:id/deactivate` | Free one seat and kill that device's refresh |
-| `POST /v1/entitlements/check` | Web check: `{product_id, external_customer_id, feature?}` |
-| `POST /v1/entitlements/introspect` | `{entitlement}`: is this desktop or web token still good |
-| `POST /v1/webhook-endpoints` | Create an outbound endpoint; the secret is returned once |
-| `POST /v1/webhooks/vendor` | Inbound vendor webhook: `x-webhook-endpoint`, `webhook-id`, `webhook-signature` |
+| `PUT /api/v1/customers/:externalId` | Create or update a customer |
+| `PUT /api/v1/licenses` | Upsert by (account, product, customer). Renewal leaves the epoch alone; canceled or revoked bumps it |
+| `POST /api/v1/licenses/:id/keys` | Create a desktop license key (shown once) |
+| `POST /api/v1/licenses/:id/revocations` | Revoke: epoch bump, refresh killed, devices deactivated |
+| `DELETE /api/v1/licenses/:id/sessions` | Epoch bump and refresh killed; the subscription stays active |
+| `PATCH /api/v1/devices/:id` with `{"status": "deactivated"}` | Free one seat and kill that device's refresh |
+| `POST /api/v1/entitlement-checks` | Web check: `{product_id, external_customer_id, feature?}` |
+| `POST /api/v1/token-introspections` | `{entitlement}`: is this desktop or web token still good |
+| `POST /api/v1/webhook-endpoints` | Create an outbound endpoint; the secret is returned once |
+| `POST /api/v1/vendor-webhook-events` | Inbound vendor webhook: `x-webhook-endpoint`, `webhook-id`, `webhook-signature` |
 
 Desktop (publishable key to activate; the refresh token to refresh):
 
 | Route | Purpose |
 | --- | --- |
-| `POST /v1/devices/activate` | `Authorization: Bearer pk_live_…`, `{license_key, install_id, label?, app_version?, platform?}` |
-| `POST /v1/licenses/refresh` | `{refresh_token, device_id, install_id, app_version?}` |
+| `POST /api/v1/devices` | `Authorization: Bearer pk_live_…`, `{license_key, install_id, label?, app_version?, platform?}` |
+| `POST /api/v1/refresh-tokens` | `{refresh_token, device_id, install_id, app_version?}` |
 
-Other: `GET /v1/health`, `GET /v1/jwks` (also `/.well-known/jwks.json`).
+Other: `GET /api/v1/health`, `GET /api/v1/jwks` (also `/.well-known/jwks.json`).
 
 ## Errors
 
