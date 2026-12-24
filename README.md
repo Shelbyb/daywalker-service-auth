@@ -4,22 +4,23 @@
 
 <h1 align="center">Service Authorization &amp; Token Validation Platform</h1>
 
-[![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-16.4-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7%2B-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Prisma](https://img.shields.io/badge/Prisma-6.4%2B-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Valkey](https://img.shields.io/badge/Valkey-9-6983FF?logo=valkey&logoColor=white)](https://valkey.io/)
-[![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)
-[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./Dockerfile)
-[![AWS](https://img.shields.io/badge/Deploy-AWS-232F3E?logo=amazonaws&logoColor=white)](./docs/aws-production-runbook.md)
-[![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](#-api-endpoints-overview)
-[![Twilio](https://img.shields.io/badge/Twilio-Verify_SMS_2FA-F22F46?logo=twilio&logoColor=white)](https://www.twilio.com/docs/verify)
-[![Resend](https://img.shields.io/badge/Email-Resend_SMTP-000000?logo=resend&logoColor=white)](https://resend.com/)
-[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](./.github/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A580%25_enforced-brightgreen?logo=nodedotjs&logoColor=white)](#-testing)
+[![Node.js](https://badge.daywalker.dev/b/gradient/Node.js/26.svg?c=,5fa04e&i=nodedotjs)](https://nodejs.org/)
+[![Next.js](https://badge.daywalker.dev/b/gradient/Next.js/16.5.svg?c=,000000&i=nextdotjs)](https://nextjs.org/)
+[![React](https://badge.daywalker.dev/b/gradient/React/19.3.svg?c=,61dafb&i=react)](https://react.dev/)
+[![TypeScript](https://badge.daywalker.dev/b/gradient/TypeScript/5.7%2B.svg?c=,3178c6&i=typescript)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://badge.daywalker.dev/b/gradient/Tailwind_CSS/4.svg?c=,06b6d4&i=tailwindcss)](https://tailwindcss.com/)
+[![Prisma](https://badge.daywalker.dev/b/gradient/Prisma/6.4%2B.svg?c=,2d3748&i=prisma)](https://www.prisma.io/)
+[![PostgreSQL](https://badge.daywalker.dev/b/gradient/PostgreSQL/16%2B.svg?c=,4169e1&i=postgresql)](https://www.postgresql.org/)
+[![Valkey](https://badge.daywalker.dev/b/gradient/Valkey/9.svg?c=,6983ff&i=valkey)](https://valkey.io/)
+[![Stripe](https://badge.daywalker.dev/b/gradient/Stripe/Checkout.svg?c=,635bff&i=stripe)](https://stripe.com/)
+[![Docker](https://badge.daywalker.dev/b/gradient/Docker/ready.svg?c=,2496ed&i=docker)](./Dockerfile)
+[![Deploy](https://badge.daywalker.dev/b/gradient/Deploy/AWS.svg?c=,232f3e&i=amazonaws)](#-deploying-to-aws)
+[![OpenAPI](https://badge.daywalker.dev/b/gradient/OpenAPI/3.0.svg?c=,6ba539&i=openapiinitiative)](#-api-endpoints-overview)
+[![Twilio](https://badge.daywalker.dev/b/gradient/Twilio/Verify_SMS_2FA.svg?c=,f22f46&i=twilio)](https://www.twilio.com/docs/verify)
+[![Email](https://badge.daywalker.dev/b/gradient/Email/Resend_SMTP.svg?c=,000000&i=resend)](https://resend.com/)
+[![CI status](https://badge.daywalker.dev/s/github/workflow/status/Shelbyb/daywalker-service-auth/ci.yml?style=gradient)](https://github.com/Shelbyb/daywalker-service-auth/actions/workflows/ci.yml)
+[![Status](https://badge.daywalker.dev/s/json/Status?c=%2C6366f1&style=gradient&url=https%3A%2F%2Fauth.daywalker.dev%2Fapi%2Fv1%2Fstatus&path=%24.level&ts=1.5%2C2.5&tc=green%2Corange%2Cred)](https://auth.daywalker.dev/status)
+[![coverage](https://badge.daywalker.dev/b/gradient/coverage/%E2%89%A580%25_enforced.svg?c=,2ea44f&i=github)](#-testing)
 
 <p align="center">
   <a href="#-key-features"><b>🚀 Features</b></a>&nbsp;&nbsp;•&nbsp;&nbsp;
@@ -83,7 +84,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 | Layer | Technology | Purpose |
 |---|---|---|
 | Runtime | [Node.js](https://nodejs.org/) 26 | Pinned via `.nvmrc`, `.node-version`, `engines.node = 26.x`, and the Docker image |
-| Framework | [Next.js](https://nextjs.org/) 16.4.2 (App Router) | UI pages, API route handlers, middleware, standalone server output |
+| Framework | [Next.js](https://nextjs.org/) 16.5.3 (App Router) | UI pages, API route handlers, middleware, standalone server output |
 | UI | [React](https://react.dev/) 19.3.1, [Tailwind CSS](https://tailwindcss.com/) ^4.0.9, [Font Awesome](https://fontawesome.com/) icons | Dashboard and admin console |
 | State | [Zustand](https://zustand-demo.pmnd.rs/) | Client-side dashboard and settings state |
 | Language | [TypeScript](https://www.typescriptlang.org/) ^5.7.3 (strict) | End-to-end type safety |
@@ -104,6 +105,8 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 <a name="quick-start"></a>
 
 ## 🛠️ Quick Start
+
+New to the project? [docs/getting-started.md](docs/getting-started.md) walks through the same steps with the checks and troubleshooting. The short version:
 
 ### Requirements
 - **Node.js 26** — pinned in `.nvmrc`, `.node-version`, `package.json` `engines`, and the `Dockerfile`. `.npmrc` sets `engine-strict`, so `npm install` fails on other versions. Run `nvm use` (or `fnm use`) in the project directory.
@@ -556,10 +559,12 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 
 ## ☁️ Deploying to AWS
 
-Production runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache for Valkey, CloudFront and an ALB), managed with Terraform in `infra/` and deployed by GitHub Actions. The full operating guide is [docs/aws-production-runbook.md](docs/aws-production-runbook.md). It covers the stack order, the workflows and their guards, secrets, first-time setup, rollback and known gaps.
+The reference deployment runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache for Valkey, CloudFront and an ALB), managed with Terraform in `infra/` and deployed by GitHub Actions. Apply the stacks in order (`network` → `edge` → `platform`); see [infra/README.md](infra/README.md). The workflows read the AWS account ID from the repository variable `AWS_ACCOUNT_ID`, and assume their roles through GitHub OIDC.
 
 - **Image:** the `Dockerfile` builds a minimal standalone Next.js server (non-root, health-checked at `/api/health`). On start, `docker/entrypoint.sh` runs `prisma migrate deploy`. Set `RUN_MIGRATIONS=false` to disable.
-- **Deploy:** run the **Deploy** workflow from `main` and approve the `production` environment.
+- **Pipeline:** every merge to `main` runs the unit tests (`.github/workflows/release.yml`). After they pass, the pipeline waits for approval in the `release` environment. Approving creates the next patch tag and a GitHub release whose notes are the changelog sections added since the previous tag. Approving the `production` environment then builds that tag and rolls out the ECS service.
+- **Environment setup (once per repository):** in **Settings → Environments** create `release` and `production`, add **Required reviewers** with only the release owner, and set the repository variables `AWS_ACCOUNT_ID`, `AWS_DEPLOY_ROLE_ARN`, and the Terraform role variables used by `infra/` workflows.
+- **Changelog:** add a `## ` section to `CHANGELOG.md` for each user-visible change before merging. The release notes are taken from it.
 - **Any other Docker host:** `docker build -t daywalker-api . && docker run -p 3000:3000 --env-file .env.production daywalker-api` behind a TLS-terminating proxy. Points at the same environment variables below.
 
 ### Health and status probes
@@ -594,7 +599,7 @@ Consumer-facing health is separate: `GET /api/v1/status` returns a coarse, unaut
 | `VALKEY_URL` | Recommended | `rediss://` TLS URL of the Valkey cluster (set from the ElastiCache endpoint by Terraform in production). `REDIS_URL` is accepted as a fallback |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links, Stripe redirects, `robots.txt`, `sitemap.xml`, and canonical metadata. `APP_URL` is accepted as a fallback |
 | `SWAGGER_SERVER_URL` | Optional | Explicit Swagger/OpenAPI server base URL override (`NEXT_PUBLIC_SWAGGER_SERVER_URL` and `SWAGGER_URL` are accepted as fallbacks) |
-| `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header set by your edge, for example `cf-connecting-ip` on Cloudflare. Token allowlists depend on it. Production currently leaves it empty (see the runbook, section 9) |
+| `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header set by your edge, for example `cf-connecting-ip` on Cloudflare. Token allowlists depend on it. Set it to the header your edge proxy sets, and verify it with a test request before relying on allowlists. |
 | `TRUST_PROXY_HOPS` | Optional | Proxies appending to `X-Forwarded-For` when no header is set (default `1`) |
 | `DISABLE_SCHEDULED_MAINTENANCE` | Optional | `true` to turn off the built-in 6-hourly retention cleanup |
 | `APP_VERSION` | Optional | Build-time release identifier reported by `/api/health`. Default: `unknown` |
@@ -642,6 +647,13 @@ DNS lookups, signing keys, email, and Twilio are faked in tests (`setDnsOverride
 ---
 
 ## 📚 Documentation
+
+- **First-time setup:** [docs/getting-started.md](docs/getting-started.md)
+- **Operations and deployment:** [infra/README.md](infra/README.md) (Terraform stacks)
+- **Troubleshooting:** [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+- **Licensing service:** [docs/licensing.md](docs/licensing.md)
+
+The in-app guides below are also served at `/docs`.
 
 The guide site at `/docs` is assembled from source, not from Markdown files: each guide is a `DocPage` in `src/lib/docs/guides/<slug>.ts`, the shared types and the backtick helper (`md`) live in `src/lib/docs/types.ts`, and `src/lib/docs/pages.ts` imports every guide into `DOC_PAGES` in reading order and derives the navigation from it. Adding a guide means adding a module and one import.
 

@@ -1,13 +1,12 @@
 # Infrastructure (Terraform)
 
-The plan is in `docs/aws-migration-plan.md`. How requests are identified is in `docs/request-identity.md`.
+How requests are identified is in `docs/request-identity.md`.
 
 ## Stacks
 
 - `network/`: VPC, public and private subnets across 2 or 3 AZs, NAT, and interface endpoints for ECR, Secrets Manager, CloudWatch Logs and STS.
 - `edge/`: the CloudFront distribution for the platform and hosted pages, the load balancer that only CloudFront can reach, the edge secret, and DNS. Region `us-east-1`.
 - `platform/`: ECR repository, ECS Fargate cluster and service (autoscaling on CPU), RDS PostgreSQL 16, and the app's secrets (`DATABASE_URL`, edge secret).
-- Not yet written: ElastiCache (Valkey), the vendor-secret store, and the CI deploy pipeline.
 
 Apply order: `network` → `edge` → `platform`. Each reads the previous stack's outputs through `terraform.tfvars`.
 
@@ -62,4 +61,4 @@ Certificates are DNS-validated. The first apply waits for validation records to 
 
 - The state file holds the edge secret. Use an encrypted S3 bucket with public access blocked and access limited to the deploy role.
 - `terraform.tfvars` and `backend-*.hcl` are git-ignored. Account IDs and role ARNs go in them, not in committed files.
-- Nothing here has been applied to a real AWS account yet. Every stack validates (`terraform validate`). `plan` and `apply` need the real VPC, subnet and zone IDs.
+- Every stack validates with `terraform validate`. `plan` and `apply` need the real VPC, subnet and zone IDs.

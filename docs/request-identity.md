@@ -1,6 +1,6 @@
 # How the platform knows which host and API a request is for
 
-Status: `verifyRequestOrigin` is implemented in `src/lib/request-origin.ts` and unit-tested. Not yet wired into the routes, and not tested against a live stack.
+Status: `verifyRequestOrigin` is implemented in `src/lib/request-origin.ts` and unit-tested. It is wired into origin logging (`src/lib/origin-events.ts`) and does not yet enforce anything.
 
 ## The question
 

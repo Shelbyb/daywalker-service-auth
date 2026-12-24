@@ -52,6 +52,9 @@ describe("health probe and public status", () => {
       assert.ok(PUBLIC_COMPONENTS.includes(component.name), component.name);
       assert.ok(COARSE.includes(component.state), component.state);
     }
+    // level is the numeric form of status, for colour rules in badges.
+    const levels: Record<string, number> = { operational: 1, degraded: 2, down: 3 };
+    assert.strictEqual(body.level, levels[body.status]);
     // The API answered, so it must say so.
     assert.ok(body.components.some((c: { name: string }) => c.name === "API"));
   });

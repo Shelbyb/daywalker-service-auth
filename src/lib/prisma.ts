@@ -1,9 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
 declare global {
-  // eslint-disable-next-line no-var
   var prismaGlobal: PrismaClient | undefined;
-  // eslint-disable-next-line no-var
   var prismaReadOnlyGlobal: PrismaClient | undefined;
 }
 

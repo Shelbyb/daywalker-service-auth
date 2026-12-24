@@ -1,7 +1,6 @@
 import { Valkey } from "iovalkey";
 
 declare global {
-  // eslint-disable-next-line no-var
   var valkeyGlobal: Valkey | undefined;
 }
 
