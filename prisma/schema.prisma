@@ -64,6 +64,7 @@ model User {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  @@index([tierId])
   @@map("users")
 }
 
@@ -201,6 +202,7 @@ model UserEntitlement {
   grantedAt DateTime  @default(now())
 
   @@unique([userId, serviceId])
+  @@index([serviceId])
   @@map("user_entitlements")
 }
 
@@ -227,6 +229,7 @@ model ApiToken {
 
   @@index([tokenHash])
   @@index([userId, serviceId])
+  @@index([serviceId])
   @@map("api_tokens")
 }
 
@@ -289,6 +292,7 @@ model ClientCredential {
   updatedAt        DateTime                   @updatedAt
 
   @@index([clientId])
+  @@index([applicationId])
   @@map("client_credentials")
 }
 
@@ -596,6 +600,7 @@ model AppSubscription {
 
   @@unique([userId, applicationId])
   @@index([applicationId])
+  @@index([planId])
   @@map("app_subscriptions")
 }
 
@@ -767,6 +772,7 @@ model LicenseApiKey {
   createdAt DateTime          @default(now()) @map("created_at")
 
   @@index([accountId])
+  @@index([productId])
   @@map("license_api_keys")
 }
 
@@ -809,6 +815,7 @@ model License {
   @@unique([accountId, productId, customerId])
   @@index([accountId, status])
   @@index([customerId])
+  @@index([productId])
   @@map("licenses")
 }
 
@@ -860,6 +867,7 @@ model LicenseRefreshToken {
 
   @@index([familyId])
   @@index([licenseId])
+  @@index([deviceId])
   @@map("license_refresh_tokens")
 }
 
@@ -902,6 +910,7 @@ model LicenseInboundWebhookEvent {
   receivedAt DateTime       @default(now()) @map("received_at")
 
   @@unique([accountId, eventId])
+  @@index([accountId, receivedAt])
   @@map("license_inbound_webhook_events")
 }
 
@@ -922,5 +931,6 @@ model LicenseWebhookDelivery {
   createdAt     DateTime               @default(now()) @map("created_at")
 
   @@index([deliveredAt, nextAttemptAt])
+  @@index([endpointId, createdAt])
   @@map("license_webhook_deliveries")
 }
