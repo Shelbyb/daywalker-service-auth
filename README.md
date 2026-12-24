@@ -4,6 +4,10 @@
 
 <h1 align="center">Service Authorization &amp; Token Validation Platform</h1>
 
+<p align="center">
+  <a href="https://auth.daywalker.dev"><b>🌐 Visit auth.daywalker.dev</b></a>
+</p>
+
 [![Node.js](https://badge.daywalker.dev/b/gradient/Node.js/26.svg?c=,5fa04e&i=nodedotjs)](https://nodejs.org/)
 [![Next.js](https://badge.daywalker.dev/b/gradient/Next.js/16.5.svg?c=,000000&i=nextdotjs)](https://nextjs.org/)
 [![React](https://badge.daywalker.dev/b/gradient/React/19.3.svg?c=,61dafb&i=react)](https://react.dev/)
