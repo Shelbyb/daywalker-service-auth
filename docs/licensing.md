@@ -85,6 +85,8 @@ Desktop (publishable key to activate; the refresh token to refresh):
 | Route | Purpose |
 | --- | --- |
 | `POST /api/v1/devices` | `Authorization: Bearer pk_live_…`, `{license_key, install_id, label?, app_version?, platform?}` |
+
+Writes that create or upsert accept an `Idempotency-Key` header (up to 255 characters). A retry with the same key and body replays the first response. The same key with a different body gets 422. A response that returns a secret (a license key, a webhook signing secret, a device's refresh token) is never stored, so a retry gets 409 and the secret is not recoverable from the database.
 | `POST /api/v1/refresh-tokens` | `{refresh_token, device_id, install_id, app_version?}` |
 
 Other: `GET /api/v1/health`, `GET /api/v1/jwks` (also `/.well-known/jwks.json`).
