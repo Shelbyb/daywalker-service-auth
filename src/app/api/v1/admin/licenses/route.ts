@@ -5,33 +5,78 @@ import { ApiError } from "@/lib/license/errors";
 import { upsertCustomer, upsertLicense, type LicenseInput } from "@/lib/license/licensing";
 import { withLicenseAdmin } from "@/lib/license/admin";
 
-const STATUSES = ["active", "past_due", "canceled", "revoked"];
+const STATUS_LIST = ["active", "past_due", "canceled", "revoked"] as const;
+const DEFAULT_PAGE = 50;
+const MAX_PAGE = 200;
 
+/** Opaque cursor for the (updatedAt, id) sort. */
+function encodeCursor(updatedAt: Date, id: string): string {
+  return Buffer.from(JSON.stringify({ u: updatedAt.toISOString(), i: id }), "utf8").toString("base64url");
+}
+
+function decodeCursor(cursor: string): { u: Date; i: string } | null {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { u?: string; i?: string };
+    const u = new Date(v.u ?? "");
+    if (!v.i || Number.isNaN(u.getTime())) return null;
+    return { u, i: v.i };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lists licenses, newest update first, one page at a time. Filters run on the server, so search and status
+ * cover every license, not just the loaded page. Pass nextCursor back as `cursor` for the next page.
+ */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const status = url.searchParams.get("status");
   const accountId = url.searchParams.get("accountId");
   const q = url.searchParams.get("q")?.trim();
+  const cursorParam = url.searchParams.get("cursor");
+  const requested = Number(url.searchParams.get("limit") ?? DEFAULT_PAGE);
+  const limit = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), MAX_PAGE) : DEFAULT_PAGE;
   return withLicenseAdmin(request, async (ctx) => {
-    const where: Prisma.LicenseWhereInput = {
+    const cursor = cursorParam ? decodeCursor(cursorParam) : null;
+    if (cursorParam && !cursor) throw new ApiError("bad_request", "cursor is not valid");
+
+    const scope: Prisma.LicenseWhereInput = {
       ...(accountId ? { accountId } : {}),
-      ...(status && STATUSES.includes(status) ? { status: status as LicenseStatus } : {}),
       ...(q ? { OR: [{ customer: { externalId: { contains: q, mode: "insensitive" } } }, { customer: { email: { contains: q, mode: "insensitive" } } }, { plan: { contains: q, mode: "insensitive" } }] } : {}),
     };
-    const licenses = await ctx.db.license.findMany({
-      where,
-      orderBy: { updatedAt: "desc" },
-      take: 500,
-      include: {
-        customer: { select: { externalId: true, email: true } },
-        product: { select: { id: true, name: true, channels: true } },
-        account: { select: { id: true, name: true } },
-        devices: { where: { status: "active" }, select: { id: true } },
-      },
-    });
+    const where: Prisma.LicenseWhereInput = {
+      ...scope,
+      ...(status && (STATUS_LIST as readonly string[]).includes(status) ? { status: status as LicenseStatus } : {}),
+      ...(cursor ? { OR: [{ updatedAt: { lt: cursor.u } }, { updatedAt: cursor.u, id: { lt: cursor.i } }] } : {}),
+    };
+
+    const [rows, grouped] = await Promise.all([
+      ctx.db.license.findMany({
+        where,
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        take: limit + 1,
+        include: {
+          customer: { select: { externalId: true, email: true } },
+          product: { select: { id: true, name: true, channels: true } },
+          account: { select: { id: true, name: true } },
+          devices: { where: { status: "active" }, select: { id: true } },
+        },
+      }),
+      ctx.db.license.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
+    ]);
+
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page[page.length - 1];
+    const counts: Record<string, number> = { active: 0, past_due: 0, canceled: 0, revoked: 0 };
+    for (const g of grouped) counts[g.status] = g._count._all;
+
     return {
       body: {
-        licenses: licenses.map(({ devices, ...l }) => ({ ...l, seats_used: devices.length })),
+        licenses: page.map(({ devices, ...l }) => ({ ...l, seats_used: devices.length })),
+        nextCursor: hasMore && last ? encodeCursor(last.updatedAt, last.id) : null,
+        counts,
       },
     };
   });
