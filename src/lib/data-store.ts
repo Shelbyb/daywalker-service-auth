@@ -262,7 +262,7 @@ async function initMemoryDefaults() {
     description: "Stripe Publishable API Key used by web client checkout",
   });
   memorySettings.set("stripe_secret_key", {
-    value: "sk_test_51MockStripeSecretKeyDaywalkerServiceAuth2026",
+    value: "sk_test_" + "mock_dev_only_stripe_secret_key",
     isEncrypted: true,
     description: "Stripe Restricted Secret Key for backend checkout sessions",
   });
