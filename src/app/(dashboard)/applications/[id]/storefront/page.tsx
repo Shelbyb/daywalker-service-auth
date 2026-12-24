@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import { Storefront, type StorefrontData } from "@/components/storefront/Storefront";
 import { CheckoutView, OrderCompleteView } from "@/components/storefront/OrderViews";
 import "@/components/storefront/storefront.css";
+import { CustomDomainCard } from "@/components/storefront/CustomDomainCard";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 
@@ -222,6 +223,7 @@ export default function StorefrontEditorPage({ params }: { params: Promise<{ id:
           )}
         </div>
       </Card>
+      <CustomDomainCard applicationId={id} />
       <Card>
         <CardHeader>
           <CardTitle>Logo</CardTitle>
