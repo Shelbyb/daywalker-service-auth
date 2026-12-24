@@ -9,6 +9,7 @@ import {
   faGauge,
   faKey,
   faGlobe,
+  faPlus,
   faLayerGroup,
   faChartSimple,
   faBookOpen,
@@ -44,6 +45,7 @@ interface NavLink {
 const PRIMARY_LINKS: NavLink[] = [
   { label: "Dashboard", href: "/dashboard", icon: faGauge },
   { label: "Applications", href: "/pages", icon: faGlobe },
+  { label: "New application", href: "/pages?new=1", icon: faPlus },
   { label: "Tokens", href: "/tokens", icon: faKey },
 ];
 
