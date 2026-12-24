@@ -27,7 +27,7 @@ env:
   AWS_REGION: us-east-1
   ROLE_ARN: arn:aws:iam::898310714972:role/daywalker-admin-promote
   CLUSTER: daywalker-production
-  TASK_FAMILY: daywalker-production-app
+  TASK_FAMILY: daywalker-production-oneoff
   CONTAINER_NAME: app
   SUBNETS: subnet-06592d02e3fc52ff1,subnet-0a383c5515769353f
   SECURITY_GROUP: sg-0ec7a2a38010ee2e3
@@ -75,8 +75,9 @@ jobs:
           set -euo pipefail
           # Email passed the strict pattern in the previous step, so it contains no quotes or shell metacharacters.
           SQL="UPDATE \"users\" SET \"role\"='ADMIN', \"emailVerifiedAt\"=COALESCE(\"emailVerifiedAt\", NOW()), \"deletedAt\"=NULL WHERE \"email\"='${EMAIL,,}';"
-          CMD="printf '%s' \"$SQL\" | prisma db execute --stdin --schema prisma/schema.prisma"
-          OVERRIDES=$(python3 -c 'import json,sys;print(json.dumps({"containerOverrides":[{"name":sys.argv[1],"command":["sh","-c",sys.argv[2]]}]}))' "$CONTAINER_NAME" "$CMD")
+          B64=$(printf '%s' "$SQL" | base64 -w0)
+          CMD="echo $B64 | base64 -d | prisma db execute --stdin --schema prisma/schema.prisma"
+          OVERRIDES=$(python3 -c 'import json,sys;print(json.dumps({"containerOverrides":[{"name":sys.argv[1],"command":[sys.argv[2]]}]}))' "$CONTAINER_NAME" "$CMD")
           NET="awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUP],assignPublicIp=DISABLED}"
           TASK=$(aws ecs run-task --cluster "$CLUSTER" --task-definition "$TASK_FAMILY" --launch-type FARGATE --count 1 --network-configuration "$NET" --overrides "$OVERRIDES" --query 'tasks[0].taskArn' --output text)
           echo "Task: $TASK"
