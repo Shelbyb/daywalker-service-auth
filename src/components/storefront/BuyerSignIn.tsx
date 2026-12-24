@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type MfaMethod = "totp" | "sms";
@@ -9,8 +9,19 @@ type MfaMethod = "totp" | "sms";
  * this origin, so the token never reaches JavaScript and checkout sends the cookie automatically.
  * Second factor: the authenticator app, or a code texted to the enrolled phone when SMS is available.
  */
-export function BuyerSignIn() {
+export function BuyerSignIn({ applicationUuid }: { applicationUuid?: string }) {
   const router = useRouter();
+  const [mode, setMode] = useState<"signin" | "register">("signin");
+  const [signupEnabled, setSignupEnabled] = useState(false);
+  const [name, setName] = useState("");
+  const [registered, setRegistered] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/v1/auth/signup", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((b) => setSignupEnabled(Boolean(b.enabled)))
+      .catch(() => setSignupEnabled(false));
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -35,8 +46,42 @@ export function BuyerSignIn() {
     setCode("");
   }
 
+  function switchMode(next: "signin" | "register") {
+    setMode(next);
+    setError(null);
+    setInfo(null);
+    setPassword("");
+    setRegistered(false);
+  }
+
+  async function register(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/v1/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password, applicationUuid }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(body.message ?? "Could not create the account");
+        setBusy(false);
+        return;
+      }
+      setPassword("");
+      setRegistered(true);
+      setBusy(false);
+    } catch {
+      setError("Network error. Try again.");
+      setBusy(false);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "register") return register(e);
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -111,6 +156,46 @@ export function BuyerSignIn() {
 
   const showMethodPicker = mfaToken !== null && mfaMethods.length > 1;
 
+  if (mode === "register" && registered) {
+    return (
+      <div className="sf-signin" role="status">
+        <h3>Check your email</h3>
+        <p>We sent a verification link. Open it, then sign in to subscribe.</p>
+        <button type="button" className="sf-button" onClick={() => switchMode("signin")}>
+          Back to sign in
+        </button>
+      </div>
+    );
+  }
+
+  if (mode === "register") {
+    return (
+      <form onSubmit={submit} className="sf-signin" aria-label="Create an account to subscribe">
+        <h3>Create an account</h3>
+        <label>
+          Name
+          <input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <label>
+          Email
+          <input name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label>
+          Password
+          <input name="password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        <button type="submit" disabled={busy} className="sf-button">
+          {busy ? "Creating account…" : "Create account"}
+        </button>
+        {error && <p role="alert" className="sf-error">{error}</p>}
+        <p className="sf-switch">
+          Already have an account?{" "}
+          <button type="button" className="sf-link" onClick={() => switchMode("signin")}>Sign in</button>
+        </p>
+      </form>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="sf-signin" aria-label="Sign in to subscribe">
       <h3>Sign in to subscribe</h3>
@@ -157,6 +242,12 @@ export function BuyerSignIn() {
       </button>
       {info && <p role="status">{info}</p>}
       {error && <p role="alert" className="sf-error">{error}</p>}
+      {signupEnabled && !mfaToken && (
+        <p className="sf-switch">
+          New here?{" "}
+          <button type="button" className="sf-link" onClick={() => switchMode("register")}>Create an account</button>
+        </p>
+      )}
     </form>
   );
 }

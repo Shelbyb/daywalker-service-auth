@@ -75,7 +75,7 @@ export function Storefront({ data, apiBase, accessToken, optimizeLogo = false, b
         <h2>{data.branding.displayName}</h2>
       </header>
 
-      {buyerSignedIn === false && <BuyerSignIn />}
+      {buyerSignedIn === false && <BuyerSignIn applicationUuid={data.application.uuid} />}
 
       {hasAnnual && (
         <div role="group" aria-label="Billing interval" className="sf-toggle">

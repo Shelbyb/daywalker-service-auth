@@ -27,7 +27,7 @@ export default async function CheckoutPage({ params, searchParams }: Params) {
       {signedIn ? (
         <CheckoutView data={storefront as StorefrontData} planId={planId} interval={interval} useSessionCookie />
       ) : (
-        <BuyerSignIn />
+        <BuyerSignIn applicationUuid={storefront.application.uuid} />
       )}
     </main>
   );
