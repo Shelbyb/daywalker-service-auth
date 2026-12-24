@@ -43,10 +43,10 @@ beforeEach(async () => {
 
 describe("license writes honour idempotent retries", () => {
   it("a retried upsert replays the first response and creates one license", async () => {
-    const key = label("upsert-1");
-    const first = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_idem"));
+    const retryId = label("upsert-1");
+    const first = await send("PUT", "/api/v1/licenses", retryId, licenseBody("cust_idem"));
     assert.equal(first.statusCode, 200);
-    const second = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_idem"));
+    const second = await send("PUT", "/api/v1/licenses", retryId, licenseBody("cust_idem"));
     assert.equal(second.statusCode, 200);
     assert.deepEqual(second.json(), first.json());
     const count = await prisma.license.count({ where: { accountId: a.accountId, customer: { externalId: "cust_idem" } } });
@@ -54,25 +54,25 @@ describe("license writes honour idempotent retries", () => {
   });
 
   it("the same key with a different body is refused with 422", async () => {
-    const key = label("upsert-2");
-    await send("PUT", "/api/v1/licenses", key, licenseBody("cust_one"));
-    const other = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_two"));
+    const retryId = label("upsert-2");
+    await send("PUT", "/api/v1/licenses", retryId, licenseBody("cust_one"));
+    const other = await send("PUT", "/api/v1/licenses", retryId, licenseBody("cust_two"));
     assert.equal(other.statusCode, 422);
   });
 
   it("a secret-bearing response is never stored; a retry is a 409, not a replay", async () => {
     const created = await send("PUT", "/api/v1/licenses", null, licenseBody("cust_key"));
     const licenseId = created.json().id;
-    const key = label("secret-1");
-    const first = await send("POST", `/api/v1/licenses/${licenseId}/keys`, key);
+    const retryId = label("secret-1");
+    const first = await send("POST", `/api/v1/licenses/${licenseId}/keys`, retryId);
     assert.equal(first.statusCode, 200);
     const secret = first.json().license_key as string;
     assert.ok(secret);
 
-    const retry = await send("POST", `/api/v1/licenses/${licenseId}/keys`, key);
+    const retry = await send("POST", `/api/v1/licenses/${licenseId}/keys`, retryId);
     assert.equal(retry.statusCode, 409);
 
-    const stored = await prisma.idempotencyKey.findFirst({ where: { key } });
+    const stored = await prisma.idempotencyKey.findFirst({ where: { key: retryId } });
     assert.equal(stored?.responseBody, RESPONSE_NOT_STORED);
     assert.ok(!(stored?.responseBody ?? "").includes(secret), "the plaintext key is not in the database");
   });
