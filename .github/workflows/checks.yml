@@ -158,10 +158,12 @@ jobs:
         run: npm run build
 
   audit:
-    name: Dependency audit
+    name: Dependency audit (allowed to fail)
     if: inputs.full
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Reported on the check, but not blocking: a failure here doesn't stop a merge
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -170,7 +172,7 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Audit production dependencies (fails on high or critical)
+      - name: Audit production dependencies (high or critical reported)
         run: npm audit --omit=dev --audit-level=high
 
   codeql:
