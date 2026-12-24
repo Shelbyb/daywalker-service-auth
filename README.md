@@ -14,7 +14,7 @@
 [![Valkey](https://img.shields.io/badge/Valkey-9-6983FF?logo=valkey&logoColor=white)](https://valkey.io/)
 [![Stripe](https://img.shields.io/badge/Stripe-Checkout-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./Dockerfile)
-[![AWS](https://img.shields.io/badge/Deploy-AWS-232F3E?logo=amazonaws&logoColor=white)](./docs/aws-production-runbook.md)
+[![AWS](https://img.shields.io/badge/Deploy-AWS-232F3E?logo=amazonaws&logoColor=white)](#-deploying-to-aws)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539?logo=openapiinitiative&logoColor=white)](#-api-endpoints-overview)
 [![Twilio](https://img.shields.io/badge/Twilio-Verify_SMS_2FA-F22F46?logo=twilio&logoColor=white)](https://www.twilio.com/docs/verify)
 [![Resend](https://img.shields.io/badge/Email-Resend_SMTP-000000?logo=resend&logoColor=white)](https://resend.com/)
@@ -83,7 +83,7 @@ Designed specifically for securing monetized utilities, premium npm packages, an
 | Layer | Technology | Purpose |
 |---|---|---|
 | Runtime | [Node.js](https://nodejs.org/) 26 | Pinned via `.nvmrc`, `.node-version`, `engines.node = 26.x`, and the Docker image |
-| Framework | [Next.js](https://nextjs.org/) 16.4.2 (App Router) | UI pages, API route handlers, middleware, standalone server output |
+| Framework | [Next.js](https://nextjs.org/) 16.5.3 (App Router) | UI pages, API route handlers, middleware, standalone server output |
 | UI | [React](https://react.dev/) 19.3.1, [Tailwind CSS](https://tailwindcss.com/) ^4.0.9, [Font Awesome](https://fontawesome.com/) icons | Dashboard and admin console |
 | State | [Zustand](https://zustand-demo.pmnd.rs/) | Client-side dashboard and settings state |
 | Language | [TypeScript](https://www.typescriptlang.org/) ^5.7.3 (strict) | End-to-end type safety |
@@ -556,7 +556,7 @@ Schema changes are managed with Prisma Migrate (`prisma/migrations`, committed t
 
 ## ☁️ Deploying to AWS
 
-Production runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache for Valkey, CloudFront and an ALB), managed with Terraform in `infra/` and deployed by GitHub Actions. The full operating guide is [docs/aws-production-runbook.md](docs/aws-production-runbook.md). It covers the stack order, the workflows and their guards, secrets, first-time setup, rollback and known gaps.
+The reference deployment runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache for Valkey, CloudFront and an ALB), managed with Terraform in `infra/` and deployed by GitHub Actions. Apply the stacks in order (`network` → `edge` → `platform`); see [infra/README.md](infra/README.md). The workflows read the AWS account ID from the repository variable `AWS_ACCOUNT_ID`, and assume their roles through GitHub OIDC.
 
 - **Image:** the `Dockerfile` builds a minimal standalone Next.js server (non-root, health-checked at `/api/health`). On start, `docker/entrypoint.sh` runs `prisma migrate deploy`. Set `RUN_MIGRATIONS=false` to disable.
 - **Deploy:** run the **Deploy** workflow from `main` and approve the `production` environment.
@@ -594,7 +594,7 @@ Consumer-facing health is separate: `GET /api/v1/status` returns a coarse, unaut
 | `VALKEY_URL` | Recommended | `rediss://` TLS URL of the Valkey cluster (set from the ElastiCache endpoint by Terraform in production). `REDIS_URL` is accepted as a fallback |
 | `NEXT_PUBLIC_APP_URL` | ✅ | Public base URL; used for email links, Stripe redirects, `robots.txt`, `sitemap.xml`, and canonical metadata. `APP_URL` is accepted as a fallback |
 | `SWAGGER_SERVER_URL` | Optional | Explicit Swagger/OpenAPI server base URL override (`NEXT_PUBLIC_SWAGGER_SERVER_URL` and `SWAGGER_URL` are accepted as fallbacks) |
-| `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header set by your edge, for example `cf-connecting-ip` on Cloudflare. Token allowlists depend on it. Production currently leaves it empty (see the runbook, section 9) |
+| `CLIENT_IP_HEADER` | ✅ for allowlists | Trusted client-IP header set by your edge, for example `cf-connecting-ip` on Cloudflare. Token allowlists depend on it. Set it to the header your edge proxy sets, and verify it with a test request before relying on allowlists. |
 | `TRUST_PROXY_HOPS` | Optional | Proxies appending to `X-Forwarded-For` when no header is set (default `1`) |
 | `DISABLE_SCHEDULED_MAINTENANCE` | Optional | `true` to turn off the built-in 6-hourly retention cleanup |
 | `APP_VERSION` | Optional | Build-time release identifier reported by `/api/health`. Default: `unknown` |

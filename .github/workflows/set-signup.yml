@@ -27,7 +27,7 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  ROLE_ARN: arn:aws:iam::898310714972:role/daywalker-admin-promote
+  ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/daywalker-admin-promote
   CLUSTER: daywalker-production
   TASK_FAMILY: daywalker-production-oneoff
   CONTAINER_NAME: app

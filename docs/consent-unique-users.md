@@ -1,6 +1,6 @@
 # Consent and monthly unique users: design
 
-Status: implemented on `claude/upbeat-franklin-ad217e`. The public-facing description is `docs/privacy-policy.md` (draft, needs legal review).
+Status: implemented. The public-facing description is `docs/privacy-policy.md` (draft, needs legal review).
 
 ## Decisions
 

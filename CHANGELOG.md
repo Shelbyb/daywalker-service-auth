@@ -4,7 +4,7 @@ All notable changes to this project are recorded here, one section per platform-
 
 ## Production on AWS and documentation refresh
 
-- Production now runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache Valkey, CloudFront, ALB), managed by Terraform stacks in `infra/` and deployed by GitHub Actions. See `docs/aws-production-runbook.md`.
+- Production now runs on AWS (ECS Fargate, RDS PostgreSQL, ElastiCache Valkey, CloudFront, ALB), managed by Terraform stacks in `infra/` and deployed by GitHub Actions. See the deployment section of the README.
 - Admin → Settings: one tab per Stripe webhook endpoint (platform and Connect), each with its URL, events and signing secret. The Connect signing secret is stored separately in Secrets Manager.
 - Vendor SMTP and Twilio credentials share one secret (`daywalker/vendors`).
 - Public signup is controlled by the `signup_enabled` setting, changed with the Set public signup workflow.
@@ -20,7 +20,7 @@ All notable changes to this project are recorded here, one section per platform-
 - `infra/edge/certificates.tf`: the ACM validation record `for_each` now keys on the known domain names instead of values that only exist after apply, so `terraform plan` works before the first apply. No change to the resources created.
 - Staging edge stack applied: CloudFront, ALB, certificates, Secrets Manager edge secret, and DNS for `auth-staging.daywalker.host` and `*.daywalker.host`.
 
-## Licensing hardening: encryption, offline window, placeholder previous edge secret (this PR)
+## Licensing hardening: encryption, offline window, placeholder previous edge secret
 
 - `src/lib/license-token.ts`: the signed token is wrapped in a JWE (`dir`, A256GCM) with `LICENSE_PAYLOAD_KEY`. Tokens that aren't encrypted are refused.
 - Offline window: a token's `exp` is capped at `LICENSE_MAX_OFFLINE_DAYS` (default 30) after issue.
@@ -49,7 +49,7 @@ All notable changes to this project are recorded here, one section per platform-
 - `src/lib/client-bearer.ts`: issue, parse and resolve bearer tokens. Revoked, expired, or inactive credentials and applications are refused.
 - Tests: `src/tests/client-bearer.test.ts`.
 
-## License service rebuild: apps/license-api and shared packages (this PR)
+## License service rebuild: apps/license-api and shared packages
 
 - Replaces the earlier licensing layer with the multi-tenant design: `apps/license-api` (Fastify, Drizzle, Postgres), `packages/license-tokens` (public-key verification only), `packages/server-sdk`, and `packages/desktop-sdk`.
 - Vendor writes (secret key): customers, licenses (upsert with epoch rules), license keys, revoke, logout-everywhere, device deactivation, web check, introspection, webhook endpoints.
@@ -74,7 +74,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Tests: `src/tests/license-features.test.ts`.
 - No database model for the catalogue yet; that's the next step.
 
-## License tokens: design and signing (this PR)
+## License tokens: design and signing
 
 - `docs/licensing.md`: how licenses work. Signed Ed25519 tokens, a daily check that doesn't depend on time of day, expiry as the offline cutoff, device limits with renewal and removal links, short-lived trial licenses, bundles with per-application expiry and features, and the build order.
 - `src/lib/license-token.ts`: issues and verifies license tokens with `jose`, EdDSA only. Key rotation keeps old keys verify-only. Publishes public keys (JWKS) without private parts.
@@ -82,19 +82,19 @@ All notable changes to this project are recorded here, one section per platform-
 - Tests: `src/tests/license-token.test.ts`.
 - No database model or endpoints yet; those are the next steps in the design.
 
-## VPC, ECS Fargate and RDS Terraform (this PR)
+## VPC, ECS Fargate and RDS Terraform
 
 - `infra/network/`: VPC across 2 or 3 AZs, public and private subnets, NAT (shared for staging, per AZ for production), and interface endpoints for ECR, Secrets Manager, CloudWatch Logs and STS, plus an S3 gateway endpoint.
 - `infra/platform/`: ECR repository with scan-on-push and immutable tags, ECS Fargate cluster and service with circuit-breaker rollback and CPU autoscaling, an app task definition that reads `EDGE_SECRET` and `DATABASE_URL` from Secrets Manager, and PostgreSQL 16 RDS (encrypted, SSL forced, private).
 - The task role is an input variable, so no role ARN is committed.
 - Validated with `terraform validate` on all stacks; not planned or applied to AWS yet.
 
-## Remove unused origin daily-count table (this PR)
+## Remove unused origin daily-count table
 
 - Drops `origin_check_daily`, left unused by the per-request origin log. This is the one destructive migration here, at the owner's request; the usual rule for additive-only migrations doesn't apply to it.
 - Origin checks are stored in `origin_check_events` (unchanged).
 
-## Edge Terraform stack (this PR)
+## Edge Terraform stack
 
 - `infra/edge/` builds the CloudFront distribution for the platform and hosted pages, an ALB that only the CloudFront managed prefix list can reach, and an edge secret in Secrets Manager (`daywalker/edge/<env>`).
 - The load balancer refuses requests without the edge header (403) and forwards only with the current or previous secret, so rotation needs no downtime.
@@ -103,7 +103,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Runbook for apply and secret rotation in `infra/README.md`. Validated with `terraform validate`; not yet planned or applied to AWS.
 - The app still needs `EDGE_SECRET` and `EDGE_SECRET_PREVIOUS` set from this secret, which the ECS stack will provide.
 
-## Request origin verification and logging (this PR)
+## Request origin verification and logging
 
 - `verifyRequestOrigin` in `src/lib/request-origin.ts` checks an edge secret, that the connection came from a CloudFront address, the host (exact, or a single-label wildcard such as `*.daywalker.host`), that a customer domain is a CNAME to our distribution, and a signed service-to-service request. Each check is reported separately.
 - CloudFront addresses come from AWS's published `ip-ranges.json` (services `CLOUDFRONT` and `CLOUDFRONT_ORIGIN_FACING`), cached for a day. After a failed fetch there is a five-minute back-off, so AWS being unreachable doesn't slow requests.
@@ -117,13 +117,13 @@ All notable changes to this project are recorded here, one section per platform-
 - Not yet wired into the hosted and API routes' behaviour beyond logging. Design in `docs/request-identity.md`.
 - Tests: `src/tests/request-origin.test.ts` and `src/tests/origin-events.test.ts`.
 
-## Client IP from the trusted edge only (this PR)
+## Client IP from the trusted edge only
 
 - Idempotency keys for unauthenticated requests are scoped by the same resolved client IP as rate limits. They no longer read raw `X-Forwarded-For`, which a caller could set to choose its own scope.
 - Tests for `resolveClientIp`, `resolveTrustedClientIp`, and idempotency scope in `src/tests/client-ip.test.ts`.
 - Open: `resolveClientIp` still falls back to `X-Real-IP`, which a caller can set. Removing that fallback changes rate-limit behavior when no proxy header is configured, so it is left for a decision.
 
-## Consent and monthly unique users (this PR)
+## Consent and monthly unique users
 
 - Signed-in users are counted once a month by a hash of their account ID, keyed to the application, whether they accept or decline. No cookie is set for them.
 - Anonymous visitors who accept get the cookie identifier, or a fingerprint identifier when the platform admin toggle and the application setting allow it and the SDK sends a valid hash. Declined or not-given answers store and count nothing.
@@ -132,7 +132,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Design in `docs/consent-unique-users.md`. Privacy policy draft updated in `docs/privacy-policy.md`; fingerprinting is off by default and must be updated before any region turns it on. Needs lawyer review.
 - Tests: account and fingerprint identifiers in `src/tests/consent.test.ts`.
 
-## Custom domains on per-domain CloudFront distributions (this PR)
+## Custom domains on per-domain CloudFront distributions
 
 - `POST .../hosted/domain/activate` creates a CloudFront distribution for a verified domain, once. It has the domain as its only alias, the domain's ACM certificate, and the hosted load balancer as its origin. The response gives the CNAME target. The domain is `ACTIVE` once CloudFront reports the distribution `Deployed`.
 - `DELETE .../hosted/domain` disables the distribution and removes its alias.
@@ -141,7 +141,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Removes the ALB-with-SNI code from the previous release.
 - Tests: distribution creation with the alias and certificate, activation only after deployment, and disabling on removal, against fake clients.
 
-## Custom domains go live on the hosted load balancer (this PR)
+## Custom domains go live on the hosted load balancer
 
 - `POST /api/v1/applications/:id/hosted/domain/activate` adds a verified domain's certificate to the HTTPS listener on the hosted load balancer (SNI) and marks the domain `ACTIVE`. It returns the CNAME the owner should create. Calls are idempotent. The domain must be `VERIFIED` with an `ISSUED` certificate, otherwise the call returns `409` or `400`.
 - `DELETE .../hosted/domain` takes the certificate off the listener before clearing the domain, so the domain stops being served.
@@ -149,7 +149,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Configuration: `HOSTED_ALB_LISTENER_ARN`, `HOSTED_ALB_DNS_NAME`. Details and the migration path to per-domain CloudFront are in `docs/hosted-domains.md`.
 - Tests: adding and removing certificates, the listener limit, and activation gating against fake AWS clients.
 
-## Certificates for custom domains (this PR)
+## Certificates for custom domains
 
 - Once a custom domain is verified, `POST /api/v1/applications/:id/hosted/domain/certificate` requests an ACM certificate for it, in `us-east-1` (required for CloudFront). The request is made once per domain: repeat calls return the same certificate.
 - The response includes the DNS CNAME the owner publishes to validate the certificate, and ACM's status (`PENDING_VALIDATION`, `ISSUED`, …). `GET` on the same path returns the status without requesting anything.
@@ -158,7 +158,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Schema: `applications.customDomainCertificateArn`, added by the additive migration `20261220250000_hosted_certificates`.
 - Tests: the ACM request with an idempotency token, validation record parsing, no certificate before verification, and no second certificate.
 
-## Own checkout and order-complete pages (this PR)
+## Own checkout and order-complete pages
 
 - `/store/:uuid/checkout?planId=…&interval=…`: a review step for a plan (name, price, trial, cancellation note), with **Continue to payment**. Payment entry stays on Stripe. Signed-out buyers see the sign-in form instead. A cancelled payment comes back here with a notice.
 - `/store/:uuid/complete`: thanks the buyer and links back to the storefront. It doesn't read the Stripe session; the subscription is confirmed by webhook.
@@ -167,14 +167,14 @@ All notable changes to this project are recorded here, one section per platform-
 - Shared views: `src/components/storefront/OrderViews.tsx`.
 - Not in this change: payment fields on our own page (Stripe Elements). Payment entry stays on Stripe.
 
-## Storefront editor with live preview (this PR)
+## Storefront editor with live preview
 
 - New owner page at `/applications/:id/storefront`. It edits the display name and the two colors, and shows the storefront as it will look as you type.
 - Nothing is saved until **Save changes**, which uses the existing `PUT /api/v1/applications/:id/branding`. Invalid colors are flagged and can't be saved.
 - The preview is inert, so clicks in it (such as checkout) don't run.
 - Not in this change: a preview of the checkout and order-complete pages. The storefront has no such pages yet; they come next.
 
-## Service quotas counted in Valkey (this PR)
+## Service quotas counted in Valkey
 
 - Monthly and hourly request counts for an application plan live in Valkey, one counter per subscriber, application, month and hour. The month counter expires after 40 days and the hour counter after 2 hours.
 - A counter goes up only after a validation has succeeded, so denied requests and requests stopped by the rate limit don't use up quota.
@@ -182,13 +182,13 @@ All notable changes to this project are recorded here, one section per platform-
 - Requests allowed in parallel can overshoot a limit by the number in flight.
 - Tests: counters per subscriber, application, month and hour, with expiry; a no-op for services without an application.
 
-## Storefront styles for embeds (this PR)
+## Storefront styles for embeds
 
 - The storefront stylesheet is published at `/embed/storefront.css`, so sites that embed a storefront can load the same styles as the hosted page: `<link rel="stylesheet" href="https://auth.daywalker.dev/embed/storefront.css">`. Creators override the `--sf-primary` and `--sf-accent` custom properties or add their own rules.
 - The copy in `public/embed/` must match `src/components/storefront/storefront.css`. A test fails when they drift.
 - Not in this change: a sign-in form for embeds. Buyers on embedded storefronts still sign in on the hosted page.
 
-## Logo blur placeholders and priority loading (this PR)
+## Logo blur placeholders and priority loading
 
 - When a logo is confirmed, the server makes a tiny blurred WebP (8 pixels wide) and stores it as `app_branding.logoBlurDataUrl`. The storefront shows it while the logo loads. If the image can't be decoded, the logo is still saved, just without a placeholder.
 - Hosted storefront logos load with priority, since they sit at the top of the page.
@@ -197,7 +197,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Adds `sharp` as an explicit dependency (it was already installed as a transitive one).
 - Tests: placeholder for a PNG, and null for invalid bytes.
 
-## Custom domains for hosted pages: owner setup and DNS verification (this PR)
+## Custom domains for hosted pages: owner setup and DNS verification
 
 - Owners of a premium plan (`Tier.customDomains`) can point hosted pages at their own domain: `PUT /api/v1/applications/:id/hosted/domain` with `{ domain }`. Administrators can set it for any application. Free plans get `402`.
 - The response gives the TXT record to publish: `_daywalker-verify.<domain>` with a random value.
@@ -206,18 +206,18 @@ All notable changes to this project are recorded here, one section per platform-
 - Domains under `daywalker.host` and `daywalker.dev`, invalid hostnames, and domains already claimed by another application are refused.
 - Tests: TXT matching across chunks, plan gating, ownership, reserved names, duplicates, and verification with a stubbed DNS lookup.
 
-## SMS second factor on the hosted sign-in page (this PR)
+## SMS second factor on the hosted sign-in page
 
 - The sign-in form on hosted storefront pages (`/store/:uuid`) now offers a texted code as well as the authenticator app, when the buyer has SMS enabled and SMS is configured. It uses the same routes as `/login`: `POST /api/v1/auth/login/mfa/sms` to send and `POST /api/v1/auth/login/mfa` with `method: "sms"` to verify.
 - Buyers choose between the two methods when both are enrolled. An expired challenge sends them back to the password step.
 - No API or schema change.
 
-## Tests for the admin service-link endpoint (this PR)
+## Tests for the admin service-link endpoint
 
 - Covers `PUT /api/v1/applications/:id/service`, which had no tests: anonymous callers get 401, non-admin owners get 403 even for their own application, unknown applications get 404, a malformed `serviceId` gets 400, and an administrator can link a service but not move it to a second application (409). `serviceId: null` unlinks every service.
 - No behavior change.
 
-## CORS for consent endpoints and allowed sites (this PR)
+## CORS for consent endpoints and allowed sites
 
 - Applications have a list of allowed sites (`allowedOrigins`), set by the owner or an administrator with `PUT /api/v1/applications/:id/origins`. Origins must be https (or http://localhost for development), with no path or wildcard. Up to 20.
 - `GET /api/v1/consent/config` and `POST /api/v1/consent/identify` send CORS headers only to origins on that list. `identify` allows credentials, so the visitor cookie can be sent cross-site. Preflight (`OPTIONS`) is handled for both.
@@ -225,7 +225,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Schema: `applications.allowedOrigins`, added by the additive migration `20261220220000_application_allowed_origins`.
 - Tests: origin validation and reflection only for listed origins.
 
-## Consent settings, consent-gated visitor counts, and privacy policy (this PR)
+## Consent settings, consent-gated visitor counts, and privacy policy
 
 - Consent form settings at three levels: platform (administrators), account and application. Each level sets whether the form is on, its text, whether fingerprinting is offered, and the regions where it's hidden. Administrators can turn it off for everyone with the platform switch.
 - `GET /api/v1/consent/config` (public): what the SDK or a hosted page shows for an application and region.
@@ -237,7 +237,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Schema: `consent_configs`, added by the additive migration `20261220210000_consent_settings`.
 - Tests: resolution order, platform kill switch, region matching, fingerprint gating, cookie attributes and month-end expiry.
 
-## Email one-time codes as a sign-in option (this PR)
+## Email one-time codes as a sign-in option
 
 - Profile item: email is now a second sign-in method, an alternative to the authenticator app. A user turns it on in settings with their password (`POST /api/v1/auth/mfa` with `action: "email-enable"` or `"email-disable"`). `GET /api/v1/auth/mfa` reports `emailMfaEnabled`.
 - At sign-in, `POST /api/v1/auth/login` lists `"email"` in `mfaMethods` for these accounts. `POST /api/v1/auth/login/mfa/email` with `{ mfaToken }` emails a six-digit code, rate-limited to 3 sends per 10 minutes.
@@ -247,7 +247,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Not in this change: email as a second factor on top of the app (not requested), and passkeys.
 - Tests: single use, wrong-guess counting, lockout, expiry, and format checks.
 
-## Vendor credentials in Secrets Manager (this PR)
+## Vendor credentials in Secrets Manager
 
 - Admin item 4: the SMTP password and the Twilio auth token are stored only in AWS Secrets Manager, as `daywalker/email/smtp-password` and `daywalker/twilio/auth-token`. Saving either writes the secret and removes any database copy. Audit entries name the field, never the value.
 - Email sending and SMS verification read the credential from Secrets Manager. A missing or unreadable secret reads as not configured, so SMS stays off and SMTP sends without a password. Nothing falls back to the database.
@@ -255,7 +255,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Deploy notes: the app's IAM role needs `secretsmanager:CreateSecret` and `secretsmanager:PutSecretValue` on `daywalker/email/*` and `daywalker/twilio/*`. After deploying, re-save the SMTP password and Twilio auth token in Admin → Settings, because existing database copies aren't migrated. Until then SMS is refused and SMTP sends without a password.
 - Tests: storing a credential removes the old database copy, reads return null when unset or when no provider is configured, and the SMTP config ignores a database-only password.
 
-## Administrator discount codes at signup (this PR)
+## Administrator discount codes at signup
 
 - Discount codes: a percentage (1–100), optionally limited to one application, with an optional redemption cap and expiry. Codes are stored uppercase and are never deleted.
 - Signup accepts an optional `discountCode`. A code must be active, unexpired, under its cap, and (when scoped) used with that application's signup. Anything else returns `400 "That discount code isn't valid."`, with no account details revealed.
@@ -265,7 +265,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Not in this change: applying the discount at checkout (Stripe coupons). The redemption and percentage are stored, but charges don't use them yet.
 - Tests: normalization, validity rules, expiry, deactivation, application scoping, the redemption cap, and audit records.
 
-## Administrator feature flags and site banners (this PR)
+## Administrator feature flags and site banners
 
 - Feature flags: named on/off switches. `GET /api/v1/admin/flags` lists them; `PUT /api/v1/admin/flags/:key` with `{ enabled, description? }` creates or updates one. Keys are lowercase, 2–63 characters.
 - Site banners: three slots, one per audience. `GET /api/v1/admin/banners` lists them; `PUT /api/v1/admin/banners/:audience` (ALL, AUTHENTICATED or ANONYMOUS) with `{ enabled, message }` sets one. Messages are at most 500 characters, and an enabled banner needs a message.
@@ -275,7 +275,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Not in this change: rendering the banner in the UI, and a flag-evaluation helper in the app code.
 - Tests: flag toggle and public visibility, key validation, banner audience rules, disabled and empty banners, message limits.
 
-## Administrator platform stats and application switch (this PR)
+## Administrator platform stats and application switch
 
 - New `GET /api/v1/admin/stats` (administrators only): user and admin counts, applications and how many are disabled, active subscriptions, 30-day request and error counts, audit events in the last 24 hours, and the 10 most recent audit entries.
 - New `GET /api/v1/admin/applications` lists every application across owners, with the owner's email and switch state. Filter with `?disabled=true|false`.
@@ -285,7 +285,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Not in this change: the admin dashboard UI, disabling a hosted storefront page (checkout is refused, but the page still renders), and the platform logs view beyond recent audit entries.
 - Tests: platform counts, disable and re-enable with audit records, the quota refusal while disabled, and unknown-application handling.
 
-## Platform Stripe keys live only in Secrets Manager (this PR)
+## Platform Stripe keys live only in Secrets Manager
 
 - Fixed: the admin settings page saved the Stripe secret and webhook keys to the database, but the Connect code and legacy billing read different places. All platform Stripe secrets are now read and written only through Secrets Manager.
 - Secret names: `daywalker/stripe/secret-key` (shared with Connect) and `daywalker/stripe/platform-webhook-secret` (legacy webhook).
@@ -293,7 +293,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Legacy checkout, the legacy webhook and the admin test-connection read from Secrets Manager and fail closed if a secret is missing.
 - Deploy notes: the app's IAM role needs `secretsmanager:CreateSecret` and `secretsmanager:PutSecretValue` on the `daywalker/stripe/*` secrets. After deploying, re-save the platform Stripe keys in Admin → Settings, because existing database copies aren't migrated automatically.
 
-## Application quota enforcement: service link and usage attribution (this PR)
+## Application quota enforcement: service link and usage attribution
 
 - Services can be linked to an application (`Service.applicationId`, nullable). Only administrators can link or unlink, through `PUT /api/v1/applications/:id/service`. Services have no owner in this codebase, so creators can't link their own yet.
 - Token validation enforces the subscriber's plan for linked services only. The chain is: token → service → application → subscription (the token's owner) → plan. Services without an application are untouched, so existing consumers keep working.
@@ -304,7 +304,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Migration `20261220160000_service_quota_enforcement` is additive.
 - Tests: plan limits, pending and missing subscriptions, rolling hour, subscriber scoping, and an endpoint-level check.
 
-## Hosted storefront: sign-in access, logo rendering and styles (this PR)
+## Hosted storefront: sign-in access, logo rendering and styles
 
 - Fixed: the proxy redirected signed-out visitors on `/store/:uuid` to `/login`, so the sign-in form could never appear. `/store` is now public.
 - Fixed: `GET /api/v1/apps/:uuid/storefront` returned 401 without a session, which broke embeds. Only that exact GET path is public. Checkout and the other app routes still require a session.
@@ -314,7 +314,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Test: proxy public-path regression tests.
 - Browser-checked locally: signed-out sign-in form, sign-in with the session cookie set, and checkout reaching the route with the cookie.
 
-## Buyer sign-in on hosted storefronts (this PR)
+## Buyer sign-in on hosted storefronts
 
 - Hosted storefront pages (`/store/:uuid`) show a sign-in form to signed-out buyers. It uses the existing login route, including the authenticator-app second factor.
 - The session is the httpOnly cookie set by login, so the token never reaches page JavaScript. Checkout on the same origin sends that cookie; the cookie is `SameSite=lax`, which blocks cross-site POSTs.
@@ -322,7 +322,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Each checkout click sends an `Idempotency-Key`, reused if the request is retried without a server response, so a double-click can't open two Checkout sessions.
 - Not in this change: SMS second factor on the hosted page (use `/login`), and styling for the sign-in form.
 
-## Idempotency-Key support (this PR)
+## Idempotency-Key support
 
 - Create endpoints accept an `Idempotency-Key` header: `POST /api/v1/applications`, `.../api-keys`, `.../credentials`, `.../plans`, `/api/v1/apps/:uuid/checkout`, and `/api/v1/connect/onboarding`.
 - Keys are scoped to the caller (hash of the Authorization header, or IP when absent) and to the key itself. A retry with the same body replays the stored response with `Idempotent-Replayed: true`. Reusing a key with a different body returns 422. A retry while the first request is still running returns 409.
@@ -331,14 +331,14 @@ All notable changes to this project are recorded here, one section per platform-
 - Migration `20261220150000_idempotency_keys` is additive.
 - Tests: replay, 422 on conflicting body, separate creates without a key, concurrent same-key requests run once, and retry after a 5xx.
 
-## Signup transaction fix (this PR)
+## Signup transaction fix
 
 - Closes the Phase 3 known gap. A link signup's user and subscription are now created in one database transaction, so either both exist or neither does.
 - `dataStore.createUser` accepts an `inTransaction` step. That path never falls back to the in-memory store, so a database failure can't leave a user without its subscription.
 - `subscribeNewUser` takes the transaction client.
 - Test: a failing subscription step leaves no user behind.
 
-## Phase 5, slice 2: secure logo uploads to S3 (this PR)
+## Phase 5, slice 2: secure logo uploads to S3
 
 - Logos are uploaded straight from the browser to a private S3 bucket through a presigned PUT that expires after 5 minutes. The URL is bound to one object key, one content type, and an exact size.
 - Before a logo is accepted, the server checks the stored object: it must sit under the application's own key prefix, be 2 MB or less, have an allowed type (PNG, JPEG or WebP), and start with that type's magic bytes. A file that only claims to be an image is rejected.
@@ -348,7 +348,7 @@ All notable changes to this project are recorded here, one section per platform-
 - Tests use a fake S3 client. The live bucket, IAM policy and CORS rule need verifying in staging.
 - Next.js image optimization: `next.config.ts` allows the S3 hosts (`*.s3.amazonaws.com` and the configured region) and the CDN base as remote image sources, and sets responsive device and image sizes. Hosted storefront logos render through `next/image` (AVIF/WebP, lazy loading, sizes). Embeds on other sites keep a plain `<img>`, since `next/image` only runs inside Next.js.
 
-## Phase 5, slice 1: storefronts and branding (this PR)
+## Phase 5, slice 1: storefronts and branding
 
 - `AppBranding` model (display name, colors, https logo URL). Migration is additive.
 - Branding is validated: colors must be 6-digit hex, and logos must be https URLs. Nothing that could inject script or CSS is accepted.
