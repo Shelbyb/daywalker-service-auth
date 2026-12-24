@@ -196,7 +196,7 @@ export function StorefrontEditor({ id }: { id: string }) {
     <div className="grid gap-6 p-6 lg:grid-cols-[320px_1fr]">
       <div className="space-y-6">
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Addresses</CardTitle>
           <CardDescription>Where buyers reach this application and its services.</CardDescription>
         </CardHeader>
@@ -217,6 +217,11 @@ export function StorefrontEditor({ id }: { id: string }) {
                   {addresses.url}
                 </a>
               </div>
+              {addresses.services.length === 0 && (
+                <p className="rounded-lg border border-dashed border-slate-700 p-3 text-xs text-slate-500">
+                  No services linked yet. Once this application is linked to a service, its address appears here.
+                </p>
+              )}
               {addresses.services.map((service) => (
                 <div key={service.slug}>
                   <p className="text-xs font-semibold text-slate-300">{service.name}</p>
@@ -237,14 +242,18 @@ export function StorefrontEditor({ id }: { id: string }) {
       </Card>
       <CustomDomainCard applicationId={id} />
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Logo</CardTitle>
           <CardDescription>PNG, JPEG or WebP, up to 2 MB. Added to the draft when the upload finishes; publish to go live.</CardDescription>
         </CardHeader>
         <div className="space-y-3 p-4 text-sm">
-          {data.branding.logoUrl && (
+          {data.branding.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={data.branding.logoUrl} alt="" className="h-12 w-auto rounded bg-white p-1" />
+          ) : (
+            <div className="flex h-12 items-center justify-center rounded border border-dashed border-slate-700 text-xs text-slate-500">
+              No logo yet
+            </div>
           )}
           <input
             type="file"
@@ -262,12 +271,17 @@ export function StorefrontEditor({ id }: { id: string }) {
         </div>
       </Card>
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Features</CardTitle>
           <CardDescription>Shown to buyers on your storefront. The key is what your app checks; buyers never see it.</CardDescription>
         </CardHeader>
         <div className="space-y-3 p-4 text-sm">
           {features === null && <p className="text-slate-400">Loading features…</p>}
+          {features?.length === 0 && (
+            <p className="rounded-lg border border-dashed border-slate-700 p-3 text-xs text-slate-500">
+              No features yet. Add one to let your app check what a buyer has access to.
+            </p>
+          )}
           {features?.map((f, i) => (
             <div key={i} className="space-y-2 rounded-lg border border-slate-800 p-3">
               <input
@@ -328,7 +342,7 @@ export function StorefrontEditor({ id }: { id: string }) {
         </div>
       </Card>
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-start gap-1">
           <CardTitle>Storefront</CardTitle>
           <CardDescription>Changes appear in the preview as you make them. Save the draft, then publish it to the live storefront.</CardDescription>
         </CardHeader>
