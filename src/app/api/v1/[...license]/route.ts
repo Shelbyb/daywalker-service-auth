@@ -3,7 +3,7 @@ import { handleLicenseRequest } from "@/lib/license/router";
 import { licenseDeps } from "@/lib/license/service";
 
 /**
- * License API (/v1/*, rewritten from /v1/* to /api/v1/*). Routes are matched in lib/license/router.ts,
+ * License API (/api/v1/*). Routes are matched in lib/license/router.ts,
  * so the static routes in this folder (entitlements, webhooks/stripe, ...) keep precedence.
  */
 export const runtime = "nodejs";

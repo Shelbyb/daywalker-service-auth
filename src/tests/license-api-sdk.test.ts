@@ -42,12 +42,12 @@ function adapt(app: Injector, counter = { calls: 0, fail: false }): typeof fetch
 async function setup(seats = 2) {
   const put = await h.app.inject({
     method: "PUT",
-    url: "/v1/licenses",
+    url: "/api/v1/licenses",
     headers: bearer(a.secret),
     payload: { product_id: a.productId, external_customer_id: "user_1", plan: "pro", features: ["export"], seats, status: "active", current_period_end: ISO(new Date(h.clock.now.getTime() + 30 * DAY)) },
   });
   const licenseId = put.json().id as string;
-  const key = (await h.app.inject({ method: "POST", url: `/v1/licenses/${licenseId}/keys`, headers: bearer(a.secret) })).json().license_key as string;
+  const key = (await h.app.inject({ method: "POST", url: `/api/v1/licenses/${licenseId}/keys`, headers: bearer(a.secret) })).json().license_key as string;
   return { licenseId, key };
 }
 
@@ -69,7 +69,7 @@ function desktop(keychain = new MemoryKeychain(), counter?: { calls: number; fai
 async function desktopEntitlement(key: string): Promise<string> {
   const res = await h.app.inject({
     method: "POST",
-    url: "/v1/devices/activate",
+    url: "/api/v1/devices",
     headers: bearer(a.publishable),
     payload: { license_key: key, install_id: `install-${Math.random()}` },
   });
@@ -136,7 +136,7 @@ describe("desktop SDK", () => {
     await lic.ensureFresh({ launch: true });
     assert.notEqual(await keychain.get("daywalker.refresh_token"), before);
 
-    await h.app.inject({ method: "POST", url: `/v1/licenses/${licenseId}/revoke`, headers: bearer(a.secret) });
+    await h.app.inject({ method: "POST", url: `/api/v1/licenses/${licenseId}/revocations`, headers: bearer(a.secret) });
     await assert.rejects(lic.ensureFresh({ launch: true }), (err: LicenseError) => err.code === "license_inactive");
     assert.equal(await keychain.get("daywalker.refresh_token"), null);
     assert.equal(await keychain.get("daywalker.entitlement"), null);

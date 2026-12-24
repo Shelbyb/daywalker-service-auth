@@ -21,7 +21,7 @@ beforeEach(async () => {
 });
 
 async function endpoint() {
-  const res = await h.app.inject({ method: "POST", url: "/v1/webhook-endpoints", headers: bearer(a.secret), payload: { url: "https://vendor.example.com/hook" } });
+  const res = await h.app.inject({ method: "POST", url: "/api/v1/webhook-endpoints", headers: bearer(a.secret), payload: { url: "https://vendor.example.com/hook" } });
   assert.equal(res.statusCode, 201);
   return res.json() as { id: string; secret: string };
 }
@@ -42,7 +42,7 @@ function body(over: Record<string, unknown> = {}) {
 function signedRequest(ep: { id: string; secret: string }, eventId: string, raw: string, ts = Math.floor(h.clock.now.getTime() / 1000)) {
   return h.app.inject({
     method: "POST",
-    url: "/v1/webhooks/vendor",
+    url: "/api/v1/vendor-webhook-events",
     headers: {
       "content-type": "application/json",
       "x-webhook-endpoint": ep.id,
@@ -62,7 +62,7 @@ describe("inbound vendor webhooks", () => {
 
     const badRes = await h.app.inject({
       method: "POST",
-      url: "/v1/webhooks/vendor",
+      url: "/api/v1/vendor-webhook-events",
       headers: { "content-type": "application/json", "x-webhook-endpoint": ep.id, "webhook-id": "evt_2", "webhook-signature": `t=${Math.floor(h.clock.now.getTime() / 1000)},v1=${"0".repeat(64)}` },
       payload: body(),
     });
@@ -100,7 +100,7 @@ describe("inbound vendor webhooks", () => {
 describe("outbound vendor webhooks", () => {
   it("two dispatchers running at once send each due delivery once", async () => {
     const ep = await endpoint();
-    await h.app.inject({ method: "PUT", url: "/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
+    await h.app.inject({ method: "PUT", url: "/api/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
     const pending = await h.db.licenseWebhookDelivery.count({ where: { endpointId: ep.id, deliveredAt: null } });
     assert.ok(pending >= 1);
 
@@ -124,7 +124,7 @@ describe("outbound vendor webhooks", () => {
 
   it("queues an event, signs it, and retries with the same event id until delivered", async () => {
     const ep = await endpoint();
-    await h.app.inject({ method: "PUT", url: "/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
+    await h.app.inject({ method: "PUT", url: "/api/v1/licenses", headers: bearer(a.secret), payload: JSON.parse(body()) });
     const deliveries = await h.db.licenseWebhookDelivery.findMany({ where: { endpointId: ep.id } });
     assert.ok(deliveries.length >= 1);
     const eventId = deliveries[0].eventId;

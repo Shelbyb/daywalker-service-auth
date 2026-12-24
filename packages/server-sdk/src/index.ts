@@ -35,7 +35,7 @@ export class ServerLicense {
     this.now = opts.now ?? (() => new Date());
   }
 
-  private async call<T>(method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
     const res = await this.fetchImpl(`${this.opts.baseUrl}${path}`, {
       method,
       headers: { authorization: `Bearer ${this.opts.secretKey}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -50,7 +50,7 @@ export class ServerLicense {
   }
 
   upsertCustomer(externalId: string, email?: string) {
-    return this.call("PUT", `/v1/customers/${encodeURIComponent(externalId)}`, email === undefined ? {} : { email });
+    return this.call("PUT", `/api/v1/customers/${encodeURIComponent(externalId)}`, email === undefined ? {} : { email });
   }
 
   upsertLicense(input: {
@@ -62,7 +62,7 @@ export class ServerLicense {
     status: "active" | "past_due" | "canceled" | "revoked";
     currentPeriodEnd: Date;
   }) {
-    return this.call("PUT", "/v1/licenses", {
+    return this.call("PUT", "/api/v1/licenses", {
       product_id: this.opts.productId,
       external_customer_id: input.externalCustomerId,
       external_subscription_id: input.externalSubscriptionId ?? null,
@@ -76,7 +76,7 @@ export class ServerLicense {
 
   /** Web check. Returns the license and a web entitlement (JWS) for offline use until its exp. */
   check(externalCustomerId: string, feature?: string) {
-    return this.call<{ license: unknown; entitlement: string }>("POST", "/v1/entitlements/check", {
+    return this.call<{ license: unknown; entitlement: string }>("POST", "/api/v1/entitlement-checks", {
       product_id: this.opts.productId,
       external_customer_id: externalCustomerId,
       ...(feature ? { feature } : {}),
@@ -84,24 +84,24 @@ export class ServerLicense {
   }
 
   createLicenseKey(licenseId: string) {
-    return this.call<{ id: string; license_key: string; last_four: string }>("POST", `/v1/licenses/${licenseId}/keys`);
+    return this.call<{ id: string; license_key: string; last_four: string }>("POST", `/api/v1/licenses/${licenseId}/keys`);
   }
 
   revoke(licenseId: string) {
-    return this.call("POST", `/v1/licenses/${licenseId}/revoke`);
+    return this.call("POST", `/api/v1/licenses/${licenseId}/revocations`);
   }
 
   logoutEverywhere(licenseId: string) {
-    return this.call("POST", `/v1/licenses/${licenseId}/logout-everywhere`);
+    return this.call("DELETE", `/api/v1/licenses/${licenseId}/sessions`);
   }
 
   deactivateDevice(deviceId: string) {
-    return this.call("POST", `/v1/devices/${deviceId}/deactivate`);
+    return this.call("PATCH", `/api/v1/devices/${deviceId}`, { status: "deactivated" });
   }
 
   /** Asks the service whether a desktop entitlement is still good: signature, status, grace, epoch, device. */
   introspect(entitlement: string) {
-    return this.call<{ license: unknown; device_id?: string }>("POST", "/v1/entitlements/introspect", { entitlement });
+    return this.call<{ license: unknown; device_id?: string }>("POST", "/api/v1/token-introspections", { entitlement });
   }
 
   /** Public keys, cached for an hour. */
