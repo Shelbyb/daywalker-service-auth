@@ -39,7 +39,7 @@ export default function PagesListPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <div>
-        <h1 className="text-2xl font-semibold text-white">Pages</h1>
+        <h1 className="text-2xl font-semibold text-white">Applications and pages</h1>
         <p className="text-sm text-slate-400">
           Each application&apos;s hosted storefront. Open one to preview it, customize it, or connect your own domain.
         </p>
@@ -84,10 +84,10 @@ export default function PagesListPage() {
                 Preview
               </a>
               <Link
-                href={`/applications/${page.id}/storefront`}
+                href={`/applications/${page.id}`}
                 className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500"
               >
-                Customize
+                Open
               </Link>
             </div>
           </div>
