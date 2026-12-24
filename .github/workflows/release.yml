@@ -215,9 +215,16 @@ jobs:
           IMAGE_TAG: ${{ needs.tag.outputs.version }}-${{ needs.tag.outputs.commit }}
           APP_PUBLIC_URL: https://auth.daywalker.dev
         run: |
+          set -euo pipefail
+          echo "IMAGE=$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_ENV"
+          # ECR tags are immutable. The tag is the version and commit, so an image already pushed for this
+          # commit is the same build: reuse it instead of failing the rerun.
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "Image $IMAGE_TAG already exists in ECR; reusing it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           docker build --build-arg NEXT_PUBLIC_APP_URL="$APP_PUBLIC_URL" -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
           docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
-          echo "IMAGE=$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_ENV"
 
       - name: Register new task definition and deploy
         run: |
