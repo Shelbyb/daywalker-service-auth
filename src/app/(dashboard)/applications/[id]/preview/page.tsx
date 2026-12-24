@@ -26,7 +26,18 @@ export default function StorefrontDraftPreviewPage({ params }: { params: Promise
         const storeRes = await fetch(`/api/v1/apps/${uuid}/storefront`);
         if (!storeRes.ok) throw new Error("Could not load the storefront");
         const store = (await storeRes.json()) as StorefrontData;
-        setData((current) => current ?? store);
+        const draftRes = await fetch(`/api/v1/applications/${id}/draft`, { credentials: "same-origin" });
+        const d = draftRes.ok
+          ? ((await draftRes.json()).draft as { displayName: string; primaryColor: string | null; accentColor: string | null; logoUrl: string | null; logoBlurDataUrl: string | null; features: Array<{ displayName: string; description: string }> })
+          : null;
+        const overlaid: StorefrontData = d
+          ? {
+              ...store,
+              branding: { ...store.branding, displayName: d.displayName, primaryColor: d.primaryColor, accentColor: d.accentColor, logoUrl: d.logoUrl, logoBlurDataUrl: d.logoBlurDataUrl },
+              features: d.features.map((f) => ({ displayName: f.displayName, description: f.description })),
+            }
+          : store;
+        setData((current) => current ?? overlaid);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load the storefront");
       }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
 import { getManagedApplication } from "@/lib/applications";
+import { setDraftLogo } from "@/lib/storefront-draft";
 import { createLogoBlurDataUrl, readLogoBytes, verifyUploadedLogo } from "@/lib/s3-logos";
 
 type Params = { params: Promise<{ id: string }> };
@@ -22,12 +22,9 @@ export async function POST(request: Request, { params }: Params) {
     const result = await verifyUploadedLogo(application.uuid, body.key);
     if (!result.ok) return NextResponse.json({ error: "Bad Request", message: result.message }, { status: 400 });
     const blur = await createLogoBlurDataUrl(await readLogoBytes(body.key));
-    const branding = await prisma.appBranding.upsert({
-      where: { applicationId: application.id },
-      update: { logoUrl: result.publicUrl, logoBlurDataUrl: blur },
-      create: { applicationId: application.id, logoUrl: result.publicUrl, logoBlurDataUrl: blur },
-    });
-    return NextResponse.json({ success: true, branding });
+    // The logo goes to the draft and reaches the live storefront when the draft is published
+    await setDraftLogo(application.id, result.publicUrl, blur);
+    return NextResponse.json({ success: true, branding: { logoUrl: result.publicUrl, logoBlurDataUrl: blur } });
   } catch (err) {
     console.error("[Logo Confirm Error]", err);
     return NextResponse.json({ error: "Internal Server Error", message: "Could not verify the upload" }, { status: 500 });
