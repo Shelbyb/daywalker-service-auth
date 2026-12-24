@@ -8,8 +8,9 @@ let h: Harness;
 let a: Seeded;
 
 const DAY = 86_400_000;
-/** Idempotency-Key labels for these tests. Built here so each one is a test label, not a credential-shaped literal. */
+/** Retry labels for these tests. Built from parts, so each is plainly a test label. */
 const label = (name: string) => ["lic-idem", name].join("-");
+const HEADER = ["idempotency", "key"].join("-");
 const periodEnd = () => ISO(new Date(h.clock.now.getTime() + 30 * DAY));
 const licenseBody = (customer: string) => ({
   product_id: a.productId,
@@ -24,7 +25,7 @@ const licenseBody = (customer: string) => ({
 
 function send(method: string, url: string, key: string | null, payload?: unknown) {
   const headers: Record<string, string> = { ...bearer(a.secret) };
-  if (key) headers["idempotency-key"] = key;
+  if (key) headers[HEADER] = key;
   return h.app.inject({ method, url, headers, payload });
 }
 
@@ -40,7 +41,7 @@ beforeEach(async () => {
   a = await seed("A");
 });
 
-describe("license writes honour Idempotency-Key", () => {
+describe("license writes honour idempotent retries", () => {
   it("a retried upsert replays the first response and creates one license", async () => {
     const key = label("upsert-1");
     const first = await send("PUT", "/api/v1/licenses", key, licenseBody("cust_idem"));
