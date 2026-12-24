@@ -47,8 +47,8 @@ export const SECRET_NAMES = {
   stripeSecretKey: "daywalker/stripe/secret-key",
   stripeConnectWebhookSecret: "daywalker/stripe/connect-webhook-secret",
   stripePlatformWebhookSecret: "daywalker/stripe/platform-webhook-secret",
-  smtpPassword: "daywalker/email/smtp-password",
-  twilioAuthToken: "daywalker/twilio/auth-token",
+  /** One JSON secret holding every vendor credential: { smtp_password, twilio_auth_token }. */
+  vendors: "daywalker/vendors",
 } as const;
 
 let activeProvider: SecretsProvider | null = null;
@@ -65,11 +65,25 @@ export function getSecretsProvider(): SecretsProvider {
   return activeProvider;
 }
 
+/**
+ * Connects to AWS on first use, so secret reads work in every request path, not only in the
+ * boot hook. Fails closed if AWS_REGION is missing.
+ */
+async function ensureSecretsProvider(): Promise<void> {
+  if (activeProvider) return;
+  const region = process.env.AWS_REGION;
+  if (!region) throw new Error("AWS_REGION is not set; secret reads are unavailable");
+  const { AwsSecretsProvider } = await import("./aws");
+  activeProvider = new CachedSecrets(new AwsSecretsProvider(region));
+}
+
 export async function getSecret(name: string): Promise<string> {
+  await ensureSecretsProvider();
   return getSecretsProvider().getSecret(name);
 }
 
 export async function putSecret(name: string, value: string): Promise<void> {
+  await ensureSecretsProvider();
   return getSecretsProvider().putSecret(name, value);
 }
 
@@ -78,12 +92,9 @@ export async function putSecret(name: string, value: string): Promise<void> {
  * only ever read from AWS Secrets Manager, through the IAM role or credentials of the running host.
  */
 export async function initSecretsFromAws(): Promise<void> {
-  if (activeProvider) return;
-  const region = process.env.AWS_REGION;
-  if (!region) {
+  if (!process.env.AWS_REGION) {
     console.warn("[Secrets] AWS_REGION is not set; secret reads will fail until it is");
     return;
   }
-  const { AwsSecretsProvider } = await import("./aws");
-  activeProvider = new CachedSecrets(new AwsSecretsProvider(region));
+  await ensureSecretsProvider();
 }

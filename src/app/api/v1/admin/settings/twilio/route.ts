@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { dataStore } from "@/lib/data-store";
 import { recordAudit } from "@/lib/audit";
-import { storeVendorSecret } from "@/lib/vendor-secrets";
-import { SECRET_NAMES } from "@/lib/secrets";
+import { storeVendorSecret, VENDOR_FIELDS } from "@/lib/vendor-secrets";
 import {
   TWILIO_SETTING_KEYS,
   ACCOUNT_SID_PATTERN,
@@ -117,7 +116,7 @@ export async function POST(request: Request) {
     await save(TWILIO_SETTING_KEYS.accountSid, twilio_account_sid.trim(), false, "Twilio Account SID");
   if (typeof twilio_auth_token === "string" && twilio_auth_token.length > 0) {
     // Secrets Manager only; the old database copy is removed. The name is logged, never the value.
-    await storeVendorSecret(SECRET_NAMES.twilioAuthToken, twilio_auth_token, TWILIO_SETTING_KEYS.authToken);
+    await storeVendorSecret(VENDOR_FIELDS.twilioAuthToken, twilio_auth_token, TWILIO_SETTING_KEYS.authToken);
     changed.push("twilio_auth_token");
   }
   if (typeof twilio_verify_service_sid === "string" && twilio_verify_service_sid.trim())

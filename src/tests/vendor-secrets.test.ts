@@ -3,6 +3,7 @@ import assert from "node:assert";
 import prisma from "@/lib/prisma";
 import { MemorySecrets } from "@/lib/secrets/memory";
 import { setSecretsProvider, SECRET_NAMES, getSecret } from "@/lib/secrets";
+import { VENDOR_FIELDS } from "@/lib/vendor-secrets";
 import { readVendorSecret, storeVendorSecret } from "@/lib/vendor-secrets";
 import { dataStore } from "@/lib/data-store";
 import { getSmtpConfig, SMTP_SETTING_KEYS } from "@/lib/email/mailer";
@@ -21,20 +22,20 @@ describe("vendor secrets", () => {
 
   it("stores the credential in Secrets Manager and removes the database copy", async () => {
     await dataStore.setSetting(LEGACY, "old-value", { isEncrypted: true });
-    await storeVendorSecret(SECRET_NAMES.smtpPassword, "new-value", LEGACY);
+    await storeVendorSecret(VENDOR_FIELDS.smtpPassword, "new-value", LEGACY);
 
-    assert.strictEqual(await getSecret(SECRET_NAMES.smtpPassword), "new-value");
-    assert.strictEqual(await readVendorSecret(SECRET_NAMES.smtpPassword), "new-value");
+    assert.strictEqual(JSON.parse(await getSecret(SECRET_NAMES.vendors)).smtp_password, "new-value");
+    assert.strictEqual(await readVendorSecret(VENDOR_FIELDS.smtpPassword), "new-value");
     assert.strictEqual(await dataStore.getSetting(LEGACY), null);
   });
 
   it("reads null when the credential was never stored", async () => {
-    assert.strictEqual(await readVendorSecret(SECRET_NAMES.twilioAuthToken), null);
+    assert.strictEqual(await readVendorSecret(VENDOR_FIELDS.twilioAuthToken), null);
   });
 
   it("fails closed when no secrets provider is configured", async () => {
     setSecretsProvider(null);
-    assert.strictEqual(await readVendorSecret(SECRET_NAMES.smtpPassword), null);
+    assert.strictEqual(await readVendorSecret(VENDOR_FIELDS.smtpPassword), null);
     setSecretsProvider(new MemorySecrets());
   });
 
