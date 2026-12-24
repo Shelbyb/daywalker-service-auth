@@ -20,7 +20,7 @@ import { EmailSettingsCard } from "@/components/admin/EmailSettingsCard";
 import { RetentionSettingsCard } from "@/components/admin/RetentionSettingsCard";
 import { SignupSettingsCard } from "@/components/admin/SignupSettingsCard";
 import { TwilioSettingsCard } from "@/components/admin/TwilioSettingsCard";
-import { StripeWebhookTabs } from "@/components/admin/StripeWebhookTabs";
+import { StripeSettingsCard } from "@/components/admin/StripeSettingsCard";
 
 export default function AdminSettingsPage() {
   const {
@@ -202,111 +202,102 @@ export default function AdminSettingsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Settings Form */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="border-slate-800 bg-slate-900/60">
-            <CardHeader>
-              <CardTitle>Stripe Credentials & Mode</CardTitle>
-              <CardDescription>
-                Keys are stored encrypted using AES-256-GCM authenticated cipher.
-              </CardDescription>
-            </CardHeader>
-
+      <StripeSettingsCard
+        credentials={
+          <>
             <form onSubmit={handleSave} className="space-y-5 p-6 pt-0">
-              <div className="p-3.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-400">
-                <span className="font-semibold text-white">Test vs. live mode</span> follows your secret key:
-                {" "}<code className="font-mono">sk_test_…</code> uses Stripe&apos;s sandbox,{" "}
-                <code className="font-mono">sk_live_…</code> charges real cards. Users only receive access after
-                Stripe confirms payment via the webhook below.
-              </div>
-
-              {/* Publishable Key */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Stripe Publishable Key (pk_...)
-                </label>
-                <div className="relative">
-                  <FontAwesomeIcon icon={faKey} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <input
-                    type="text"
-                    placeholder="pk_test_51MockStripePublishableKey..."
-                    value={publishableKey}
-                    onChange={(e) => setPublishableKey(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-                  />
+                <div className="p-3.5 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-400">
+                  <span className="font-semibold text-white">Test vs. live mode</span> follows your secret key:
+                  {" "}<code className="font-mono">sk_test_…</code> uses Stripe&apos;s sandbox,{" "}
+                  <code className="font-mono">sk_live_…</code> charges real cards. Users only receive access after
+                  Stripe confirms payment via the webhook below.
                 </div>
-              </div>
-
-              {/* Secret Key */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-300">
-                    Stripe Secret Key (sk_...)
+  
+                {/* Publishable Key */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Stripe Publishable Key (pk_...)
                   </label>
-                  {hasSecretKey && (
-                    <span className="text-[10px] text-emerald-400 font-mono">
-                      Current: {secretKeyMasked}
-                    </span>
-                  )}
+                  <div className="relative">
+                    <FontAwesomeIcon icon={faKey} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="pk_test_51MockStripePublishableKey..."
+                      value={publishableKey}
+                      onChange={(e) => setPublishableKey(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
-                <div className="relative">
-                  <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-                  <input
-                    type={showSecretKey ? "text" : "password"}
-                    placeholder={hasSecretKey ? "Enter new key to replace existing..." : "sk_test_..."}
-                    value={secretKey}
-                    onChange={(e) => setSecretKey(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-10 py-2 text-xs font-mono text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSecretKey(!showSecretKey)}
-                    className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300"
+  
+                {/* Secret Key */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      Stripe Secret Key (sk_...)
+                    </label>
+                    {hasSecretKey && (
+                      <span className="text-[10px] text-emerald-400 font-mono">
+                        Current: {secretKeyMasked}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <FontAwesomeIcon icon={faLock} className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                    <input
+                      type={showSecretKey ? "text" : "password"}
+                      placeholder={hasSecretKey ? "Enter new key to replace existing..." : "sk_test_..."}
+                      value={secretKey}
+                      onChange={(e) => setSecretKey(e.target.value)}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-10 py-2 text-xs font-mono text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSecretKey(!showSecretKey)}
+                      className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300"
+                    >
+                      {showSecretKey ? <FontAwesomeIcon icon={faEyeSlash} className="h-4 w-4" /> : <FontAwesomeIcon icon={faEye} className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+  
+                {/* Billing Currency */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Default Billing Currency
+                  </label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
                   >
-                    {showSecretKey ? <FontAwesomeIcon icon={faEyeSlash} className="h-4 w-4" /> : <FontAwesomeIcon icon={faEye} className="h-4 w-4" />}
-                  </button>
+                    <option value="usd">USD — United States Dollar ($)</option>
+                    <option value="eur">EUR — Euro (€)</option>
+                    <option value="gbp">GBP — British Pound (£)</option>
+                    <option value="cad">CAD — Canadian Dollar (CA$)</option>
+                    <option value="aud">AUD — Australian Dollar (AU$)</option>
+                    <option value="jpy">JPY — Japanese Yen (¥)</option>
+                  </select>
                 </div>
-              </div>
-
-              {/* Billing Currency */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Default Billing Currency
-                </label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="usd">USD — United States Dollar ($)</option>
-                  <option value="eur">EUR — Euro (€)</option>
-                  <option value="gbp">GBP — British Pound (£)</option>
-                  <option value="cad">CAD — Canadian Dollar (CA$)</option>
-                  <option value="aud">AUD — Australian Dollar (AU$)</option>
-                  <option value="jpy">JPY — Japanese Yen (¥)</option>
-                </select>
-              </div>
-
-              {/* Form Actions */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-slate-800">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleTestConnection}
-                  disabled={isTesting || (!hasSecretKey && !secretKey)}
-                  className="text-xs text-indigo-300 border-indigo-900/60 hover:bg-indigo-950/40"
-                >
-                  <FontAwesomeIcon icon={faBolt} className={`mr-1.5 h-3.5 w-3.5 ${isTesting ? "animate-spin text-indigo-400" : ""}`} />
-                  {isTesting ? "Testing Gateway..." : "Test Stripe Connection"}
-                </Button>
-
-                <Button type="submit" isLoading={isSaving} className="text-xs">
-                  Save Stripe Settings
-                </Button>
-              </div>
-            </form>
-          </Card>
+  
+                {/* Form Actions */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleTestConnection}
+                    disabled={isTesting || (!hasSecretKey && !secretKey)}
+                    className="text-xs text-indigo-300 border-indigo-900/60 hover:bg-indigo-950/40"
+                  >
+                    <FontAwesomeIcon icon={faBolt} className={`mr-1.5 h-3.5 w-3.5 ${isTesting ? "animate-spin text-indigo-400" : ""}`} />
+                    {isTesting ? "Testing Gateway..." : "Test Stripe Connection"}
+                  </Button>
+  
+                  <Button type="submit" isLoading={isSaving} className="text-xs">
+                    Save Stripe Settings
+                  </Button>
+                </div>
+              </form>
 
           {/* Test Result Display */}
           {testResult && (
@@ -334,19 +325,14 @@ export default function AdminSettingsPage() {
               )}
             </div>
           )}
-        </div>
-
-        {/* Webhook endpoints, one tab per Stripe webhook */}
-        <div className="space-y-6">
-          <StripeWebhookTabs
-            hasPlatformSecret={hasWebhookSecret}
-            platformSecretMasked={webhookSecretMasked}
-            hasConnectSecret={hasConnectWebhookSecret}
-            connectSecretMasked={connectWebhookSecretMasked}
-            onSaved={loadSettings}
-          />
-        </div>
-      </div>
+          </>
+        }
+        hasPlatformSecret={hasWebhookSecret}
+        platformSecretMasked={webhookSecretMasked}
+        hasConnectSecret={hasConnectWebhookSecret}
+        connectSecretMasked={connectWebhookSecretMasked}
+        onSaved={loadSettings}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
