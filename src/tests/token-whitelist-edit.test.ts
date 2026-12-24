@@ -44,7 +44,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should update token allowed origins via dataStore.updateToken", async () => {
-    const { tokenHash, keyPrefix } = generateApiToken();
+    const { tokenHash, keyPrefix } = await generateApiToken();
     const token = await dataStore.createToken({
       name: "Initial Token Name",
       keyPrefix,
@@ -80,7 +80,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should allow a user to update their own token whitelist via PATCH /api/v1/tokens/[id]", async () => {
-    const { tokenHash, keyPrefix } = generateApiToken();
+    const { tokenHash, keyPrefix } = await generateApiToken();
     const token = await dataStore.createToken({
       name: "User Whitelist Token",
       keyPrefix,
@@ -133,7 +133,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should enforce the updated allowlist against the connecting IP", async () => {
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     const token = await dataStore.createToken({
       name: "Enforcement Test Token",
       keyPrefix,
@@ -177,7 +177,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should prevent unauthorized users from updating tokens they do not own", async () => {
-    const { tokenHash, keyPrefix } = generateApiToken();
+    const { tokenHash, keyPrefix } = await generateApiToken();
     const token = await dataStore.createToken({
       name: "Owner Token",
       keyPrefix,
@@ -206,7 +206,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("should allow administrators to update any user's token", async () => {
-    const { tokenHash, keyPrefix } = generateApiToken();
+    const { tokenHash, keyPrefix } = await generateApiToken();
     const token = await dataStore.createToken({
       name: "User Token For Admin Edit",
       keyPrefix,
@@ -239,7 +239,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("only trusts a claimed hostname when DNS ties it to the connecting IP", async () => {
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     await dataStore.createToken({
       name: "Server-to-Server Backend Token",
       keyPrefix,
@@ -303,7 +303,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
   });
 
   it("verifies blah.daywalker.dev by DNS against a wildcard allowlist", async () => {
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     await dataStore.createToken({
       name: "Wildcard Token",
       keyPrefix,
@@ -343,7 +343,7 @@ describe("Token Whitelist & Attribute Editing (/tokens)", () => {
     setDnsOverridesForTests({ "sonalyze.daywalker.dev": ["172.66.0.96", "162.159.140.98"] });
 
     const make = async (allowedOrigins: string[]) => {
-      const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+      const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
       await dataStore.createToken({
         name: "Signed Caller Token",
         keyPrefix,

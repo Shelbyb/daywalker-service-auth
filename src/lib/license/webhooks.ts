@@ -2,11 +2,17 @@ import crypto from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { decryptAtRest, digestsEqual, encryptAtRest, newId, signPayload } from "./crypto";
+import { encryptData, decryptData } from "@/lib/encryption";
+import { digestsEqual, newId, signPayload } from "./crypto";
 import { upsertLicense, type LicenseInput } from "./licensing";
 
 export const OUTBOUND_EVENTS = ["license.updated", "license.revoked", "device.activated", "device.deactivated", "refresh.reused"] as const;
 export type OutboundEvent = (typeof OUTBOUND_EVENTS)[number];
+
+/** Webhook signing secrets are stored with the platform's encryptData. */
+export function openWebhookSecret(stored: string): string {
+  return decryptData(stored);
+}
 
 export interface WebhookCtx {
   db: PrismaClient;
@@ -37,29 +43,55 @@ export async function publishEvent(ctx: WebhookCtx, accountId: string, type: Out
 export async function createWebhookEndpoint(ctx: WebhookCtx, accountId: string, url: string) {
   const secret = `whsec_${crypto.randomBytes(32).toString("base64url")}`;
   const row = await ctx.db.licenseWebhookEndpoint.create({
-    data: { id: newId("whe"), accountId, url, secretEnc: encryptAtRest(secret, ctx.config.webhookEncryptionKey) },
+    data: { id: newId("whe"), accountId, url, secretEnc: encryptData(secret) },
   });
   return { id: row.id, url: row.url, secret };
 }
 
 const BACKOFF_SECONDS = [30, 120, 600, 3600, 6 * 3600];
-const MAX_ATTEMPTS = 20;
+export const MAX_ATTEMPTS = 20;
 
 /**
  * Sends due deliveries: POST JSON, Webhook-Id = event id, Webhook-Timestamp, and
  * Webhook-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">. Failures back off and retry.
  */
+/** How long an instance holds a delivery while it sends it. Longer than the request timeout. */
+const CLAIM_SECONDS = 60;
+
+/**
+ * Sends due deliveries. Several instances may run this at once: each one claims its rows in a single
+ * statement with FOR UPDATE SKIP LOCKED and a lease, so a delivery is sent by one instance at a time.
+ */
 export async function dispatchDue(ctx: WebhookCtx, fetchImpl: typeof fetch = fetch, limit = 50): Promise<number> {
+  const now = ctx.now();
+  const leaseEnd = new Date(now.getTime() + CLAIM_SECONDS * 1000);
+  const claimed = await ctx.db.$queryRaw<{ id: string }[]>`
+    UPDATE license_webhook_deliveries
+    SET claimed_until = ${leaseEnd}
+    WHERE id IN (
+      SELECT id FROM license_webhook_deliveries
+      WHERE delivered_at IS NULL
+        AND next_attempt_at <= ${now}
+        AND (claimed_until IS NULL OR claimed_until < ${now})
+      ORDER BY next_attempt_at ASC
+      LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id`;
+  if (claimed.length === 0) return 0;
+
   const due = await ctx.db.licenseWebhookDelivery.findMany({
-    where: { deliveredAt: null, nextAttemptAt: { lte: ctx.now() } },
+    where: { id: { in: claimed.map((c) => c.id) } },
     orderBy: { nextAttemptAt: "asc" },
-    take: limit,
   });
   let sent = 0;
   for (const d of due) {
     const endpoint = await ctx.db.licenseWebhookEndpoint.findUnique({ where: { id: d.endpointId } });
-    if (!endpoint || !endpoint.active) continue;
-    const secret = decryptAtRest(endpoint.secretEnc, ctx.config.webhookEncryptionKey);
+    if (!endpoint || !endpoint.active) {
+      await ctx.db.licenseWebhookDelivery.update({ where: { id: d.id }, data: { claimedUntil: null } });
+      continue;
+    }
+    const secret = openWebhookSecret(endpoint.secretEnc);
     const body = JSON.stringify(d.payload);
     const timestamp = Math.floor(ctx.now().getTime() / 1000);
     try {
@@ -77,7 +109,7 @@ export async function dispatchDue(ctx: WebhookCtx, fetchImpl: typeof fetch = fet
       if (res.ok) {
         await ctx.db.licenseWebhookDelivery.update({
           where: { id: d.id },
-          data: { deliveredAt: ctx.now(), attempts: d.attempts + 1, lastError: null },
+          data: { deliveredAt: ctx.now(), attempts: d.attempts + 1, lastError: null, claimedUntil: null },
         });
         sent += 1;
         continue;
@@ -99,6 +131,7 @@ async function scheduleRetry(ctx: WebhookCtx, id: string, attempts: number, erro
       attempts: next,
       lastError: error,
       nextAttemptAt: next >= MAX_ATTEMPTS ? new Date(8.64e15) : new Date(ctx.now().getTime() + wait),
+      claimedUntil: null,
     },
   });
 }
@@ -132,7 +165,7 @@ export async function receiveVendorWebhook(ctx: WebhookCtx, input: InboundInput)
   if (!sig) throw new ApiError("invalid_signature", "missing or malformed signature");
   const now = Math.floor(ctx.now().getTime() / 1000);
   if (Math.abs(now - sig.t) > ctx.config.webhookTolerance) throw new ApiError("invalid_signature", "timestamp outside tolerance");
-  const secret = decryptAtRest(endpoint.secretEnc, ctx.config.webhookEncryptionKey);
+  const secret = openWebhookSecret(endpoint.secretEnc);
   const expected = signPayload(secret, sig.t, input.rawBody.toString("utf8"));
   if (!digestsEqual(expected, sig.v1)) throw new ApiError("invalid_signature", "signature does not match");
 

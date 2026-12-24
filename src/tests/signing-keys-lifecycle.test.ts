@@ -38,7 +38,7 @@ describe("Signing Key Lifecycle & Management", () => {
     });
     await dataStore.grantEntitlement(owner.user.id, service.id);
 
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
     token = await dataStore.createToken({
       name: "Test API Key",
       keyPrefix,

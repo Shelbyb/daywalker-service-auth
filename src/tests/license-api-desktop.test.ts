@@ -20,7 +20,7 @@ beforeEach(async () => {
 async function license(seats = 2, over: Record<string, unknown> = {}) {
   const res = await h.app.inject({
     method: "PUT",
-    url: "/v1/licenses",
+    url: "/api/v1/licenses",
     headers: bearer(a.secret),
     payload: {
       product_id: a.productId,
@@ -34,21 +34,21 @@ async function license(seats = 2, over: Record<string, unknown> = {}) {
     },
   });
   const id = res.json().id as string;
-  const key = (await h.app.inject({ method: "POST", url: `/v1/licenses/${id}/keys`, headers: bearer(a.secret) })).json();
+  const key = (await h.app.inject({ method: "POST", url: `/api/v1/licenses/${id}/keys`, headers: bearer(a.secret) })).json();
   return { id, key: key.license_key as string };
 }
 
 function activate(key: string, installId: string, extra: Record<string, unknown> = {}) {
   return h.app.inject({
     method: "POST",
-    url: "/v1/devices/activate",
+    url: "/api/v1/devices",
     headers: bearer(a.publishable),
     payload: { license_key: key, install_id: installId, label: "Mac", app_version: "1.0.0", platform: "darwin-arm64", ...extra },
   });
 }
 
 function refresh(body: Record<string, unknown>) {
-  return h.app.inject({ method: "POST", url: "/v1/licenses/refresh", payload: body });
+  return h.app.inject({ method: "POST", url: "/api/v1/refresh-tokens", payload: body });
 }
 
 describe("activation", () => {
@@ -69,11 +69,11 @@ describe("activation", () => {
     const other = await seed("Other", "desktop");
     const res = await h.app.inject({
       method: "PUT",
-      url: "/v1/licenses",
+      url: "/api/v1/licenses",
       headers: bearer(other.secret),
       payload: { product_id: other.productId, external_customer_id: "x", plan: "p", features: [], seats: 1, status: "active", current_period_end: ISO(new Date(h.clock.now.getTime() + DAY)) },
     });
-    const otherKey = (await h.app.inject({ method: "POST", url: `/v1/licenses/${res.json().id}/keys`, headers: bearer(other.secret) })).json();
+    const otherKey = (await h.app.inject({ method: "POST", url: `/api/v1/licenses/${res.json().id}/keys`, headers: bearer(other.secret) })).json();
     const r = await activate(otherKey.license_key, "install-x");
     assert.equal(r.statusCode, 401);
     assert.equal(r.json().error.code, "invalid_license_key");
@@ -107,7 +107,7 @@ describe("activation", () => {
     const { key } = await license();
     const res = await h.app.inject({
       method: "POST",
-      url: "/v1/devices/activate",
+      url: "/api/v1/devices",
       headers: { ...bearer(a.publishable), origin: "https://shop.example.com" },
       payload: { license_key: key, install_id: "install-1" },
     });
@@ -120,7 +120,7 @@ describe("refresh", () => {
   it("rotates the refresh token and issues a new entitlement from the current row", async () => {
     const { key, id } = await license();
     const act = (await activate(key, "install-1")).json();
-    await h.app.inject({ method: "PUT", url: "/v1/licenses", headers: bearer(a.secret), payload: { product_id: a.productId, external_customer_id: "user_1", plan: "enterprise", features: ["export", "sso"], seats: 2, status: "active", current_period_end: ISO(new Date(h.clock.now.getTime() + 60 * DAY)) } });
+    await h.app.inject({ method: "PUT", url: "/api/v1/licenses", headers: bearer(a.secret), payload: { product_id: a.productId, external_customer_id: "user_1", plan: "enterprise", features: ["export", "sso"], seats: 2, status: "active", current_period_end: ISO(new Date(h.clock.now.getTime() + 60 * DAY)) } });
     const res = await refresh({ refresh_token: act.refresh_token, device_id: act.device_id, install_id: "install-1" });
     assert.equal(res.statusCode, 200);
     const body = res.json();
@@ -161,7 +161,7 @@ describe("refresh", () => {
     const act = (await activate(key, "install-1")).json();
     const pastDue = (await h.app.inject({
       method: "PUT",
-      url: "/v1/licenses",
+      url: "/api/v1/licenses",
       headers: bearer(a.secret),
       payload: { product_id: a.productId, external_customer_id: "user_1", plan: "pro", features: [], seats: 2, status: "past_due", current_period_end: ISO(new Date(h.clock.now.getTime() - DAY)) },
     })).json();
@@ -185,7 +185,7 @@ describe("seat deactivation", () => {
   it("the vendor deactivates a seat and that device's refresh stops", async () => {
     const { key } = await license();
     const act = (await activate(key, "install-1")).json();
-    const res = await h.app.inject({ method: "POST", url: `/v1/devices/${act.device_id}/deactivate`, headers: bearer(a.secret) });
+    const res = await h.app.inject({ method: "PATCH", url: `/api/v1/devices/${act.device_id}`, headers: bearer(a.secret), payload: { status: "deactivated" } });
     assert.equal(res.statusCode, 200);
     const r = await refresh({ refresh_token: act.refresh_token, device_id: act.device_id, install_id: "install-1" });
     assert.equal(r.statusCode, 401);

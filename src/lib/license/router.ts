@@ -2,7 +2,9 @@ import type { PrismaClient } from "@prisma/client";
 import { resolveClientIp } from "@/lib/auth";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { RateLimiter } from "./ratelimit";
+import { withIdempotency } from "@/lib/idempotency";
+import { checkRateLimit, resetRateLimitsForTests } from "@/lib/rate-limit";
+import { sha256 } from "./crypto";
 import { authenticate } from "./auth";
 import { publicJwksFromConfig } from "./signing";
 import * as L from "./licensing";
@@ -17,19 +19,24 @@ export interface LicenseDeps {
 
 const MAX_BODY_BYTES = 64 * 1024;
 
-const activateByIp = new RateLimiter(30, 60_000);
-const activateByKey = new RateLimiter(10, 60_000);
-const refreshByIp = new RateLimiter(120, 60_000);
-const refreshByDevice = new RateLimiter(30, 60_000);
+/** Per-minute limits. Counted by the platform limiter, so they hold across instances (Valkey). */
+const LIMITS = {
+  activateIp: 30,
+  activateKey: 10,
+  refreshIp: 120,
+  refreshDevice: 30,
+} as const;
 
-/** Clears the in-memory counters. Tests use it between cases. */
-export function resetLicenseRateLimits() {
-  for (const l of [activateByIp, activateByKey, refreshByIp, refreshByDevice]) l.reset();
+/** Throws rate_limited when the caller is over its limit for this bucket. */
+async function limited(bucket: keyof typeof LIMITS, key: string): Promise<void> {
+  const result = await checkRateLimit(`license:${bucket}:${key}`, LIMITS[bucket], 60);
+  if (!result.allowed) throw new ApiError("rate_limited", "too many requests; try again later");
 }
 
-const limited = (ok: boolean) => {
-  if (!ok) throw new ApiError("rate_limited", "too many requests; try again later");
-};
+/** Clears the in-memory fallback counters. Tests use it between cases. */
+export function resetLicenseRateLimits() {
+  resetRateLimitsForTests();
+}
 
 const str = (body: Record<string, unknown>, field: string, max = 200, optional = false): string | undefined => {
   const v = body[field];
@@ -57,31 +64,45 @@ interface Call {
 }
 
 interface Route {
-  method: "GET" | "PUT" | "POST";
+  method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE";
+  path: string;
   pattern: RegExp;
   keys: string[];
   status?: number;
   run: (c: Call) => Promise<unknown>;
 }
 
-/** Turns "/v1/licenses/:id/keys" into a matcher. */
+/**
+ * Routes that honour Idempotency-Key. A retry replays the first response. Routes whose response returns a secret
+ * (a license key, a webhook signing secret, a device's refresh token) do not store the body, so a retry is a 409.
+ */
+const IDEMPOTENT_ROUTES = new Map<string, { returnsSecret: boolean }>([
+  ["PUT /api/v1/customers/:externalId", { returnsSecret: false }],
+  ["PUT /api/v1/licenses", { returnsSecret: false }],
+  ["POST /api/v1/licenses/:id/keys", { returnsSecret: true }],
+  ["POST /api/v1/licenses/:id/revocations", { returnsSecret: false }],
+  ["POST /api/v1/webhook-endpoints", { returnsSecret: true }],
+  ["POST /api/v1/devices", { returnsSecret: true }],
+]);
+
+/** Turns "/api/v1/licenses/:id/keys" into a matcher. */
 function route(method: Route["method"], path: string, run: Route["run"], status?: number): Route {
   const keys: string[] = [];
   const src = path.replace(/:(\w+)/g, (_, k: string) => {
     keys.push(k);
     return "([^/]+)";
   });
-  return { method, pattern: new RegExp(`^${src}$`), keys, status, run };
+  return { method, path, pattern: new RegExp(`^${src}$`), keys, status, run };
 }
 
 const ctxOf = (c: Call): L.Ctx => ({ db: c.deps.db, config: c.deps.config, now: () => c.now, ip: c.ip });
 
 const routes: Route[] = [
-  route("GET", "/v1/health", async () => ({ ok: true })),
-  route("GET", "/v1/jwks", async (c) => publicJwksFromConfig(c.deps.config)),
+  route("GET", "/api/v1/health", async () => ({ ok: true })),
+  route("GET", "/api/v1/jwks", async (c) => publicJwksFromConfig(c.deps.config)),
 
   // Vendor writes (secret key)
-  route("PUT", "/v1/customers/:externalId", async (c) => {
+  route("PUT", "/api/v1/customers/:externalId", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     const email = body.email === undefined || body.email === null ? null : str(body, "email", 320);
@@ -89,7 +110,7 @@ const routes: Route[] = [
     return { id: row.id, external_id: row.externalId, email: row.email };
   }),
 
-  route("PUT", "/v1/licenses", async (c) => {
+  route("PUT", "/api/v1/licenses", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     const features = Array.isArray(body.features) && body.features.every((f) => typeof f === "string") ? (body.features as string[]) : null;
@@ -108,27 +129,29 @@ const routes: Route[] = [
     return L.licenseSummary(license);
   }),
 
-  route("POST", "/v1/licenses/:id/keys", async (c) => {
+  route("POST", "/api/v1/licenses/:id/keys", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.createLicenseKey(ctxOf(c), auth.accountId, c.params.id);
   }),
 
-  route("POST", "/v1/licenses/:id/revoke", async (c) => {
+  route("POST", "/api/v1/licenses/:id/revocations", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.revokeLicense(ctxOf(c), auth.accountId, c.params.id);
   }),
 
-  route("POST", "/v1/licenses/:id/logout-everywhere", async (c) => {
+  route("DELETE", "/api/v1/licenses/:id/sessions", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     return L.logoutEverywhere(ctxOf(c), auth.accountId, c.params.id);
   }),
 
-  route("POST", "/v1/devices/:id/deactivate", async (c) => {
+  route("PATCH", "/api/v1/devices/:id", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
+    // The only status a vendor may set is "deactivated": it frees the seat and ends that device's refresh.
+    if (obj(c.body ?? {}).status !== "deactivated") throw new ApiError("bad_request", 'status must be "deactivated"');
     return L.deactivateDevice(ctxOf(c), auth.accountId, c.params.id);
   }),
 
-  route("POST", "/v1/webhook-endpoints", async (c) => {
+  route("POST", "/api/v1/webhook-endpoints", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     const url = str(body, "url", 2000)!;
@@ -137,7 +160,7 @@ const routes: Route[] = [
   }, 201),
 
   // Web check and introspection (secret key)
-  route("POST", "/v1/entitlements/check", async (c) => {
+  route("POST", "/api/v1/entitlement-checks", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     return L.checkEntitlement(ctxOf(c), auth.accountId, {
@@ -147,20 +170,20 @@ const routes: Route[] = [
     });
   }),
 
-  route("POST", "/v1/entitlements/introspect", async (c) => {
+  route("POST", "/api/v1/token-introspections", async (c) => {
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "secret");
     const body = obj(c.body ?? {});
     return L.introspect(ctxOf(c), auth.accountId, str(body, "entitlement", 8192)!);
   }),
 
   // Desktop (publishable key for activate, refresh token for refresh)
-  route("POST", "/v1/devices/activate", async (c) => {
+  route("POST", "/api/v1/devices", async (c) => {
     if (c.req.headers.get("origin")) throw new ApiError("browser_origin_not_allowed", "activation is for installed apps, not browsers");
-    limited(activateByIp.hit(`ip:${c.ip}`));
+    await limited("activateIp", `ip:${c.ip}`);
     const auth = await authenticate(c.deps.db, c.deps.config.keyPepper, c.req.headers.get("authorization"), "publishable");
     const body = obj(c.body ?? {});
     const licenseKey = str(body, "license_key", 64)!;
-    limited(activateByKey.hit(`key:${licenseKey.replace(/[\s-]/g, "").toUpperCase()}`));
+    await limited("activateKey", `key:${sha256(licenseKey.replace(/[\s-]/g, "").toUpperCase())}`);
     return L.activateDesktop(ctxOf(c), { productId: auth.productId!, accountId: auth.accountId }, {
       license_key: licenseKey,
       install_id: str(body, "install_id", 100)!,
@@ -170,11 +193,11 @@ const routes: Route[] = [
     });
   }, 201),
 
-  route("POST", "/v1/licenses/refresh", async (c) => {
-    limited(refreshByIp.hit(`ip:${c.ip}`));
+  route("POST", "/api/v1/refresh-tokens", async (c) => {
+    await limited("refreshIp", `ip:${c.ip}`);
     const body = obj(c.body ?? {});
     const deviceId = str(body, "device_id", 100)!;
-    limited(refreshByDevice.hit(`dev:${deviceId}`));
+    await limited("refreshDevice", `dev:${deviceId}`);
     return L.refreshDesktop(ctxOf(c), {
       refresh_token: str(body, "refresh_token", 200)!,
       device_id: deviceId,
@@ -184,7 +207,7 @@ const routes: Route[] = [
   }),
 
   // Inbound vendor webhook
-  route("POST", "/v1/webhooks/vendor", async (c) => {
+  route("POST", "/api/v1/vendor-webhook-events", async (c) => {
     const h = c.req.headers;
     return W.receiveVendorWebhook(
       { ...ctxOf(c), ip: c.ip },
@@ -209,14 +232,24 @@ function errorResponse(err: unknown): Response {
 }
 
 /**
- * Serves the license API. Paths are /v1/* (the platform rewrites /v1/* to /api/v1/*, and the
- * JWKS path to this router too). Behaviour matches the former standalone service.
+ * Serves the license API under /api/v1. Each route authenticates its own caller. Behaviour matches the former
+ * standalone service.
  */
 export async function handleLicenseRequest(req: Request, deps: LicenseDeps): Promise<Response> {
+  const path = new URL(req.url).pathname;
+  const match = routes.find((r) => r.method === req.method && r.pattern.test(path));
+  const idem = match && IDEMPOTENT_ROUTES.get(`${match.method} ${match.path}`);
+  if (idem && req.headers.get("idempotency-key")) {
+    return withIdempotency((r: Request, d: LicenseDeps) => serveLicense(r, d), { storeBody: !idem.returnsSecret })(req, deps);
+  }
+  return serveLicense(req, deps);
+}
+
+async function serveLicense(req: Request, deps: LicenseDeps): Promise<Response> {
   try {
-    const rawPath = new URL(req.url).pathname.replace(/^\/api(?=\/v1(\/|$))/, "");
-    // The platform rewrites /.well-known/jwks.json to /v1/jwks (next.config.ts). Accept it directly too.
-    const path = rawPath === "/.well-known/jwks.json" ? "/v1/jwks" : rawPath;
+    const rawPath = new URL(req.url).pathname;
+    // The platform rewrites /.well-known/jwks.json to /api/v1/jwks (next.config.ts). Accept it directly too.
+    const path = rawPath === "/.well-known/jwks.json" ? "/api/v1/jwks" : rawPath;
     const r = routes.find((candidate) => candidate.method === req.method && candidate.pattern.test(path));
     if (!r) return json(404, { error: { code: "not_found", message: "no such route" } });
 

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { dataStore } from "@/lib/data-store";
-import { hashToken } from "@/lib/token";
 import { isDomainAllowed, revokeSigningKey } from "@/lib/signing-keys";
 import prisma from "@/lib/prisma";
 
@@ -20,7 +19,7 @@ export async function DELETE(request: Request, { params }: Params) {
   }
   const apiKey = header.slice(7).trim();
 
-  const token = apiKey ? await dataStore.findTokenByHash(hashToken(apiKey)) : null;
+  const token = apiKey ? await dataStore.findApiTokenByRawKey(apiKey) : null;
   if (
     !token ||
     token.deletedAt ||

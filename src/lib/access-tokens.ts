@@ -1,14 +1,12 @@
 import crypto from "node:crypto";
 import { SignJWT, jwtVerify, errors, importPKCS8, exportJWK, type JWK } from "jose";
-import { getJwtSecret } from "./env";
 
 /**
- * Daywalker Auth's own Ed25519 key for signing access and refresh tokens. Set LEASE_SIGNING_PRIVATE_KEY
- * to a PKCS#8 PEM (newlines may be written as \n). In development a key is derived from
- * JWT_SECRET so it is stable across restarts; production requires the env var.
+ * Daywalker Auth's own Ed25519 key for signing access and refresh tokens. Production injects
+ * LEASE_SIGNING_PRIVATE_KEY (a PKCS#8 PEM, newlines may be written as \n) from Secrets Manager. Outside
+ * production a random key is generated per process, so no development key is derived from a shared or public
+ * secret. Tokens minted in development do not survive a restart.
  */
-
-const PKCS8_ED25519_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
 /** jose 6 no longer exports KeyLike; importPKCS8 returns a CryptoKey or a Node KeyObject. */
 type SigningKey = CryptoKey | crypto.KeyObject;
@@ -19,9 +17,8 @@ function loadPem(): string {
   const env = process.env.LEASE_SIGNING_PRIVATE_KEY;
   if (env) return env.replace(/\\n/g, "\n");
   if (process.env.NODE_ENV === "production") throw new Error("LEASE_SIGNING_PRIVATE_KEY is required in production");
-  const seed = crypto.createHash("sha256").update(`daywalker-lease:${getJwtSecret()}`).digest();
-  const der = Buffer.concat([PKCS8_ED25519_PREFIX, seed]);
-  return `-----BEGIN PRIVATE KEY-----\n${der.toString("base64")}\n-----END PRIVATE KEY-----`;
+  const { privateKey } = crypto.generateKeyPairSync("ed25519");
+  return privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 }
 
 async function load() {

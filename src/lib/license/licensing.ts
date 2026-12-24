@@ -3,7 +3,7 @@ import type { License, LicenseCustomer, LicenseProduct, Prisma, PrismaClient } f
 import { verify, type EntitlementClaims, type LicenseStatus } from "@daywalker/license-tokens";
 import type { LicenseConfig } from "./config";
 import { ApiError } from "./errors";
-import { digestsEqual, keyedHash, newId, newLicenseKey, normalizeLicenseKey, sha256 } from "./crypto";
+import { digestsEqual, keyedHash, newId, newLicenseKey, normalizeLicenseKey } from "./crypto";
 import { signEntitlement, publicJwksFromConfig } from "./signing";
 import { publishEvent } from "./webhooks";
 
@@ -68,15 +68,15 @@ export async function audit(
   ctx: Ctx,
   input: { accountId: string; licenseId?: string; deviceId?: string; type: string; metadata?: Record<string, unknown> }
 ) {
-  await ctx.db.licenseAuditEvent.create({
+  // Written to the platform audit log (action "license.<type>"), so the admin audit view has one source.
+  await ctx.db.auditLog.create({
     data: {
-      id: newId("aud"),
-      accountId: input.accountId,
-      licenseId: input.licenseId ?? null,
-      deviceId: input.deviceId ?? null,
-      type: input.type,
-      ip: ctx.ip,
-      metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+      actorType: "SYSTEM",
+      action: `license.${input.type}`,
+      targetType: input.licenseId ? "LICENSE" : "LICENSE_ACCOUNT",
+      targetId: input.licenseId ?? input.accountId,
+      metadata: { accountId: input.accountId, licenseId: input.licenseId ?? null, deviceId: input.deviceId ?? null, ...(input.metadata ?? {}) } as Prisma.InputJsonValue,
+      ipAddress: ctx.ip ?? null,
     },
   });
 }
@@ -361,7 +361,7 @@ async function createRefreshToken(ctx: Ctx, licenseId: string, deviceId: string,
       licenseId,
       deviceId,
       familyId,
-      tokenHash: sha256(token),
+      tokenHash: refreshTokenHash(ctx.config.keyPepper, token),
       expiresAt: new Date(ctx.now().getTime() + ctx.config.refreshTtlSeconds * 1000),
     },
   });
@@ -369,6 +369,9 @@ async function createRefreshToken(ctx: Ctx, licenseId: string, deviceId: string,
 }
 
 const randomToken = () => crypto.randomBytes(32).toString("base64url");
+
+/** Refresh tokens are stored as an HMAC under the license pepper, so a database copy alone cannot be checked offline. */
+const refreshTokenHash = (pepper: Buffer, token: string) => keyedHash(pepper, token);
 
 const REFRESH_RE = /^(rft_[a-z0-9]{16})\.([A-Za-z0-9_-]{43})$/;
 
@@ -399,7 +402,7 @@ export async function refreshDesktop(ctx: Ctx, input: { refresh_token: string; d
   const m = REFRESH_RE.exec(input.refresh_token);
   if (!m) throw new ApiError("invalid_token", "refresh token is not valid");
   const row = await ctx.db.licenseRefreshToken.findUnique({ where: { id: m[1] } });
-  if (!row || !digestsEqual(sha256(input.refresh_token), row.tokenHash)) {
+  if (!row || !digestsEqual(refreshTokenHash(ctx.config.keyPepper, input.refresh_token), row.tokenHash)) {
     throw new ApiError("invalid_token", "refresh token is not valid");
   }
   if (row.revokedAt && row.replacedBy === null) {
@@ -443,7 +446,7 @@ export async function refreshDesktop(ctx: Ctx, input: { refresh_token: string; d
         licenseId: row.licenseId,
         deviceId: row.deviceId,
         familyId: row.familyId,
-        tokenHash: sha256(newToken),
+        tokenHash: refreshTokenHash(ctx.config.keyPepper, newToken),
         expiresAt: new Date(now.getTime() + ctx.config.refreshTtlSeconds * 1000),
       },
     });

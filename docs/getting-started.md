@@ -42,7 +42,7 @@ openssl rand -base64 48   # ENCRYPTION_SECRET
 openssl rand -hex 32      # WEBHOOK_SECRET
 ```
 
-Locally you can leave `LEASE_SIGNING_PRIVATE_KEY` empty. In development it is derived from `JWT_SECRET`. Production requires it; see `.env.example`.
+Locally you can leave `LEASE_SIGNING_PRIVATE_KEY` empty. In development a random key is generated on each start, so tokens do not survive a restart. Production requires it; see `.env.example`.
 
 The defaults in `.env.example` already point at the local containers from the next step, so `DATABASE_URL` and `VALKEY_URL` need no change.
 

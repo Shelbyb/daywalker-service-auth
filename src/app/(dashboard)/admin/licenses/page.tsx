@@ -1,16 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBan, faBoxOpen, faBuilding, faCopy, faKey, faPlus, faRotate, faShieldHalved, faTrashCan, faUsers, faLink } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Pagination, SearchInput } from "@/components/ui/Pagination";
+import { SearchInput } from "@/components/ui/Pagination";
 
 /* ----------------------------------------------------------------------------------------------
- * Types. Mirror the JSON returned by /api/v1/admin/license-* and /api/v1/admin/licenses.
+ * Types. Mirror the JSON returned by /api/v1/admin/licensing/*.
  * -------------------------------------------------------------------------------------------- */
 
 type LicenseStatus = "active" | "past_due" | "canceled" | "revoked";
@@ -153,19 +153,22 @@ function KeyReveal({ revealed, onClose }: { revealed: RevealedKey | null; onClos
  * Page
  * -------------------------------------------------------------------------------------------- */
 
-type Tab = "licenses" | "catalog";
+type Tab = "licenses" | "catalog" | "activity" | "tokens";
 
 export default function AdminLicensesPage() {
   const [tab, setTab] = useState<Tab>("licenses");
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
+  const [counts, setCounts] = useState<Record<LicenseStatus, number>>({ active: 0, past_due: 0, canceled: 0, revoked: 0 });
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | LicenseStatus>("all");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  // Ignores responses to a search or filter the user has already changed.
+  const requestSeq = useRef(0);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNewLicense, setShowNewLicense] = useState(false);
@@ -174,42 +177,62 @@ export default function AdminLicensesPage() {
   const [showNewKey, setShowNewKey] = useState(false);
   const [revealed, setRevealed] = useState<RevealedKey | null>(null);
 
+  const listQuery = useCallback(() => {
+    const qs = new URLSearchParams({ limit: "50" });
+    const q = search.trim();
+    if (q) qs.set("q", q);
+    if (statusFilter !== "all") qs.set("status", statusFilter);
+    return qs.toString();
+  }, [search, statusFilter]);
+
+  /** Loads the first page for the current search and filter, plus the accounts. */
   const reload = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoadError(null);
     try {
       const [l, a] = await Promise.all([
-        api<{ licenses: LicenseRow[] }>("/api/v1/admin/licenses"),
-        api<{ accounts: Account[] }>("/api/v1/admin/license-accounts"),
+        api<{ licenses: LicenseRow[]; nextCursor: string | null; counts: Record<LicenseStatus, number> }>(`/api/v1/admin/licensing/licenses?${listQuery()}`),
+        api<{ accounts: Account[] }>("/api/v1/admin/licensing/accounts"),
       ]);
+      if (seq !== requestSeq.current) return;
       setLicenses(l.licenses);
+      setCounts(l.counts);
+      setNextCursor(l.nextCursor);
       setAccounts(a.accounts);
     } catch (err) {
-      setLoadError((err as Error).message);
+      if (seq === requestSeq.current) setLoadError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
-  }, []);
+  }, [listQuery]);
 
+  /** Appends the next page of the same search and filter. */
+  const loadMore = useCallback(async () => {
+    if (!nextCursor) return;
+    const seq = requestSeq.current;
+    setLoadingMore(true);
+    try {
+      const l = await api<{ licenses: LicenseRow[]; nextCursor: string | null }>(
+        `/api/v1/admin/licensing/licenses?${listQuery()}&cursor=${encodeURIComponent(nextCursor)}`
+      );
+      if (seq !== requestSeq.current) return;
+      setLicenses((prev) => [...prev, ...l.licenses]);
+      setNextCursor(l.nextCursor);
+    } catch (err) {
+      if (seq === requestSeq.current) setLoadError((err as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [listQuery, nextCursor]);
+
+  // Search waits a moment after typing; a status change loads at once.
   useEffect(() => {
-    reload();
-  }, [reload]);
+    const t = setTimeout(reload, search ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [reload, search]);
 
-  const counts = useMemo(() => {
-    const c: Record<LicenseStatus, number> = { active: 0, past_due: 0, canceled: 0, revoked: 0 };
-    for (const l of licenses) c[l.status] += 1;
-    return c;
-  }, [licenses]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return licenses.filter((l) => {
-      if (statusFilter !== "all" && l.status !== statusFilter) return false;
-      if (!q) return true;
-      return [l.customer.externalId, l.customer.email ?? "", l.plan, l.product.name, l.account.name].some((v) => v.toLowerCase().includes(q));
-    });
-  }, [licenses, search, statusFilter]);
-
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const totalCount = useMemo(() => counts.active + counts.past_due + counts.canceled + counts.revoked, [counts]);
+  const filtersActive = search.trim() !== "" || statusFilter !== "all";
 
   return (
     <div className="space-y-8 animate-in fade-in-50 duration-300">
@@ -237,6 +260,8 @@ export default function AdminLicensesPage() {
           [
             { id: "licenses", label: "Licenses" },
             { id: "catalog", label: "Products and keys" },
+            { id: "activity", label: "Activity" },
+            { id: "tokens", label: "Token check" },
           ] as const
         ).map((t) => (
           <button
@@ -260,28 +285,28 @@ export default function AdminLicensesPage() {
       ) : tab === "licenses" ? (
         <Card className="p-0 overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-slate-800 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search by customer, email, plan or product" className="sm:max-w-sm" />
+            <SearchInput value={search} onChange={setSearch} placeholder="Search by customer, email, plan or product" className="sm:max-w-sm" />
             <div className="flex flex-wrap gap-2">
               {(["all", "active", "past_due", "canceled", "revoked"] as const).map((s) => (
                 <button
                   key={s}
-                  onClick={() => { setStatusFilter(s); setPage(1); }}
+                  onClick={() => setStatusFilter(s)}
                   className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset transition ${
                     statusFilter === s ? "bg-sky-500/15 text-sky-200 ring-sky-500/40" : "text-slate-400 ring-slate-700 hover:text-slate-200"
                   }`}
                 >
-                  {s === "all" ? `All (${licenses.length})` : `${STATUS_LABEL[s]} (${counts[s]})`}
+                  {s === "all" ? `All (${totalCount})` : `${STATUS_LABEL[s]} (${counts[s]})`}
                 </button>
               ))}
             </div>
           </div>
 
-          {filtered.length === 0 ? (
+          {licenses.length === 0 && !loadingMore ? (
             <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
               <FontAwesomeIcon icon={faBoxOpen} className="h-8 w-8 text-slate-600" />
-              <p className="font-medium text-slate-200">{licenses.length === 0 ? "No licenses yet" : "No licenses match these filters"}</p>
+              <p className="font-medium text-slate-200">{filtersActive ? "No licenses match these filters" : "No licenses yet"}</p>
               <p className="max-w-md text-sm text-slate-400">
-                {licenses.length === 0
+                {!filtersActive
                   ? "Create a license for a customer, or send one from your billing system. It appears here as soon as it is saved."
                   : "Try a different search or status."}
               </p>
@@ -300,7 +325,7 @@ export default function AdminLicensesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {paged.map((l) => (
+                  {licenses.map((l) => (
                     <tr key={l.id} onClick={() => setSelectedId(l.id)} className="cursor-pointer transition hover:bg-slate-800/40">
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-100">{l.customer.externalId}</div>
@@ -323,19 +348,15 @@ export default function AdminLicensesPage() {
             </div>
           )}
 
-          {filtered.length > 0 && (
-            <Pagination
-              currentPage={page}
-              totalItems={filtered.length}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={(s) => { setPageSize(s); setPage(1); }}
-              itemLabel="licenses"
-              className="border-t border-slate-800 p-4"
-            />
+          {nextCursor && (
+            <div className="flex justify-center border-t border-slate-800 p-4">
+              <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading..." : `Load more (${licenses.length} shown)`}
+              </Button>
+            </div>
           )}
         </Card>
-      ) : (
+      ) : tab === "catalog" ? (
         <CatalogTab
           accounts={accounts}
           onNewAccount={() => setShowNewAccount(true)}
@@ -343,6 +364,10 @@ export default function AdminLicensesPage() {
           onNewKey={() => setShowNewKey(true)}
           onRevealed={(k) => setRevealed(k)}
         />
+      ) : tab === "activity" ? (
+        <ActivityTab accounts={accounts} />
+      ) : (
+        <TokenCheckTab accounts={accounts} />
       )}
 
       {selectedId && (
@@ -486,7 +511,7 @@ function LicenseDetailModal({
 
   const load = useCallback(async () => {
     try {
-      setDetail(await api<LicenseDetail>(`/api/v1/admin/licenses/${licenseId}`));
+      setDetail(await api<LicenseDetail>(`/api/v1/admin/licensing/licenses/${licenseId}`));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -572,7 +597,7 @@ function LicenseDetailModal({
                         variant="ghost"
                         isLoading={busy === `device:${d.id}`}
                         onClick={() => run(`device:${d.id}`, async () => {
-                          await api(`/api/v1/admin/licenses/${licenseId}/devices/${d.id}/deactivate`, { method: "POST" });
+                          await api(`/api/v1/admin/licensing/licenses/${licenseId}/devices/${d.id}`, { method: "PATCH", body: { status: "deactivated" } });
                         })}
                       >
                         <FontAwesomeIcon icon={faTrashCan} className="mr-2 h-3 w-3" />
@@ -601,7 +626,7 @@ function LicenseDetailModal({
                     disabled={!isActive}
                     isLoading={busy === "key"}
                     onClick={() => run("key", async () => {
-                      const k = await api<{ license_key: string }>(`/api/v1/admin/licenses/${licenseId}/keys`, { method: "POST" });
+                      const k = await api<{ license_key: string }>(`/api/v1/admin/licensing/licenses/${licenseId}/keys`, { method: "POST" });
                       onKeyRevealed({ title: "Activation key", key: k.license_key, note: "Enter this key in the desktop app to activate a seat." });
                     })}
                   >
@@ -656,7 +681,11 @@ function LicenseDetailModal({
                   size="sm"
                   isLoading={busy === confirm}
                   onClick={() => run(confirm, async () => {
-                    await api(`/api/v1/admin/licenses/${licenseId}/${confirm === "revoke" ? "revoke" : "logout-everywhere"}`, { method: "POST" });
+                    if (confirm === "revoke") {
+                      await api(`/api/v1/admin/licensing/licenses/${licenseId}/revocations`, { method: "POST" });
+                    } else {
+                      await api(`/api/v1/admin/licensing/licenses/${licenseId}/sessions`, { method: "DELETE" });
+                    }
                     setConfirm(null);
                   })}
                 >
@@ -712,7 +741,7 @@ function NewLicenseModal({ accounts, onClose, onSaved }: { accounts: Account[]; 
     setSaving(true);
     setError(null);
     try {
-      await api("/api/v1/admin/licenses", {
+      await api("/api/v1/admin/licensing/licenses", {
         body: {
           accountId,
           productId,
@@ -794,7 +823,7 @@ function NewAccountModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
     setSaving(true);
     setError(null);
     try {
-      await api("/api/v1/admin/license-accounts", { body: { name } });
+      await api("/api/v1/admin/licensing/accounts", { body: { name } });
       onSaved();
     } catch (err) {
       setError((err as Error).message);
@@ -829,7 +858,7 @@ function NewProductModal({ accounts, defaultAccountId, onClose, onSaved }: { acc
     setSaving(true);
     setError(null);
     try {
-      await api("/api/v1/admin/license-products", { body: { accountId, name, channels } });
+      await api(`/api/v1/admin/licensing/accounts/${accountId}/products`, { body: { name, channels } });
       onSaved();
     } catch (err) {
       setError((err as Error).message);
@@ -896,8 +925,8 @@ function NewApiKeyModal({
     setSaving(true);
     setError(null);
     try {
-      const k = await api<{ key: string; kind: string }>("/api/v1/admin/license-api-keys", {
-        body: { accountId, kind, ...(kind === "publishable" ? { productId } : {}) },
+      const k = await api<{ key: string; kind: string }>(`/api/v1/admin/licensing/accounts/${accountId}/api-keys`, {
+        body: { kind, ...(kind === "publishable" ? { productId } : {}) },
       });
       onCreated({
         title: kind === "secret" ? "Secret key" : "Publishable key",
@@ -973,7 +1002,7 @@ function CustomerEmail({ licenseId, email, onSaved }: { licenseId: string; email
     setError(null);
     setSaved(false);
     try {
-      await api(`/api/v1/admin/licenses/${licenseId}/customer`, { body: { email: value } });
+      await api(`/api/v1/admin/licensing/licenses/${licenseId}/customer`, { method: "PUT", body: { email: value } });
       setSaved(true);
       onSaved();
     } catch (err) {
@@ -1013,7 +1042,7 @@ function AccessTest({ licenseId, features }: { licenseId: string; features: stri
     setBusy(true);
     setError(null);
     try {
-      setResult(await api<AccessResult>(`/api/v1/admin/licenses/${licenseId}/check`, { body: { feature: f || undefined } }));
+      setResult(await api<AccessResult>(`/api/v1/admin/licensing/licenses/${licenseId}/access-checks`, { body: { feature: f || undefined } }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -1075,7 +1104,7 @@ function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevea
 
   const load = useCallback(async () => {
     try {
-      const data = await api<{ endpoints: Endpoint[] }>(`/api/v1/admin/license-webhook-endpoints?accountId=${encodeURIComponent(accountId)}`);
+      const data = await api<{ endpoints: Endpoint[] }>(`/api/v1/admin/licensing/accounts/${encodeURIComponent(accountId)}/webhook-endpoints`);
       setEndpoints(data.endpoints);
     } catch (err) {
       setError((err as Error).message);
@@ -1091,7 +1120,7 @@ function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevea
     setSaving(true);
     setError(null);
     try {
-      const created = await api<{ url: string; secret: string }>("/api/v1/admin/license-webhook-endpoints", { body: { accountId, url } });
+      const created = await api<{ url: string; secret: string }>(`/api/v1/admin/licensing/accounts/${accountId}/webhook-endpoints`, { body: { url } });
       setAdding(false);
       setUrl("");
       onRevealed({
@@ -1142,5 +1171,212 @@ function AccountWebhooks({ accountId, onRevealed }: { accountId: string; onRevea
         </ul>
       )}
     </div>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------
+ * Activity: outbound webhook deliveries, inbound vendor webhooks and the audit log, per account.
+ * Delivery payloads are not shown; the server does not return them.
+ * ------------------------------------------------------------------------------------------- */
+
+type ActivityKind = "deliveries" | "inbound" | "audit";
+type ActivityItem = { id: string; at: string; type: string; status: string | null; detail: Record<string, unknown> };
+
+const ACTIVITY_LABEL: Record<ActivityKind, string> = {
+  deliveries: "Outbound deliveries",
+  inbound: "Inbound vendor webhooks",
+  audit: "Audit log",
+};
+
+const DELIVERY_STYLE: Record<string, string> = {
+  delivered: "text-emerald-300",
+  retrying: "text-amber-300",
+  pending: "text-slate-400",
+};
+
+function describeActivity(kind: ActivityKind, d: Record<string, unknown>): string {
+  if (kind === "deliveries") {
+    const parts = [String(d.url ?? ""), `attempt ${Number(d.attempts ?? 0)}`];
+    if (d.last_error) parts.push(String(d.last_error));
+    return parts.join(" · ");
+  }
+  if (kind === "inbound") return `event ${String(d.event_id ?? "")}`;
+  const parts: string[] = [];
+  if (d.license_id) parts.push(`license ${String(d.license_id)}`);
+  if (d.device_id) parts.push(`device ${String(d.device_id)}`);
+  if (d.ip) parts.push(`from ${String(d.ip)}`);
+  return parts.join(" · ") || "account";
+}
+
+function ActivityTab({ accounts }: { accounts: Account[] }) {
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [kind, setKind] = useState<ActivityKind>("deliveries");
+  const [items, setItems] = useState<ActivityItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestSeq = useRef(0);
+
+  const fetchPage = useCallback(
+    async (cursor: string | null, reset: boolean) => {
+      if (!accountId) return;
+      const id = reset ? ++requestSeq.current : requestSeq.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const qs = new URLSearchParams({ limit: "50" });
+        if (cursor) qs.set("cursor", cursor);
+        const collection = kind === "inbound" ? "inbound-events" : kind === "audit" ? "audit-events" : "deliveries";
+        const r = await api<{ items: ActivityItem[]; nextCursor: string | null }>(
+          `/api/v1/admin/licensing/accounts/${encodeURIComponent(accountId)}/${collection}?${qs}`
+        );
+        if (id !== requestSeq.current) return;
+        setItems((prev) => (reset ? r.items : [...prev, ...r.items]));
+        setNextCursor(r.nextCursor);
+      } catch (err) {
+        if (id === requestSeq.current) setError((err as Error).message);
+      } finally {
+        if (id === requestSeq.current) setLoading(false);
+      }
+    },
+    [accountId, kind]
+  );
+
+  useEffect(() => {
+    fetchPage(null, true);
+  }, [fetchPage]);
+
+  return (
+    <Card className="p-0 overflow-hidden">
+      <div className="flex flex-col gap-3 border-b border-slate-800 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <select className={`${inputClass} sm:w-64`} value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Account">
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+          <select className={`${inputClass} sm:w-56`} value={kind} onChange={(e) => setKind(e.target.value as ActivityKind)} aria-label="Activity type">
+            {(Object.keys(ACTIVITY_LABEL) as ActivityKind[]).map((k) => (
+              <option key={k} value={k}>{ACTIVITY_LABEL[k]}</option>
+            ))}
+          </select>
+        </div>
+        <Button variant="outline" onClick={() => fetchPage(null, true)} disabled={loading}>
+          <FontAwesomeIcon icon={faRotate} className="mr-2 h-3.5 w-3.5" />
+          Refresh
+        </Button>
+      </div>
+
+      {error && <div className="p-4"><ErrorLine message={error} /></div>}
+
+      {accounts.length === 0 ? (
+        <div className="px-6 py-16 text-center text-sm text-slate-400">Create an account first. Activity is recorded per account.</div>
+      ) : items.length === 0 && !loading ? (
+        <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
+          <FontAwesomeIcon icon={faBoxOpen} className="h-8 w-8 text-slate-600" />
+          <p className="font-medium text-slate-200">Nothing here yet</p>
+          <p className="max-w-md text-sm text-slate-400">
+            {kind === "deliveries" && "Outbound webhooks appear here once a license changes and an endpoint is set up."}
+            {kind === "inbound" && "Vendor webhooks appear here once a signed event is received."}
+            {kind === "audit" && "Activations, refreshes and admin changes appear here."}
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-800 text-sm">
+            <thead className="bg-slate-900/60 text-left text-xs uppercase tracking-wide text-slate-400">
+              <tr>
+                <th className="px-4 py-3 font-medium">When</th>
+                <th className="px-4 py-3 font-medium">Event</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {items.map((i) => (
+                <tr key={i.id}>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-300">{new Date(i.at).toLocaleString()}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-200">{i.type}</td>
+                  <td className={`px-4 py-3 text-xs font-medium ${i.status ? DELIVERY_STYLE[i.status] ?? "text-slate-400" : "text-slate-500"}`}>{i.status ?? "—"}</td>
+                  <td className="max-w-xl break-all px-4 py-3 text-xs text-slate-400">{describeActivity(kind, i.detail)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {nextCursor && (
+        <div className="flex justify-center border-t border-slate-800 p-4">
+          <Button variant="outline" onClick={() => fetchPage(nextCursor, false)} disabled={loading}>
+            {loading ? "Loading..." : `Load more (${items.length} shown)`}
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------
+ * Token check: paste an entitlement token and see whether it is good for an account right now.
+ * The token is cleared from the box after the check and is never stored.
+ * ------------------------------------------------------------------------------------------- */
+
+function TokenCheckTab({ accounts }: { accounts: Account[] }) {
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [token, setToken] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<unknown>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check(e: React.FormEvent) {
+    e.preventDefault();
+    setChecking(true);
+    setError(null);
+    setResult(null);
+    const value = token.trim();
+    setToken("");
+    try {
+      setResult(await api<unknown>("/api/v1/admin/licensing/token-introspections", { body: { accountId, entitlement: value } }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-5 p-6">
+      <div>
+        <CardTitle>Check an entitlement token</CardTitle>
+        <CardDescription>
+          Paste a token a customer&apos;s app sent. It is checked for signature, product, expiry, seat and license state, the same way the app would check it. Nothing is stored, and the box is cleared after each check.
+        </CardDescription>
+      </div>
+      <form onSubmit={check} className="space-y-4">
+        <Field label="Account">
+          <select className={inputClass} value={accountId} onChange={(e) => setAccountId(e.target.value)} required>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Entitlement token">
+          <textarea className={`${inputClass} min-h-28 font-mono text-xs`} value={token} onChange={(e) => setToken(e.target.value)} required spellCheck={false} autoComplete="off" />
+        </Field>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={checking || !accountId || !token.trim()}>
+            {checking ? "Checking..." : "Check token"}
+          </Button>
+        </div>
+      </form>
+      <ErrorLine message={error} />
+      {result !== null && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-emerald-300">The token is good for this account.</p>
+          <pre className="overflow-x-auto rounded-lg bg-slate-950 p-4 text-xs text-slate-300">{JSON.stringify(result, null, 2)}</pre>
+        </div>
+      )}
+    </Card>
   );
 }
