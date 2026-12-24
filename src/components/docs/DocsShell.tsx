@@ -96,14 +96,6 @@ export function DocsShell({ active, children }: { active?: string; children: Rea
           <Link href="/docs/api" className="hidden items-center gap-1.5 text-sm text-slate-400 hover:text-white sm:flex">
             <FontAwesomeIcon icon={faGear} className="h-3.5 w-3.5" /> API reference
           </Link>
-          <div className="ml-auto flex items-center gap-3 text-sm">
-            <Link href="/login" className="text-slate-400 hover:text-white">
-              Sign in
-            </Link>
-            <Link href="/" className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500">
-              Dashboard
-            </Link>
-          </div>
         </div>
       </header>
       <div className="relative mx-auto flex w-full max-w-7xl flex-1 gap-10 px-4 py-8 sm:px-6">
