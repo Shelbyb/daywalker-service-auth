@@ -1,9 +1,10 @@
 name: Release and deploy
 
-# Runs on every push to main (a merged merge request). The steps are:
+# Runs when someone clicks Run workflow. One run releases every merge request merged to main since
+# the previous tag, as one version. The steps are:
 #   1. Checks: install, lint, typecheck and tests with coverage (checks.yml, release subset).
-#   2. Tag: works out the next version from the merged request's label (major, minor or patch)
-#      and writes the tag name. Nothing is created yet.
+#   2. Tag: reads the labels (major, minor or patch) of every merge request merged since the previous
+#      tag and uses the largest bump. Nothing is created yet.
 #   3. Release: needs approval in the "release" environment. Creates the tag and a GitHub
 #      release. The notes are the changelog sections added since the previous tag.
 #   4. Production: needs approval in the "production" environment. Builds the tagged commit,
@@ -12,8 +13,7 @@ name: Release and deploy
 # Both approval gates are GitHub environments with Shelbyb as the only required reviewer.
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,6 +33,11 @@ jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/checks.yml
+    # Granted here because checks.yml's CodeQL job asks for security-events. Without it the whole
+    # run fails at startup, even with full: false.
+    permissions:
+      contents: read
+      security-events: write
     with:
       full: false
 
@@ -52,25 +57,44 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Read the bump label from the merged request
+      - name: Read the bump labels from every merge request since the previous tag
         id: bump
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merged_at != null)] | .[0].number // empty')
-          if [ -z "$PR" ]; then
-            echo "::error::No merged merge request contains this commit. Releases come from merge requests only."
+          PREV_TAG=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          if [ -n "$PREV_TAG" ]; then
+            SINCE=$(date -u -d "@$(git log -1 --format=%ct "${PREV_TAG}^{commit}")" +%Y-%m-%dT%H:%M:%SZ)
+          else
+            SINCE="1970-01-01T00:00:00Z"
+          fi
+          # Every request merged into main after the previous tag's commit date
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100" \
+            --jq ".[] | select(.merged_at != null and .merged_at > \"$SINCE\") | [(.number|tostring), ([.labels[].name | select(. == \"major\" or . == \"minor\" or . == \"patch\")] | join(\" \"))] | @tsv" \
+            > merged.tsv
+          if [ ! -s merged.tsv ]; then
+            echo "::error::No merge requests were merged to main since ${PREV_TAG:-the beginning}. Nothing to release."
             exit 1
           fi
-          BUMPS=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.labels[].name | select(. == "major" or . == "minor" or . == "patch")] | join(" ")')
-          COUNT=$(echo "$BUMPS" | wc -w | tr -d ' ')
-          if [ "$COUNT" != "1" ]; then
-            echo "::error::Merge request #$PR must have exactly one of major, minor or patch. Found: ${BUMPS:-none}"
-            exit 1
-          fi
-          echo "bump=$BUMPS" >> "$GITHUB_OUTPUT"
-          echo "Merge request #$PR, bump: $BUMPS" >> "$GITHUB_STEP_SUMMARY"
+          BUMP=""
+          while IFS=$'\t' read -r PR LABELS; do
+            COUNT=$(echo "$LABELS" | wc -w | tr -d ' ')
+            if [ "$COUNT" != "1" ]; then
+              echo "::error::Merge request #$PR must have exactly one of major, minor or patch. Found: ${LABELS:-none}"
+              exit 1
+            fi
+            case "$LABELS" in
+              major) BUMP=major ;;
+              minor) [ "$BUMP" = major ] || BUMP=minor ;;
+              patch) [ -n "$BUMP" ] || BUMP=patch ;;
+            esac
+          done < merged.tsv
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+          {
+            echo "Merge requests in this release:"
+            awk -F'\t' '{print "- #" $1 " (" $2 ")"}' merged.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Work out the next version
         id: next
@@ -191,9 +215,16 @@ jobs:
           IMAGE_TAG: ${{ needs.tag.outputs.version }}-${{ needs.tag.outputs.commit }}
           APP_PUBLIC_URL: https://auth.daywalker.dev
         run: |
+          set -euo pipefail
+          echo "IMAGE=$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_ENV"
+          # ECR tags are immutable. The tag is the version and commit, so an image already pushed for this
+          # commit is the same build: reuse it instead of failing the rerun.
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "Image $IMAGE_TAG already exists in ECR; reusing it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           docker build --build-arg NEXT_PUBLIC_APP_URL="$APP_PUBLIC_URL" -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" .
           docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
-          echo "IMAGE=$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_ENV"
 
       - name: Register new task definition and deploy
         run: |

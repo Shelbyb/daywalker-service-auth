@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { generateSlug, hostedUrl, HOSTED_BASE_DOMAIN, serviceHostedUrl } from "@/lib/hosted-domains";
+import { generateSlug, hostedUrl, HOSTED_BASE_DOMAIN, serviceHostedUrl, verificationRecordName } from "@/lib/hosted-domains";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
   const { id } = await params;
   const app = await prisma.application.findUnique({
     where: { id },
-    select: { id: true, ownerId: true, name: true, hostedSlug: true, customDomain: true, customDomainStatus: true },
+    select: { id: true, uuid: true, ownerId: true, name: true, hostedSlug: true, customDomain: true, customDomainStatus: true, customDomainToken: true },
   });
   if (!app) return NextResponse.json({ error: "Not Found", message: "Application not found" }, { status: 404 });
   if (user.role !== "ADMIN" && app.ownerId !== user.id) {
@@ -50,8 +50,15 @@ export async function GET(request: Request, { params }: Params) {
   return NextResponse.json({
     baseDomain: HOSTED_BASE_DOMAIN,
     url: hostedUrl(slug),
+    // The same storefront served from the dashboard's own origin, so previews don't depend on DNS
+    previewUrl: `${(process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, "")}/store/${app.uuid}`,
     customDomain: app.customDomain,
     customDomainStatus: app.customDomainStatus,
+    // The TXT record to publish until the domain is verified, so it can be shown again after a reload
+    verification:
+      app.customDomain && app.customDomainStatus === "PENDING" && app.customDomainToken
+        ? { recordType: "TXT", name: verificationRecordName(app.customDomain), value: app.customDomainToken }
+        : null,
     services: services.map((service) => ({
       name: service.name,
       slug: service.slug,

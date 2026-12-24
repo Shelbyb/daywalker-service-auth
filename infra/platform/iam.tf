@@ -51,6 +51,31 @@ resource "aws_iam_role_policy" "app_task" {
           StringLike = { "s3:prefix" = ["logos/*"] }
         }
       },
+      {
+        # Custom domains: the app requests and reads one ACM certificate per verified domain. ACM only
+        # issues certificates for CloudFront in us-east-1, so the request is limited to that region.
+        # Certificate ARNs can't be known before the request, so the resource is "*".
+        Sid      = "HostedDomainCertificates"
+        Effect   = "Allow"
+        Action   = ["acm:RequestCertificate", "acm:DescribeCertificate"]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = "us-east-1" }
+        }
+      },
+      {
+        # Custom domains: one CloudFront distribution per verified domain, created and read by the app.
+        # CloudFront is global and its API doesn't support resource-level limits on create.
+        Sid    = "HostedDomainDistributions"
+        Effect = "Allow"
+        Action = [
+          "cloudfront:CreateDistribution",
+          "cloudfront:GetDistribution",
+          "cloudfront:GetDistributionConfig",
+          "cloudfront:UpdateDistribution",
+        ]
+        Resource = "*"
+      },
     ]
   })
 }

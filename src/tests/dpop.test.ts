@@ -58,7 +58,7 @@ describe("DPoP (RFC 9449) sender-constrained tokens", () => {
     owner = await createTestSession("USER");
     const service = await dataStore.createService({ name: "dpop", slug: `dpop-${Date.now()}`, rateLimitPerMinute: 600, rateLimitPerHour: 6000 });
     await dataStore.grantEntitlement(owner.user.id, service.id);
-    const gen = generateApiToken();
+    const gen = await generateApiToken();
     const t = await dataStore.createToken({ name: "t", keyPrefix: gen.keyPrefix, tokenHash: gen.tokenHash, userId: owner.user.id, serviceId: service.id, allowedOrigins: [] });
     apiKey = { rawToken: gen.rawToken, id: t.id };
     setSigningKeysForTests({ k1: { domain: "api.myapp.com", jwk: signKey.jwk } });

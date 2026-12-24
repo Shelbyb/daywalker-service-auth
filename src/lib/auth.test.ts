@@ -37,16 +37,16 @@ describe("Authentication & Token Cryptography", () => {
     assert.strictEqual(verified?.role, "ADMIN");
   });
 
-  it("should generate cryptographically sound API tokens with SHA-256 hash", () => {
-    const { rawToken, tokenHash, keyPrefix } = generateApiToken();
+  it("should generate cryptographically sound API tokens with a peppered HMAC hash", async () => {
+    const { rawToken, tokenHash, keyPrefix } = await generateApiToken();
 
     assert.ok(rawToken.startsWith("srv_live_"));
     assert.strictEqual(isValidTokenFormat(rawToken), true);
     assert.strictEqual(isValidTokenFormat("invalid_token"), false);
 
-    assert.strictEqual(tokenHash, hashToken(rawToken));
-    assert.strictEqual(verifyTokenHash(rawToken, tokenHash), true);
-    assert.strictEqual(verifyTokenHash(rawToken + "x", tokenHash), false);
+    assert.strictEqual(tokenHash, await hashToken(rawToken));
+    assert.strictEqual(await verifyTokenHash(rawToken, tokenHash), true);
+    assert.strictEqual(await verifyTokenHash(rawToken + "x", tokenHash), false);
     assert.ok(keyPrefix.startsWith("srv_live_"));
   });
 
