@@ -62,6 +62,20 @@ describe("GET /api/v1/apps/:uuid/subscriptions", () => {
     assert.deepEqual(body.subscriptions.map((s) => s.status), ["CANCELED"]);
   });
 
+  it("returns 404 for a disabled application, even to its own buyer", async () => {
+    const owner = await createTestSession("USER", `disabled_owner_${RUN}`);
+    const buyer = await createTestSession("USER", `disabled_buyer_${RUN}`);
+    const app = await prisma.application.create({
+      data: { ownerId: owner.user.id, name: `Disabled ${RUN}`, disabledAt: new Date() },
+    });
+    const plan = await prisma.appPlan.create({ data: { applicationId: app.id, name: `Off ${RUN}`, status: "ACTIVE" } });
+    await prisma.appSubscription.create({
+      data: { userId: buyer.user.id, applicationId: app.id, planId: plan.id, status: "ACTIVE" },
+    });
+    const res = await get(app.uuid, buyer.token);
+    assert.equal(res.status, 404);
+  });
+
   it("returns 404 for an application that does not exist", async () => {
     const res = await get("00000000-0000-0000-0000-000000000000", buyerA.token);
     assert.equal(res.status, 404);
