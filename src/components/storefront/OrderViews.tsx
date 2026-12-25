@@ -108,11 +108,16 @@ function LicenseTerms({ data, plan }: { data: StorefrontData; plan: StorefrontDa
 
 export interface OrderCompleteViewProps {
   data: StorefrontData;
+  /** Plan the buyer chose, when known. Shows its price and license terms. */
+  planId?: string | null;
+  interval?: "month" | "year";
   /** Link back to the storefront. Hosted pages pass the storefront path. */
   backHref?: string;
 }
 
-export function OrderCompleteView({ data, backHref }: OrderCompleteViewProps) {
+export function OrderCompleteView({ data, planId, interval = "month", backHref }: OrderCompleteViewProps) {
+  const plan = planId ? data.plans.find((p) => p.id === planId) : undefined;
+  const cents = plan ? (interval === "year" && plan.annualPriceCents != null ? plan.annualPriceCents : plan.monthlyPriceCents) : 0;
   return (
     <section className="sf-root sf-complete" data-style={resolveStylePreset(data.branding.stylePreset)} aria-label="Order complete">
       <header className="sf-header">
@@ -124,6 +129,15 @@ export function OrderCompleteView({ data, backHref }: OrderCompleteViewProps) {
       <p>
         Your subscription to {data.branding.displayName} is being set up. You&apos;ll get a confirmation email shortly.
       </p>
+      {plan && (
+        <div className="sf-summary">
+          <h3>{plan.name}</h3>
+          <p className="sf-price">
+            <strong>{formatPrice(cents, plan.currency)}</strong> per {interval === "year" ? "year" : "month"}
+          </p>
+          <LicenseTerms data={data} plan={plan} />
+        </div>
+      )}
       {backHref && (
         <p>
           <a className="sf-button" href={backHref}>
