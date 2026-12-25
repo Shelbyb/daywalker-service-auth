@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getStorefront } from "@/lib/storefront";
+import { parseInterval, parsePlanId } from "@/lib/checkout-query";
 import { OrderCompleteView } from "@/components/storefront/OrderViews";
 import type { StorefrontData } from "@/components/storefront/Storefront";
 import "@/components/storefront/storefront.css";
@@ -15,8 +16,8 @@ export const dynamic = "force-dynamic";
 export default async function OrderCompletePage({ params, searchParams }: Params) {
   const { uuid } = await params;
   const query = await searchParams;
-  const planId = typeof query.planId === "string" ? query.planId : null;
-  const interval = query.interval === "year" ? "year" : "month";
+  const planId = parsePlanId(query.planId);
+  const interval = parseInterval(query.interval);
   const storefront = await getStorefront(uuid);
   if (!storefront) notFound();
 
