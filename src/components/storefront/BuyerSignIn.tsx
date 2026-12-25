@@ -1,4 +1,5 @@
 "use client";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-rules";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -182,7 +183,7 @@ export function BuyerSignIn({ applicationUuid }: { applicationUuid?: string }) {
         </label>
         <label>
           Password
-          <input name="password" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <input name="password" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
         <button type="submit" disabled={busy} className="sf-button">
           {busy ? "Creating account…" : "Create account"}
