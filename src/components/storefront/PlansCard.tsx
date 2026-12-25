@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
+import { toPlanBody, validatePlanForm, type PlanForm } from "@/lib/plan-form";
 
 type Plan = {
   id: string;
@@ -15,19 +16,12 @@ type Plan = {
   status?: "ACTIVE" | "REVOKED";
 };
 
-type Form = { name: string; description: string; monthly: string; annual: string; seats: string; trialDays: string };
+type Form = PlanForm;
 
 const inputClass =
   "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none";
 
 const emptyForm: Form = { name: "", description: "", monthly: "", annual: "", seats: "", trialDays: "0" };
-
-/** Dollars text to cents. Blank is null. Returns NaN for text that is not a number. */
-function toCents(v: string): number | null {
-  if (v.trim() === "") return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n * 100) : NaN;
-}
 
 function toForm(p: Plan): Form {
   return {
@@ -38,32 +32,6 @@ function toForm(p: Plan): Form {
     seats: p.seats === null ? "" : String(p.seats),
     trialDays: String(p.trialDays),
   };
-}
-
-function toBody(f: Form) {
-  const monthly = toCents(f.monthly) ?? 0;
-  const annual = toCents(f.annual);
-  const seats = f.seats.trim() === "" ? null : Number(f.seats);
-  return {
-    name: f.name.trim(),
-    description: f.description.trim() || null,
-    monthlyPriceCents: monthly,
-    annualPriceCents: annual,
-    trialDays: Number(f.trialDays) || 0,
-    seats,
-  };
-}
-
-function validate(f: Form): string | null {
-  if (!f.name.trim()) return "Give the plan a name.";
-  const monthly = toCents(f.monthly);
-  if (monthly === null || Number.isNaN(monthly) || monthly < 0) return "Enter a monthly price, or 0 for a free plan.";
-  const annual = toCents(f.annual);
-  if (annual !== null && Number.isNaN(annual)) return "The annual price must be a number.";
-  if (f.seats.trim() !== "" && (!Number.isInteger(Number(f.seats)) || Number(f.seats) < 1)) {
-    return "Seats must be a whole number of at least 1, or blank for unlimited.";
-  }
-  return null;
 }
 
 /**
@@ -130,7 +98,7 @@ export function PlansCard({
   }
 
   async function save() {
-    const problem = validate(form);
+    const problem = validatePlanForm(form);
     if (problem) {
       setError(problem);
       return;
@@ -145,7 +113,7 @@ export function PlansCard({
           method: isNew ? "POST" : "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
-          body: JSON.stringify(toBody(form)),
+          body: JSON.stringify(toPlanBody(form)),
         }
       );
       const body = await res.json().catch(() => ({}));
