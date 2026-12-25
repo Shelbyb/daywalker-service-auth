@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { resolveStylePreset } from "@/lib/storefront-presets";
 import type { StorefrontData } from "./Storefront";
+import { BuyerNav } from "./BuyerNav";
 
 type Me = { email: string; name: string | null };
 
@@ -88,6 +89,7 @@ export function AccountSettings({ data, applicationUuid }: { data: StorefrontDat
 
   return (
     <section className="sf-root sf-account" data-style={resolveStylePreset(data.branding.stylePreset)} aria-label="Your account">
+      <BuyerNav applicationUuid={applicationUuid} current="account" displayName={data.branding.displayName} />
       <header className="sf-header">
         <p className="sf-eyebrow">{data.branding.displayName}</p>
         <h2>Your account</h2>

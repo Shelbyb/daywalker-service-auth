@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { formatPrice } from "./format";
 import { resolveStylePreset } from "@/lib/storefront-presets";
 import type { StorefrontData } from "./Storefront";
+import { BuyerNav } from "./BuyerNav";
 
 type Subscription = {
   id: string;
@@ -44,6 +45,7 @@ export function OrderHistoryView({ data, applicationUuid }: { data: StorefrontDa
 
   return (
     <section className="sf-root sf-orders" data-style={resolveStylePreset(data.branding.stylePreset)} aria-label="Your orders">
+      <BuyerNav applicationUuid={applicationUuid} current="orders" displayName={data.branding.displayName} />
       <header className="sf-header">
         <p className="sf-eyebrow">{data.branding.displayName}</p>
         <h2>Your subscriptions</h2>
