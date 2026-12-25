@@ -762,3 +762,34 @@
   color: var(--sf-accent);
   border-color: var(--sf-accent);
 }
+
+/* ---- Buyer pages navigation (subscriptions, account) ---- */
+.sf-root .sf-buyer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1.25rem;
+  font-size: 0.875rem;
+}
+
+.sf-root .sf-buyer-nav-link {
+  color: var(--sf-muted);
+  text-decoration: none;
+  padding: 0.25rem 0;
+  border-bottom: 2px solid transparent;
+}
+
+.sf-root .sf-buyer-nav-link:hover {
+  color: var(--sf-text);
+}
+
+.sf-root .sf-buyer-nav-link[aria-current="page"] {
+  color: var(--sf-text);
+  font-weight: 600;
+  border-bottom-color: var(--sf-accent);
+}
+
+.sf-root .sf-buyer-nav-back {
+  margin-left: auto;
+}
