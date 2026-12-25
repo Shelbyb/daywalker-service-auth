@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getStorefront } from "@/lib/storefront";
 import { getBuyerSignedIn } from "@/lib/buyer-session";
+import { parseInterval, parsePlanId } from "@/lib/checkout-query";
 import { CheckoutView } from "@/components/storefront/OrderViews";
 import { BuyerSignIn } from "@/components/storefront/BuyerSignIn";
 import type { StorefrontData } from "@/components/storefront/Storefront";
@@ -17,8 +18,8 @@ export default async function CheckoutPage({ params, searchParams }: Params) {
   const storefront = await getStorefront(uuid);
   if (!storefront) notFound();
   const signedIn = await getBuyerSignedIn();
-  const planId = typeof query.planId === "string" ? query.planId : null;
-  const interval = query.interval === "year" ? "year" : "month";
+  const planId = parsePlanId(query.planId);
+  const interval = parseInterval(query.interval);
   const cancelled = query.cancelled === "1";
 
   return (
