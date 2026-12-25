@@ -12,6 +12,7 @@ type Plan = {
   annualPriceCents: number | null;
   trialDays: number;
   seats: number | null;
+  status?: "ACTIVE" | "REVOKED";
 };
 
 type Form = { name: string; description: string; monthly: string; annual: string; seats: string; trialDays: string };
@@ -107,6 +108,27 @@ export function PlansCard({
     }
   }
 
+  /** Archive (REVOKED) or restore (ACTIVE) a plan. Archived plans stay in the grid but stop taking signups. */
+  async function setStatus(p: Plan, status: "ACTIVE" | "REVOKED") {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/v1/applications/${applicationId}/plans/${p.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ status }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message ?? "Could not change the plan");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change the plan");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save() {
     const problem = validate(form);
     if (problem) {
@@ -181,6 +203,7 @@ export function PlansCard({
       </CardHeader>
       <div className="space-y-3 p-4 text-sm">
         {plans === null && <p className="text-slate-400">Loading plans…</p>}
+        {error && editing === null && <p role="alert" className="text-xs text-red-400">{error}</p>}
         {plans?.length === 0 && editing === null && (
           <p className="rounded-lg border border-dashed border-slate-700 p-3 text-xs text-slate-500">
             No plans yet. Create the first one, for example a monthly plan with a price and a seat limit.
@@ -192,7 +215,10 @@ export function PlansCard({
           ) : (
             <div key={p.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 p-3">
               <div>
-                <p className="font-semibold text-white">{p.name}</p>
+                <p className="font-semibold text-white">
+                  {p.name}
+                  {p.status === "REVOKED" && <span className="ml-2 rounded bg-slate-800 px-2 py-0.5 text-xs font-normal text-slate-400">Archived</span>}
+                </p>
                 <p className="text-xs text-slate-400">
                   ${(p.monthlyPriceCents / 100).toFixed(2)}/mo
                   {p.annualPriceCents !== null && ` · $${(p.annualPriceCents / 100).toFixed(2)}/yr`}
@@ -200,7 +226,17 @@ export function PlansCard({
                   {p.trialDays > 0 && ` · ${p.trialDays}-day trial`}
                 </p>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => startEdit(p)}>Edit</Button>
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => startEdit(p)} disabled={busy}>Edit</Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setStatus(p, p.status === "REVOKED" ? "ACTIVE" : "REVOKED")}
+                >
+                  {p.status === "REVOKED" ? "Restore" : "Archive"}
+                </Button>
+              </div>
             </div>
           )
         )}
