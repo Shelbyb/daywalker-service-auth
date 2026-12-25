@@ -1,6 +1,7 @@
 "use client";
 import { CheckoutButton } from "./CheckoutButton";
 import { formatPrice } from "./format";
+import { includedFeatureNames, limitLabel } from "./license-terms";
 import type { StorefrontData } from "./Storefront";
 import { resolveStylePreset } from "@/lib/storefront-presets";
 
@@ -72,8 +73,8 @@ export function CheckoutView({ data, planId, interval, apiBase = "", useSessionC
  * Built from the same plan data as the pricing matrix, so the two always agree.
  */
 function LicenseTerms({ data, plan }: { data: StorefrontData; plan: StorefrontData["plans"][number] }) {
-  const limit = (v: number | null | undefined) => (v === undefined || v === null ? "Unlimited" : v.toLocaleString());
-  const included = data.features && plan.includes ? data.features.filter((_, i) => plan.includes?.[i]).map((f) => f.displayName) : plan.features;
+  const limit = limitLabel;
+  const included = includedFeatureNames(data, plan);
   return (
     <div className="sf-license" aria-label="License terms">
       <h4 className="sf-license-title">Your license</h4>
