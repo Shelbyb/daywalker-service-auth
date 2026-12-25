@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
+import { isNameWithinLimit, normalizeDisplayName } from "@/lib/profile-name";
 
 export async function GET(request: Request) {
   try {
@@ -81,8 +82,8 @@ export async function PATCH(request: Request) {
   if (typeof name !== "string") {
     return NextResponse.json({ error: "Bad Request", message: "name is required" }, { status: 400 });
   }
-  const cleanName = name.trim().replace(/\s+/g, " ");
-  if (cleanName.length > 100) {
+  const cleanName = normalizeDisplayName(name);
+  if (!isNameWithinLimit(cleanName)) {
     return NextResponse.json(
       { error: "Bad Request", message: "Name must be 100 characters or fewer" },
       { status: 400 }
