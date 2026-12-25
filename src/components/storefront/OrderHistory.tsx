@@ -5,18 +5,13 @@ import { formatPrice } from "./format";
 import { resolveStylePreset } from "@/lib/storefront-presets";
 import type { StorefrontData } from "./Storefront";
 import { BuyerNav } from "./BuyerNav";
+import { subscriptionStatusLabel, type SubscriptionStatus } from "./order-status";
 
 type Subscription = {
   id: string;
-  status: "ACTIVE" | "PENDING_PAYMENT" | "CANCELED";
+  status: SubscriptionStatus;
   createdAt: string;
   plan: { name: string; currency: string; monthlyPriceCents: number; annualPriceCents: number | null };
-};
-
-const STATUS_LABEL: Record<Subscription["status"], string> = {
-  ACTIVE: "Active",
-  PENDING_PAYMENT: "Awaiting payment",
-  CANCELED: "Cancelled",
 };
 
 /**
@@ -64,7 +59,7 @@ export function OrderHistoryView({ data, applicationUuid }: { data: StorefrontDa
               <div className="sf-orders-row">
                 <h3>{s.plan.name}</h3>
                 <span className="sf-orders-status" data-status={s.status.toLowerCase()}>
-                  {STATUS_LABEL[s.status]}
+                  {subscriptionStatusLabel(s.status)}
                 </span>
               </div>
               <p className="sf-small">
