@@ -727,3 +727,38 @@
   border-bottom: 2px solid var(--sf-accent);
   transform: rotate(-45deg);
 }
+
+/* ---- Order history ---- */
+.sf-root .sf-orders-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sf-root .sf-orders-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sf-root .sf-orders-row h3 {
+  margin: 0;
+}
+
+.sf-root .sf-orders-status {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--sf-surface);
+  color: var(--sf-muted);
+  border: 1px solid var(--sf-border);
+}
+
+.sf-root .sf-orders-status[data-status="active"] {
+  color: var(--sf-accent);
+  border-color: var(--sf-accent);
+}
