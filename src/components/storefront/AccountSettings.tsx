@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { resolveStylePreset } from "@/lib/storefront-presets";
+import { PASSWORD_MIN_LENGTH } from "@/lib/password-rules";
 import type { StorefrontData } from "./Storefront";
 import { BuyerNav } from "./BuyerNav";
 
@@ -62,8 +63,8 @@ export function AccountSettings({ data, applicationUuid }: { data: StorefrontDat
 
   async function changePassword(e: React.FormEvent) {
     e.preventDefault();
-    if (next.length < 8) {
-      setStatus({ kind: "error", text: "The new password must be at least 8 characters." });
+    if (next.length < PASSWORD_MIN_LENGTH) {
+      setStatus({ kind: "error", text: `The new password must be at least ${PASSWORD_MIN_LENGTH} characters.` });
       return;
     }
     setBusy(true);
@@ -129,7 +130,7 @@ export function AccountSettings({ data, applicationUuid }: { data: StorefrontDat
             </label>
             <label>
               New password
-              <input type="password" value={next} minLength={8} autoComplete="new-password" onChange={(e) => setNext(e.target.value)} required />
+              <input type="password" value={next} minLength={PASSWORD_MIN_LENGTH} autoComplete="new-password" onChange={(e) => setNext(e.target.value)} required />
             </label>
             <button type="submit" className="sf-button" disabled={busy}>
               Change password

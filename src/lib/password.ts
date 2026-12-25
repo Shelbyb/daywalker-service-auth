@@ -4,8 +4,9 @@ import bcrypt from "bcryptjs";
 
 const BCRYPT_ROUNDS = 12;
 
-export const PASSWORD_MIN_LENGTH = 12;
-export const PASSWORD_MAX_LENGTH = 72; // bcrypt ignores bytes beyond 72
+import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "@/lib/password-rules";
+
+export { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH };
 
 /**
  * Returns a human-readable reason the password is unacceptable, or null if it is valid.
